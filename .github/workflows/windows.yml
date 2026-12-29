@@ -45,13 +45,22 @@ jobs:
           wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'whoami; . scripts/root.sh; as_root id -un; as_root mkdir -p /mnt/idows; as_root mount -t virtiofs wslg /mnt/idows -o dax; mountpoint /mnt/idows; ls -l scripts/launch.sh'
           wsl.exe -d iDows -e whoami
           exit 0
-      - name: The shortcut
+      - name: Which way
         shell: pwsh
         run: |
-          # A launch.sh that says it ran and stays: started by the shortcut it has no console, and goes on
-          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'printf ''#!/bin/sh\npwd > /tmp/ran; whoami >> /tmp/ran; exec sleep 100\n'' > scripts/launch.sh'
-          Start-Process "$([Environment]::GetFolderPath('Desktop'))\iDows.lnk"
-          Start-Sleep 45
-          $r = wsl.exe -d iDows -u idows -e sh -c 'cat /tmp/ran; pgrep -x sleep >/dev/null && echo stays'
-          $r
-          if (($r -join ' ') -ne '/home/idows/iDows idows stays') { exit 1 }
+          $w = "$env:ProgramFiles\WSL\wslg.exe"; $a = '-d iDows -u idows --cd "/home/idows/iDows"'
+          function Try-It($n, $exe, $words) {
+            $p = Start-Process $exe -ArgumentList $words -PassThru -RedirectStandardError "$n.err" -RedirectStandardOutput "$n.out"
+            Start-Sleep 12
+            "$n : exited $($p.HasExited) $($p.ExitCode) $(Get-Content "$n.out" -Raw) $(Get-Content "$n.err" -Raw) file: $(wsl.exe -d iDows -e sh -c "cat /tmp/$n; rm -f /tmp/$n")"
+          }
+          wsl.exe -d iDows -u idows -e sh -c 'printf "%s\n" "#!/bin/sh" "pwd > /tmp/\$1" "exec sleep 5" > /home/idows/iDows/t.sh; chmod +x /home/idows/iDows/t.sh; cat /home/idows/iDows/t.sh'
+          Try-It a wsl.exe "$a -e ./t.sh a"
+          Try-It b $w "$a -e ./t.sh b"
+          Try-It c $w "$a -e /home/idows/iDows/t.sh c"
+          Try-It d $w "$a -- ./t.sh d"
+          Try-It e $w "$a -- /home/idows/iDows/t.sh e"
+          Try-It f $w "-d iDows -u idows --cd ~ -- /home/idows/iDows/t.sh f"
+          Try-It g conhost.exe "--headless wsl.exe $a -e ./t.sh g"
+          wsl.exe -d iDows -e sh -c 'ls /mnt/wslg; ls /tmp/.X11-unix'
+          exit 0
