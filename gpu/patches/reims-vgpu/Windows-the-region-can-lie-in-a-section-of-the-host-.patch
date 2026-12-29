@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: iDows <idows@localhost>
+Date: Tue, 29 Dec 2026 01:19:10 +0000
+Subject: [PATCH] Windows: the region can lie in a section of the host's
+
+For a guest in a virtual machine beside the device, which maps the same
+section.
+---
+ crates/reims-vgpu-c/src/graphics.rs           | 13 +++++++++++++
+ crates/reims-vgpu-graphics/src/region.rs      |  9 +++++++++
+ .../reims-vgpu-graphics/src/region/windows.rs | 19 +++++++++++++++++++
+ 3 files changed, 41 insertions(+)
+
+diff --git a/crates/reims-vgpu-c/src/graphics.rs b/crates/reims-vgpu-c/src/graphics.rs
+index ea54bc25f77093307be3e8c40a1477220e806e25..f0181010e76c8dcb272167f305a2d4ac22a77468 100644
+--- a/crates/reims-vgpu-c/src/graphics.rs
++++ b/crates/reims-vgpu-c/src/graphics.rs
+@@ -1131,6 +1131,19 @@ pub unsafe extern "C" fn rvg_graphics_device_region(
+     })
+ }
+ 
++/// Has the next graphics device's region (rvg_graphics_device_region) lie in the host's own memory:
++/// `length` bytes of zeros at `base`, page-aligned, where that is as large as the region. For a host
++/// that gives the guest the region through a section of its own. Calls back: never.
++///
++/// # Safety
++/// `base` is `length` bytes mapped readable and writable while the process lives, which nothing of
++/// it reaches but the device.
++#[cfg(windows)]
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn rvg_graphics_give_region_memory(base: *mut c_void, length: usize) {
++    ffi::export(|| reims_vgpu_graphics::region::give_memory(base.cast(), length))
++}
++
+ /// The device's scanouts, those of displays 1 and up on a device whose displays have a connected
+ /// state (RvgGraphicsDeviceConfig's `connected_displays`): their first byte, page-aligned, right
+ /// past the region's last (rvg_graphics_device_region), and, through `size` where it is not NULL,
+diff --git a/crates/reims-vgpu-graphics/src/region.rs b/crates/reims-vgpu-graphics/src/region.rs
+index 277cb1f1fcde8421984a76d25ee8d13d8be7b449..bd1a3878323301dbeee8c3a91225f38bb14de628 100644
+--- a/crates/reims-vgpu-graphics/src/region.rs
++++ b/crates/reims-vgpu-graphics/src/region.rs
+@@ -56,6 +56,15 @@ use unix as pages;
+ #[cfg(windows)]
+ use windows as pages;
+ 
++/// Has the region made next lie in the host's own memory, `len` bytes of zeros at `base`, where it
++/// is large enough: a view of a section that another system's processes map too (iDows: the guest
++/// runs in a virtual machine beside the device). The host keeps it mapped as long as the process
++/// lives.
++#[cfg(windows)]
++pub fn give_memory(base: *mut u8, len: usize) {
++    pages::give(base, len);
++}
++
+ /// The region's memory.
+ pub struct Region {
+     /// Its first byte, page-aligned.
+diff --git a/crates/reims-vgpu-graphics/src/region/windows.rs b/crates/reims-vgpu-graphics/src/region/windows.rs
+index 8692711f3a3afedddeba348a58c2fb02be79e218..e9bb35c2858d1d61472c40a67eaa1d9b7bcd2228 100644
+--- a/crates/reims-vgpu-graphics/src/region/windows.rs
++++ b/crates/reims-vgpu-graphics/src/region/windows.rs
+@@ -9,6 +9,15 @@ use windows_sys::Win32::System::Memory::{
+     MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
+ };
+ 
++/// The memory the host gave for the next region ([`super::give_memory`]), and that of the region
++/// made over it: address and length; an address of 0 for none.
++static GIVEN: std::sync::Mutex<(usize, usize)> = std::sync::Mutex::new((0, 0));
++
++/// [`super::give_memory`]'s: the next [`map`] of at most `len` bytes is `base`.
++pub(super) fn give(base: *mut u8, len: usize) {
++    *GIVEN.lock().unwrap_or_else(|e| e.into_inner()) = (base.expose_provenance(), len);
++}
++
+ /// Whether [`map`]'s memory is all committed as it is made: here only its first `committed`
+ /// bytes are.
+ pub(super) const COMMITTED_AS_MADE: bool = false;
+@@ -16,6 +25,10 @@ pub(super) const COMMITTED_AS_MADE: bool = false;
+ /// `len` bytes of private memory reserved, zeros, of which the first `committed` are committed,
+ /// each page made resident as it is first touched; `None` where the host refuses either.
+ pub(super) fn map(len: usize, committed: usize) -> Option<*mut u8> {
++    let given = *GIVEN.lock().unwrap_or_else(|e| e.into_inner());
++    if given.0 != 0 && given.1 >= len {
++        return Some(std::ptr::with_exposed_provenance_mut(given.0));
++    }
+     // SAFETY: a fresh reservation, at an address the system picks.
+     let base = unsafe { VirtualAlloc(std::ptr::null(), len, MEM_RESERVE, PAGE_READWRITE) };
+     if base.is_null() {
+@@ -37,6 +50,9 @@ pub(super) fn map(len: usize, committed: usize) -> Option<*mut u8> {
+ ///
+ /// `base` and `len` lie in a reservation [`map`] made.
+ pub(super) unsafe fn commit(base: *mut u8, len: usize) -> bool {
++    if GIVEN.lock().unwrap_or_else(|e| e.into_inner()).0 != 0 {
++        return true;
++    }
+     // SAFETY: the caller's pages, reserved.
+     !unsafe { VirtualAlloc(base.cast(), len, MEM_COMMIT, PAGE_READWRITE) }.is_null()
+ }
+@@ -47,6 +63,9 @@ pub(super) unsafe fn commit(base: *mut u8, len: usize) -> bool {
+ ///
+ /// `base` is an allocation [`map`] made, which nothing reaches after this.
+ pub(super) unsafe fn unmap(base: *mut u8, _len: usize) {
++    if GIVEN.lock().unwrap_or_else(|e| e.into_inner()).0 == base.addr() {
++        return;
++    }
+     // SAFETY: the caller's allocation, released whole (a release takes a length of 0).
+     unsafe { VirtualFree(base.cast(), 0, MEM_RELEASE) };
+ }

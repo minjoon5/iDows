@@ -1,0 +1,4013 @@
+diff --git a/src/dynarmic/CMakeLists.txt b/src/dynarmic/CMakeLists.txt
+index b234cd26..a01dc3a2 100644
+--- a/src/dynarmic/CMakeLists.txt
++++ b/src/dynarmic/CMakeLists.txt
+@@ -216,6 +216,7 @@ if ("A64" IN_LIST DYNARMIC_FRONTENDS)
+         frontend/A64/translate/impl/floating_point_data_processing_two_register.cpp
+         frontend/A64/translate/impl/impl.cpp
+         frontend/A64/translate/impl/impl.h
++        frontend/A64/translate/impl/arm64e.cpp
+         frontend/A64/translate/impl/load_store_exclusive.cpp
+         frontend/A64/translate/impl/load_store_load_literal.cpp
+         frontend/A64/translate/impl/load_store_multiple_structures.cpp
+@@ -277,9 +278,9 @@ if ("x86_64" IN_LIST ARCHITECTURE)
+         backend/x64/block_of_code.cpp
+         backend/x64/block_of_code.h
+         backend/x64/callback.cpp
++        backend/x64/code_space.cpp
++        backend/x64/code_space.h
+         backend/x64/callback.h
+-        backend/x64/constant_pool.cpp
+-        backend/x64/constant_pool.h
+         backend/x64/constants.h
+         backend/x64/devirtualize.h
+         backend/x64/emit_x64.cpp
+@@ -333,6 +334,7 @@ if ("x86_64" IN_LIST ARCHITECTURE)
+             backend/x64/a64_emit_x64.cpp
+             backend/x64/a64_emit_x64.h
+             backend/x64/a64_emit_x64_memory.cpp
++            backend/x64/a64_emit_x64_atomic.cpp
+             backend/x64/a64_interface.cpp
+             backend/x64/a64_jitstate.cpp
+             backend/x64/a64_jitstate.h
+@@ -489,7 +491,7 @@ elseif (UNIX)
+     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+         target_link_libraries(dynarmic PRIVATE rt)
+     endif()
+-    target_sources(dynarmic PRIVATE backend/exception_handler_posix.cpp)
++    target_sources(dynarmic PRIVATE backend/exception_handler_generic.cpp)
+ else()
+     target_sources(dynarmic PRIVATE backend/exception_handler_generic.cpp)
+ endif()
+diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+index cec78138..46f157e1 100644
+--- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
++++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+@@ -5,6 +5,10 @@
+ 
+ #include "dynarmic/backend/x64/a64_emit_x64.h"
+ 
++#include <atomic>
++#include <cstring>
++#include <string_view>
++
+ #include <fmt/format.h>
+ #include <fmt/ostream.h>
+ #include <mcl/assert.hpp>
+@@ -49,22 +53,21 @@ FP::FPCR A64EmitContext::FPCR(bool fpcr_controlled) const {
+     return fpcr_controlled ? Location().FPCR() : Location().FPCR().ASIMDStandardValue();
+ }
+ 
+-A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_interface)
+-        : EmitX64(code), conf(conf), jit_interface{jit_interface} {
++A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, FindTarget find_target, LinkFunction link)
++        : EmitX64(code), conf(conf), find_target(std::move(find_target)) {
+     GenMemory128Accessors();
+     GenFastmemFallbacks();
++    GenAtomicFaultFallbacks();
+     GenTerminalHandlers();
+-    code.PreludeComplete();
+-    ClearFastDispatchTable();
+-
+-    exception_handler.SetFastmemCallback([this](u64 rip_) {
+-        return FastmemCallback(rip_);
+-    });
++    GenLinkHandler(link);
+ }
+ 
+ A64EmitX64::~A64EmitX64() = default;
+ 
+-A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block) {
++A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block, bool patchable) {
++    fault_records.clear();
++    stubs.clear();
++
+     if (conf.very_verbose_debugging_output) {
+         std::puts(IR::DumpBlock(block).c_str());
+     }
+@@ -91,6 +94,14 @@ A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block) {
+     // Start emitting.
+     code.align();
+     const u8* const entrypoint = code.getCurr();
++    if (patchable) {
++        // One instruction as long as a jump: no thread is ever in the middle of what is replaced
++        code.db(0x0F);
++        code.db(0x1F);
++        code.db(0x44);
++        code.db(0x00);
++        code.db(0x00);
++    }
+ 
+     ASSERT(block.GetCondition() == IR::Cond::AL);
+ 
+@@ -138,32 +149,74 @@ A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block) {
+     }
+     code.int3();
+ 
+-    const size_t size = static_cast<size_t>(code.getCurr() - entrypoint);
++    for (const Stub& stub : stubs) {
++        SetSite(stub.site, code.getCurr());
++        if (stub.never) {
++            code.mov(rax, A64::LocationDescriptor{stub.target}.PC());
++            code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
++            code.jmp(terminal_handler_fast_dispatch_hint);
++        } else {
++            EmitLinkStub(stub.site, stub.target);
++        }
++    }
++
++    return {entrypoint, static_cast<size_t>(code.getCurr() - entrypoint)};
++}
+ 
+-    const A64::LocationDescriptor descriptor{block.Location()};
+-    const A64::LocationDescriptor end_location{block.EndLocation()};
++void A64EmitX64::SetSite(u8* site, const void* target) {
++    const s64 distance = reinterpret_cast<s64>(target) - reinterpret_cast<s64>(site + 4);
++    ASSERT(distance == static_cast<s32>(distance));
++    // Another thread may be running it. It is within a cache line: see EmitSite and Emit's align.
++    std::atomic_ref<s32>{*reinterpret_cast<s32*>(site)}.store(static_cast<s32>(distance), std::memory_order_release);
++}
+ 
+-    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), end_location.PC() - 1);
+-    block_ranges.AddRange(range, descriptor);
++void A64EmitX64::EmitSite(SiteKind kind, const IR::LocationDescriptor& target) {
++    using namespace std::string_view_literals;
++    const std::string_view opcode = kind == SiteKind::Jz ? "\x0F\x84"sv : kind == SiteKind::Jmp ? "\xE9"sv : "\x48\x8D\x0D"sv;
++    const size_t misaligned = (reinterpret_cast<u64>(code.getCurr()) + opcode.size()) % 4;
++    if (misaligned) {
++        code.nop(4 - misaligned);
++    }
++    for (const char byte : opcode) {
++        code.db(static_cast<u8>(byte));
++    }
++    u8* const site = const_cast<u8*>(code.getCurr());
++    code.dd(0);
+ 
+-    return RegisterBlock(descriptor, entrypoint, size);
++    const Target found = find_target(target);
++    if (found.code) {
++        SetSite(site, found.code);
++    } else {
++        stubs.push_back({site, target, found.never});
++    }
+ }
+ 
+-void A64EmitX64::ClearCache() {
+-    EmitX64::ClearCache();
+-    block_ranges.ClearCache();
+-    ClearFastDispatchTable();
+-    fastmem_patch_info.clear();
++void A64EmitX64::EmitLinkStub(u8* site, const IR::LocationDescriptor& target) {
++    code.call(link_handler);  // which takes the return address for a Link*
++    code.dd(CodeSpace::Offset(site));
++    code.dd(static_cast<u32>(target.Value()));
++    code.dd(static_cast<u32>(target.Value() >> 32));
+ }
+ 
+-void A64EmitX64::InvalidateCacheRanges(const boost::icl::interval_set<u64>& ranges) {
+-    InvalidateBasicBlocks(block_ranges.InvalidateRanges(ranges));
++void A64EmitX64::GenLinkHandler(LinkFunction link) {
++    code.align();
++    link_handler = code.getCurr<const void*>();
++    code.pop(code.ABI_PARAM1);
++    code.mov(code.ABI_PARAM2, r15);
++    code.CallFunction(link);
++    code.jmp(code.ABI_RETURN);
++    PerfMapRegister(link_handler, code.getCurr(), "a64_link_handler");
+ }
+ 
+-void A64EmitX64::ClearFastDispatchTable() {
+-    if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
+-        fast_dispatch_table.fill({});
+-    }
++void A64EmitX64::ReplaceEntry(u8* entry, IR::LocationDescriptor location) {
++    const u8* const stub = code.getCurr();
++    EmitLinkStub(entry + 1, location);
++    // The first five bytes of the entry (Emit's no-operation) with the three after them
++    u64 bytes;
++    std::memcpy(&bytes, entry, 8);
++    const u64 distance = static_cast<u32>(stub - (entry + 5));
++    bytes = (bytes & 0xFFFFFF00'00000000) | distance << 8 | 0xE9;
++    std::atomic_ref<u64>{*reinterpret_cast<u64*>(entry)}.store(bytes, std::memory_order_release);
+ }
+ 
+ void A64EmitX64::GenTerminalHandlers() {
+@@ -204,7 +257,10 @@ void A64EmitX64::GenTerminalHandlers() {
+         terminal_handler_fast_dispatch_hint = code.getCurr<const void*>();
+         calculate_location_descriptor();
+         code.L(rsb_cache_miss);
+-        code.mov(r12, reinterpret_cast<u64>(fast_dispatch_table.data()));
++        // A loop of nothing but indirect branches is to see it as well
++        code.cmp(dword[r15 + offsetof(A64JitState, halt_reason)], 0);
++        code.jne(code.GetForceReturnFromRunCodeAddress());
++        code.lea(r12, ptr[r15 + A64JitState::FastDispatchOffset]);
+         code.mov(rbp, rbx);
+         if (code.HasHostFeature(HostFeature::SSE42)) {
+             code.crc32(rbp, r12);
+@@ -221,16 +277,6 @@ void A64EmitX64::GenTerminalHandlers() {
+         code.jmp(rax);
+         PerfMapRegister(terminal_handler_fast_dispatch_hint, code.getCurr(), "a64_terminal_handler_fast_dispatch_hint");
+ 
+-        code.align();
+-        fast_dispatch_table_lookup = code.getCurr<FastDispatchEntry& (*)(u64)>();
+-        code.mov(code.ABI_PARAM2, reinterpret_cast<u64>(fast_dispatch_table.data()));
+-        if (code.HasHostFeature(HostFeature::SSE42)) {
+-            code.crc32(code.ABI_PARAM1, code.ABI_PARAM2);
+-        }
+-        code.and_(code.ABI_PARAM1.cvt32(), fast_dispatch_table_mask);
+-        code.lea(code.ABI_RETURN, code.ptr[code.ABI_PARAM2 + code.ABI_PARAM1]);
+-        code.ret();
+-        PerfMapRegister(fast_dispatch_table_lookup, code.getCurr(), "a64_fast_dispatch_table_lookup");
+     }
+ }
+ 
+@@ -476,6 +522,29 @@ void A64EmitX64::EmitA64SetPC(A64EmitContext& ctx, IR::Inst* inst) {
+     }
+ }
+ 
++static void EmulateImpl(A64JitState* jit_state, void (*run)(A64::EmulationState&, u32, const void*), const void* context, u32 instruction) {
++    const u32 nzcv = jit_state->GetPstate();
++    A64::EmulationState state{jit_state->reg.data(), reinterpret_cast<A64::Vector*>(jit_state->vec.data()), jit_state->sp, jit_state->fpcr, nzcv, 0};
++    run(state, instruction, context);
++    if (state.nzcv != nzcv) {
++        jit_state->SetPstate(state.nzcv);
++    }
++    jit_state->fpsr_exc |= state.fpsr & 0x9F;
++    jit_state->fpsr_qc |= state.fpsr >> 27 & 1;
++}
++
++void A64EmitX64::EmitA64Emulate(A64EmitContext& ctx, IR::Inst* inst) {
++    ctx.reg_alloc.HostCall(nullptr);
++    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
++    code.SwitchMxcsrOnExit();
++    code.mov(code.ABI_PARAM1, code.r15);
++    code.mov(code.ABI_PARAM2, args[0].GetImmediateU64());
++    code.mov(code.ABI_PARAM3, args[1].GetImmediateU64());
++    code.mov(code.ABI_PARAM4.cvt32(), args[2].GetImmediateU32());
++    code.CallFunction(EmulateImpl);
++    code.SwitchMxcsrOnEntry();
++}
++
+ void A64EmitX64::EmitA64CallSupervisor(A64EmitContext& ctx, IR::Inst* inst) {
+     ctx.reg_alloc.HostCall(nullptr);
+     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+@@ -558,23 +627,15 @@ void A64EmitX64::EmitA64GetDCZID(A64EmitContext& ctx, IR::Inst* inst) {
+ 
+ void A64EmitX64::EmitA64GetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
+     const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr();
+-    if (conf.tpidr_el0) {
+-        code.mov(result, u64(conf.tpidr_el0));
+-        code.mov(result, qword[result]);
+-    } else {
+-        code.xor_(result.cvt32(), result.cvt32());
+-    }
++    code.mov(result, qword[r15 + offsetof(A64JitState, tpidr_el0)]);
++    code.mov(result, qword[result]);
+     ctx.reg_alloc.DefineValue(inst, result);
+ }
+ 
+ void A64EmitX64::EmitA64GetTPIDRRO(A64EmitContext& ctx, IR::Inst* inst) {
+     const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr();
+-    if (conf.tpidrro_el0) {
+-        code.mov(result, u64(conf.tpidrro_el0));
+-        code.mov(result, qword[result]);
+-    } else {
+-        code.xor_(result.cvt32(), result.cvt32());
+-    }
++    code.mov(result, qword[r15 + offsetof(A64JitState, tpidrro_el0)]);
++    code.mov(result, qword[result]);
+     ctx.reg_alloc.DefineValue(inst, result);
+ }
+ 
+@@ -582,10 +643,8 @@ void A64EmitX64::EmitA64SetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
+     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+     const Xbyak::Reg64 value = ctx.reg_alloc.UseGpr(args[0]);
+     const Xbyak::Reg64 addr = ctx.reg_alloc.ScratchGpr();
+-    if (conf.tpidr_el0) {
+-        code.mov(addr, u64(conf.tpidr_el0));
+-        code.mov(qword[addr], value);
+-    }
++    code.mov(addr, qword[r15 + offsetof(A64JitState, tpidr_el0)]);
++    code.mov(qword[addr], value);
+ }
+ 
+ std::string A64EmitX64::LocationDescriptorToFriendlyName(const IR::LocationDescriptor& ir_descriptor) const {
+@@ -617,25 +676,9 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlock terminal, IR::LocationDesc
+         return;
+     }
+ 
+-    if (conf.enable_cycle_counting) {
+-        code.cmp(qword[rsp + ABI_SHADOW_SPACE + offsetof(StackLayout, cycles_remaining)], 0);
+-
+-        patch_information[terminal.next].jg.push_back(code.getCurr());
+-        if (const auto next_bb = GetBasicBlock(terminal.next)) {
+-            EmitPatchJg(terminal.next, next_bb->entrypoint);
+-        } else {
+-            EmitPatchJg(terminal.next);
+-        }
+-    } else {
+-        code.cmp(dword[r15 + offsetof(A64JitState, halt_reason)], 0);
+-
+-        patch_information[terminal.next].jz.push_back(code.getCurr());
+-        if (const auto next_bb = GetBasicBlock(terminal.next)) {
+-            EmitPatchJz(terminal.next, next_bb->entrypoint);
+-        } else {
+-            EmitPatchJz(terminal.next);
+-        }
+-    }
++    ASSERT(!conf.enable_cycle_counting);
++    code.cmp(dword[r15 + offsetof(A64JitState, halt_reason)], 0);
++    EmitSite(SiteKind::Jz, terminal.next);
+ 
+     code.mov(rax, A64::LocationDescriptor{terminal.next}.PC());
+     code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
+@@ -650,12 +693,7 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlockFast terminal, IR::Location
+         return;
+     }
+ 
+-    patch_information[terminal.next].jmp.push_back(code.getCurr());
+-    if (auto next_bb = GetBasicBlock(terminal.next)) {
+-        EmitPatchJmp(terminal.next, next_bb->entrypoint);
+-    } else {
+-        EmitPatchJmp(terminal.next);
+-    }
++    EmitSite(SiteKind::Jmp, terminal.next);
+ }
+ 
+ void A64EmitX64::EmitTerminalImpl(IR::Term::PopRSBHint, IR::LocationDescriptor, bool is_single_step) {
+@@ -706,58 +744,8 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDesc
+     EmitTerminal(terminal.else_, initial_location, is_single_step);
+ }
+ 
+-void A64EmitX64::EmitPatchJg(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr) {
+-    const CodePtr patch_location = code.getCurr();
+-    if (target_code_ptr) {
+-        code.jg(target_code_ptr);
+-    } else {
+-        code.mov(rax, A64::LocationDescriptor{target_desc}.PC());
+-        code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
+-        code.jg(code.GetReturnFromRunCodeAddress());
+-    }
+-    code.EnsurePatchLocationSize(patch_location, 23);
+-}
+-
+-void A64EmitX64::EmitPatchJz(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr) {
+-    const CodePtr patch_location = code.getCurr();
+-    if (target_code_ptr) {
+-        code.jz(target_code_ptr);
+-    } else {
+-        code.mov(rax, A64::LocationDescriptor{target_desc}.PC());
+-        code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
+-        code.jz(code.GetReturnFromRunCodeAddress());
+-    }
+-    code.EnsurePatchLocationSize(patch_location, 23);
+-}
+-
+-void A64EmitX64::EmitPatchJmp(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr) {
+-    const CodePtr patch_location = code.getCurr();
+-    if (target_code_ptr) {
+-        code.jmp(target_code_ptr);
+-    } else {
+-        code.mov(rax, A64::LocationDescriptor{target_desc}.PC());
+-        code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
+-        code.jmp(code.GetReturnFromRunCodeAddress());
+-    }
+-    code.EnsurePatchLocationSize(patch_location, 22);
+-}
+-
+-void A64EmitX64::EmitPatchMovRcx(CodePtr target_code_ptr) {
+-    if (!target_code_ptr) {
+-        target_code_ptr = code.GetReturnFromRunCodeAddress();
+-    }
+-    const CodePtr patch_location = code.getCurr();
+-    code.mov(code.rcx, reinterpret_cast<u64>(target_code_ptr));
+-    code.EnsurePatchLocationSize(patch_location, 10);
+-}
+-
+-void A64EmitX64::Unpatch(const IR::LocationDescriptor& location) {
+-    EmitX64::Unpatch(location);
+-    if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
+-        code.DisableWriting();
+-        (*fast_dispatch_table_lookup)(location.Value()) = {};
+-        code.EnableWriting();
+-    }
++void A64EmitX64::EmitMovRcxToBlock(const IR::LocationDescriptor& target_desc) {
++    EmitSite(SiteKind::LeaRcx, target_desc);
+ }
+ 
+ }  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+index ed493155..1ab6c73a 100644
+--- a/src/dynarmic/backend/x64/a64_emit_x64.h
++++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+@@ -6,11 +6,12 @@
+ #pragma once
+ 
+ #include <array>
++#include <functional>
+ #include <map>
+ #include <optional>
+ #include <tuple>
++#include <vector>
+ 
+-#include "dynarmic/backend/block_range_information.h"
+ #include "dynarmic/backend/x64/a64_jitstate.h"
+ #include "dynarmic/backend/x64/emit_x64.h"
+ #include "dynarmic/frontend/A64/a64_location_descriptor.h"
+@@ -38,33 +39,70 @@ struct A64EmitContext final : public EmitContext {
+ 
+ class A64EmitX64 final : public EmitX64 {
+ public:
+-    A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_interface);
++    static constexpr size_t fast_dispatch_table_bytes = 0x40000;
++
++    /// Where code may go to directly: the code of a block, null if there is none yet, or that it may
++    /// not (`never`), as when one process's code is not to be known by the code of all.
++    struct Target {
++        CodePtr code = nullptr;
++        bool never = false;
++    };
++    using FindTarget = std::function<Target(IR::LocationDescriptor)>;
++
++    /// What the code of a jump to a block that was not there calls. It returns where to go on.
++    struct Link {
++        u32 site;  // offset from CodeSpace::base of the four bytes that say how far to jump
++        u32 location_low, location_high;
++    };
++    using LinkFunction = CodePtr (*)(const Link*, A64JitState*);
++
++    A64EmitX64(BlockOfCode& code, A64::UserConfig conf, FindTarget find_target, LinkFunction link);
+     ~A64EmitX64() override;
+ 
+     /**
+      * Emit host machine code for a basic block with intermediate representation `block`.
++     * @param patchable The code may be replaced later: see EmitEntryStub
+      * @note block is modified.
+      */
+-    BlockDescriptor Emit(IR::Block& block);
++    BlockDescriptor Emit(IR::Block& block, bool patchable);
++
++    /// Emits what goes to the code of `location` found then, and makes what enters at `entry`, the
++    /// code of a patchable block, go there.
++    void ReplaceEntry(u8* entry, IR::LocationDescriptor location);
+ 
+-    void ClearCache() override;
++    static void SetSite(u8* site, const void* target);
+ 
+-    void InvalidateCacheRanges(const boost::icl::interval_set<u64>& ranges);
++    /// Those of the last block emitted
++    std::vector<CodeSpace::FaultRecord> fault_records;
+ 
+ protected:
+     const A64::UserConfig conf;
+-    A64::Jit* jit_interface;
+-    BlockRangeInformation<u64> block_ranges;
++    FindTarget find_target;
++
++    void AddFaultRecord(const void* site, const void* callback) {
++        fault_records.push_back({CodeSpace::Offset(site), CodeSpace::Offset(code.getCurr()), CodeSpace::Offset(callback)});
++    }
++
++    enum class SiteKind { Jz,
++                          Jmp,
++                          LeaRcx };
++    void EmitSite(SiteKind kind, const IR::LocationDescriptor& target);
++    void EmitLinkStub(u8* site, const IR::LocationDescriptor& target);
++    struct Stub {
++        u8* site;
++        IR::LocationDescriptor target;
++        bool never;
++    };
++    std::vector<Stub> stubs;
++    const void* link_handler = nullptr;
++    void GenLinkHandler(LinkFunction link);
+ 
+     struct FastDispatchEntry {
+-        u64 location_descriptor = 0xFFFF'FFFF'FFFF'FFFFull;
++        u64 location_descriptor = 0;
+         const void* code_ptr = nullptr;
+     };
+     static_assert(sizeof(FastDispatchEntry) == 0x10);
+-    static constexpr u64 fast_dispatch_table_mask = 0xFFFFF0;
+-    static constexpr size_t fast_dispatch_table_size = 0x100000;
+-    std::array<FastDispatchEntry, fast_dispatch_table_size> fast_dispatch_table;
+-    void ClearFastDispatchTable();
++    static constexpr u64 fast_dispatch_table_mask = 0x3FFF0;
+ 
+     void (*memory_read_128)();
+     void (*memory_write_128)();
+@@ -76,9 +114,13 @@ protected:
+     std::map<std::tuple<bool, size_t, int, int>, void (*)()> exclusive_write_fallbacks;
+     void GenFastmemFallbacks();
+ 
++    std::array<void (*)(), 16> atomic_fault_fallbacks{};
++    void GenAtomicFaultFallbacks();
++    void EmitAtomicFaultHandling(A64EmitContext& ctx, IR::Inst* inst, const Xbyak::Reg64& vaddr, std::initializer_list<const void*> sites);
++    void EmitAtomicCas(A64EmitContext& ctx, IR::Inst* inst, size_t esize);
++
+     const void* terminal_handler_pop_rsb_hint;
+     const void* terminal_handler_fast_dispatch_hint = nullptr;
+-    FastDispatchEntry& (*fast_dispatch_table_lookup)(u64) = nullptr;
+     void GenTerminalHandlers();
+ 
+     // Microinstruction emitters
+@@ -96,16 +138,7 @@ protected:
+ 
+     // Fastmem information
+     using DoNotFastmemMarker = std::tuple<IR::LocationDescriptor, unsigned>;
+-    struct FastmemPatchInfo {
+-        u64 resume_rip;
+-        u64 callback;
+-        DoNotFastmemMarker marker;
+-        bool recompile;
+-    };
+-    tsl::robin_map<u64, FastmemPatchInfo> fastmem_patch_info;
+-    std::set<DoNotFastmemMarker> do_not_fastmem;
+     std::optional<DoNotFastmemMarker> ShouldFastmem(A64EmitContext& ctx, IR::Inst* inst) const;
+-    FakeCall FastmemCallback(u64 rip);
+ 
+     // Memory access helpers
+     void EmitCheckMemoryAbort(A64EmitContext& ctx, IR::Inst* inst, Xbyak::Label* end = nullptr);
+@@ -133,12 +166,7 @@ protected:
+     void EmitTerminalImpl(IR::Term::CheckBit terminal, IR::LocationDescriptor initial_location, bool is_single_step) override;
+     void EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) override;
+ 
+-    // Patching
+-    void Unpatch(const IR::LocationDescriptor& target_desc) override;
+-    void EmitPatchJg(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr = nullptr) override;
+-    void EmitPatchJz(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr = nullptr) override;
+-    void EmitPatchJmp(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr = nullptr) override;
+-    void EmitPatchMovRcx(CodePtr target_code_ptr = nullptr) override;
++    void EmitMovRcxToBlock(const IR::LocationDescriptor& target_desc) override;
+ };
+ 
+ }  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/a64_emit_x64_atomic.cpp b/src/dynarmic/backend/x64/a64_emit_x64_atomic.cpp
+new file mode 100644
+index 00000000..9dce36e4
+--- /dev/null
++++ b/src/dynarmic/backend/x64/a64_emit_x64_atomic.cpp
+@@ -0,0 +1,203 @@
++/* This file is part of the dynarmic project.
++ * SPDX-License-Identifier: 0BSD
++ */
++
++#include <mcl/assert.hpp>
++#include <xbyak/xbyak.h>
++
++#include "dynarmic/backend/x64/a64_emit_x64.h"
++#include "dynarmic/backend/x64/abi.h"
++#include "dynarmic/backend/x64/devirtualize.h"
++#include "dynarmic/backend/x64/emit_x64_memory.h"
++#include "dynarmic/ir/atomic_op.h"
++
++// Needs fastmem: the access goes straight to the host's memory. An access that faults is not done
++// by a callback, which could not do it whole: MemoryAtomicFault is told, and is to halt.
++
++namespace Dynarmic::Backend::X64 {
++
++using namespace Xbyak::util;
++
++namespace {
++
++Xbyak::Address Sized(BlockOfCode& code, const Xbyak::RegExp& at, size_t esize) {
++    switch (esize) {
++    case 8:
++        return code.byte[at];
++    case 16:
++        return code.word[at];
++    case 32:
++        return code.dword[at];
++    default:
++        return code.qword[at];
++    }
++}
++
++Xbyak::Reg Sized(const Xbyak::Reg64& reg, size_t esize) {
++    return esize == 8 ? Xbyak::Reg{reg.cvt8()} : esize == 16 ? Xbyak::Reg{reg.cvt16()} : esize == 32 ? Xbyak::Reg{reg.cvt32()} : Xbyak::Reg{reg};
++}
++
++void ZeroExtend(BlockOfCode& code, const Xbyak::Reg64& reg, size_t esize) {
++    if (esize < 32) {
++        code.movzx(reg.cvt32(), Sized(reg, esize));
++    } else if (esize == 32) {
++        code.mov(reg.cvt32(), reg.cvt32());
++    }
++}
++
++}  // namespace
++
++void A64EmitX64::GenAtomicFaultFallbacks() {
++    for (int vaddr_idx = 0; vaddr_idx < 16; vaddr_idx++) {
++        if (vaddr_idx == 4 || vaddr_idx == 15) {
++            continue;
++        }
++        code.align();
++        atomic_fault_fallbacks[vaddr_idx] = code.getCurr<void (*)()>();
++        ABI_PushCallerSaveRegistersAndAdjustStack(code);
++        if (vaddr_idx != code.ABI_PARAM2.getIdx()) {
++            code.mov(code.ABI_PARAM2, Xbyak::Reg64{vaddr_idx});
++        }
++        Devirtualize<&A64::UserCallbacks::MemoryAtomicFault>(conf.callbacks).EmitCall(code);
++        ABI_PopCallerSaveRegistersAndAdjustStack(code);
++        code.ret();
++    }
++}
++
++// The instructions at `sites` are the ones that access memory for `inst`.
++void A64EmitX64::EmitAtomicFaultHandling(A64EmitContext& ctx, IR::Inst* inst, const Xbyak::Reg64& vaddr, std::initializer_list<const void*> sites) {
++    SharedLabel end = GenSharedLabel();
++    code.L(*end);
++    ctx.deferred_emits.emplace_back([=, this, &ctx, at = std::vector<const void*>(sites)] {
++        for (const void* site : at) {
++            AddFaultRecord(site, reinterpret_cast<const void*>(atomic_fault_fallbacks[vaddr.getIdx()]));
++        }
++        EmitCheckMemoryAbort(ctx, inst, end.get());
++        code.jmp(*end, code.T_NEAR);
++    });
++}
++
++void A64EmitX64::EmitA64AtomicRmw(A64EmitContext& ctx, IR::Inst* inst) {
++    ASSERT(conf.fastmem_pointer);
++    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
++    const auto op = static_cast<IR::AtomicOp>(args[3].GetImmediateU8() & 15);
++    const size_t esize = size_t{1} << (args[3].GetImmediateU8() >> 4);
++
++    const bool loop = op != IR::AtomicOp::Add && op != IR::AtomicOp::Swap;
++    Xbyak::Reg64 desired;
++    if (loop) {
++        ctx.reg_alloc.ScratchGpr(HostLoc::RAX);
++        desired = ctx.reg_alloc.ScratchGpr();
++    }
++    const Xbyak::Reg64 vaddr = ctx.reg_alloc.UseGpr(args[1]);
++    const Xbyak::Reg64 value = ctx.reg_alloc.UseScratchGpr(args[2]);
++    Xbyak::Label unused;
++    bool abort = false;
++    const Xbyak::RegExp host = EmitFastmemVAddr(code, ctx, unused, vaddr, abort);
++    ASSERT(!abort);
++    const Xbyak::Address mem = Sized(code, host, esize);
++
++    const void* const first = code.getCurr();
++    if (!loop) {
++        if (op == IR::AtomicOp::Add) {
++            code.lock();
++            code.xadd(mem, Sized(value, esize));
++        } else {
++            code.xchg(mem, Sized(value, esize));
++        }
++        EmitAtomicFaultHandling(ctx, inst, vaddr, {first});
++        ZeroExtend(code, value, esize);
++        ctx.reg_alloc.DefineValue(inst, value);
++        return;
++    }
++
++    if (esize < 32) {
++        code.movzx(eax, mem);
++    } else {
++        code.mov(Sized(rax, esize), mem);
++    }
++    if (op == IR::AtomicOp::Clear) {
++        code.not_(value);
++    }
++    Xbyak::Label retry;
++    code.L(retry);
++    code.mov(desired, rax);
++    // Minimum and maximum store the operand if the comparison of memory with it says so
++    const auto choose = [&](auto keep_memory) {
++        Xbyak::Label keep;
++        code.cmp(Sized(rax, esize), Sized(value, esize));
++        keep_memory(keep);
++        code.mov(desired, value);
++        code.L(keep);
++    };
++    switch (op) {
++    case IR::AtomicOp::Clear:
++        code.and_(desired, value);
++        break;
++    case IR::AtomicOp::Eor:
++        code.xor_(desired, value);
++        break;
++    case IR::AtomicOp::Set:
++        code.or_(desired, value);
++        break;
++    case IR::AtomicOp::SignedMax:
++        choose([&](Xbyak::Label& keep) { code.jge(keep); });
++        break;
++    case IR::AtomicOp::SignedMin:
++        choose([&](Xbyak::Label& keep) { code.jle(keep); });
++        break;
++    case IR::AtomicOp::UnsignedMax:
++        choose([&](Xbyak::Label& keep) { code.jae(keep); });
++        break;
++    case IR::AtomicOp::UnsignedMin:
++        choose([&](Xbyak::Label& keep) { code.jbe(keep); });
++        break;
++    default:
++        UNREACHABLE();
++    }
++    const void* const store = code.getCurr();
++    code.lock();
++    code.cmpxchg(mem, Sized(desired, esize));
++    code.jnz(retry);
++    EmitAtomicFaultHandling(ctx, inst, vaddr, {first, store});
++    ZeroExtend(code, rax, esize);
++    ctx.reg_alloc.DefineValue(inst, rax);
++}
++
++void A64EmitX64::EmitAtomicCas(A64EmitContext& ctx, IR::Inst* inst, size_t esize) {
++    ASSERT(conf.fastmem_pointer);
++    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
++
++    ctx.reg_alloc.UseScratch(args[2], HostLoc::RAX);
++    const Xbyak::Reg64 vaddr = ctx.reg_alloc.UseGpr(args[1]);
++    const Xbyak::Reg64 desired = ctx.reg_alloc.UseGpr(args[3]);
++    Xbyak::Label unused;
++    bool abort = false;
++    const Xbyak::RegExp host = EmitFastmemVAddr(code, ctx, unused, vaddr, abort);
++    ASSERT(!abort);
++
++    const void* const site = code.getCurr();
++    code.lock();
++    code.cmpxchg(Sized(code, host, esize), Sized(desired, esize));
++    EmitAtomicFaultHandling(ctx, inst, vaddr, {site});
++    ZeroExtend(code, rax, esize);
++    ctx.reg_alloc.DefineValue(inst, rax);
++}
++
++void A64EmitX64::EmitA64AtomicCas8(A64EmitContext& ctx, IR::Inst* inst) {
++    EmitAtomicCas(ctx, inst, 8);
++}
++
++void A64EmitX64::EmitA64AtomicCas16(A64EmitContext& ctx, IR::Inst* inst) {
++    EmitAtomicCas(ctx, inst, 16);
++}
++
++void A64EmitX64::EmitA64AtomicCas32(A64EmitContext& ctx, IR::Inst* inst) {
++    EmitAtomicCas(ctx, inst, 32);
++}
++
++void A64EmitX64::EmitA64AtomicCas64(A64EmitContext& ctx, IR::Inst* inst) {
++    EmitAtomicCas(ctx, inst, 64);
++}
++
++}  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/a64_interface.cpp b/src/dynarmic/backend/x64/a64_interface.cpp
+index b9373f79..c873c665 100644
+--- a/src/dynarmic/backend/x64/a64_interface.cpp
++++ b/src/dynarmic/backend/x64/a64_interface.cpp
+@@ -3,22 +3,27 @@
+  * SPDX-License-Identifier: 0BSD
+  */
+ 
++#include <sys/mman.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <atomic>
++#include <cstddef>
+ #include <cstring>
+ #include <memory>
+ #include <mutex>
++#include <vector>
+ 
+-#include <boost/icl/interval_set.hpp>
++#include <tsl/robin_map.h>
+ #include <mcl/assert.hpp>
+ #include <mcl/bit_cast.hpp>
+-#include <mcl/scope_exit.hpp>
+ 
+ #include "dynarmic/backend/x64/a64_emit_x64.h"
+ #include "dynarmic/backend/x64/a64_jitstate.h"
+ #include "dynarmic/backend/x64/block_of_code.h"
+-#include "dynarmic/backend/x64/devirtualize.h"
++#include "dynarmic/backend/x64/code_space.h"
+ #include "dynarmic/backend/x64/jitstate_info.h"
+ #include "dynarmic/common/atomic.h"
+-#include "dynarmic/common/x64_disassemble.h"
+ #include "dynarmic/frontend/A64/translate/a64_translate.h"
+ #include "dynarmic/interface/A64/a64.h"
+ #include "dynarmic/ir/basic_block.h"
+@@ -28,107 +33,464 @@ namespace Dynarmic::A64 {
+ 
+ using namespace Backend::X64;
+ 
+-static RunCodeCallbacks GenRunCodeCallbacks(A64::UserCallbacks* cb, CodePtr (*LookupBlock)(void* lookup_block_arg), void* arg, const A64::UserConfig& conf) {
+-    return RunCodeCallbacks{
+-        std::make_unique<ArgCallback>(LookupBlock, reinterpret_cast<u64>(arg)),
+-        std::make_unique<ArgCallback>(Devirtualize<&A64::UserCallbacks::AddTicks>(cb)),
+-        std::make_unique<ArgCallback>(Devirtualize<&A64::UserCallbacks::GetTicksRemaining>(cb)),
+-        conf.enable_cycle_counting,
+-    };
++using State = A64JitState;
++
++namespace {
++
++CodePtr LookupCurrentBlock(State* state);
++CodePtr LinkBlock(const A64EmitX64::Link* link, State* state);
++
++State* NewState() {
++    constexpr size_t size = State::FastDispatchOffset + A64EmitX64::fast_dispatch_table_bytes;
++    static_assert(sizeof(State) <= State::FastDispatchOffset);
++    void* const at = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++    ASSERT(at != MAP_FAILED);
++    return new (at) State;
+ }
+ 
+-static std::function<void(BlockOfCode&)> GenRCP(const A64::UserConfig& conf) {
+-    return [conf](BlockOfCode& code) {
+-        if (conf.page_table) {
+-            code.mov(code.r14, mcl::bit_cast<u64>(conf.page_table));
+-        }
+-        if (conf.fastmem_pointer) {
+-            code.mov(code.r13, *conf.fastmem_pointer);
+-        }
+-    };
++void DeleteState(State* state) {
++    munmap(state, State::FastDispatchOffset + A64EmitX64::fast_dispatch_table_bytes);
+ }
+ 
+-static Optimization::PolyfillOptions GenPolyfillOptions(const BlockOfCode& code) {
+-    return Optimization::PolyfillOptions{
+-        .sha256 = !code.HasHostFeature(HostFeature::SHA),
+-        .vector_multiply_widen = true,
+-    };
++void ForgetCode(State* state) {
++    state->ResetRSB();
++    madvise(reinterpret_cast<u8*>(state) + State::FastDispatchOffset, A64EmitX64::fast_dispatch_table_bytes, MADV_DONTNEED);
+ }
+ 
+-struct Jit::Impl final {
++/// The translator of the process: what is translated is for all of its threads, and what CodeSpace
++/// has as shared for those of other processes too. A thread has a State, and runs in it.
++///
++/// A block of the private half is replaced (Invalidate) by making its entry go to whatever is
++/// translated of that address then, so that nothing that leads to it need be found. The private half
++/// is given back whole (Reset), once every thread is out of code or Parked.
++class Engine {
+ public:
+-    Impl(Jit* jit, UserConfig conf)
++    explicit Engine(const UserConfig& conf)
+             : conf(conf)
+-            , block_of_code(GenRunCodeCallbacks(conf.callbacks, &GetCurrentBlockThunk, this, conf), JitStateInfo{jit_state}, conf.code_cache_size, GenRCP(conf))
+-            , emitter(block_of_code, conf, jit)
+-            , polyfill_options(GenPolyfillOptions(block_of_code)) {
+-        ASSERT(conf.page_table_address_space_bits >= 12 && conf.page_table_address_space_bits <= 64);
+-    }
++            , code(RunCodeCallbacks{
++                       std::make_unique<ArgCallback>(ArgCallback::FromState(&LookupCurrentBlock, offsetof(State, self))),
++                       nullptr,
++                       nullptr,
++                       false},
++                   JitStateInfo{State{}}, space, [conf](BlockOfCode& code) {
++                       code.mov(code.r13, *conf.fastmem_pointer);
++                   })
++            , emitter(
++                  code, conf, [this](IR::LocationDescriptor target) { return FindTarget(target); }, &LinkBlock)
++            , polyfill_options{
++                  .sha256 = !code.HasHostFeature(HostFeature::SHA),
++                  .vector_multiply_widen = true,
++              } {
++        ASSERT(!conf.enable_cycle_counting && !conf.page_table && conf.fastmem_pointer);
++    }
++
++    void Add(State* state) {
++        const std::unique_lock lock{states_mutex};
++        states.push_back(state);
++    }
++
++    void Remove(State* state) {
++        const std::unique_lock lock{states_mutex};
++        std::erase(states, state);
++    }
++
++    HaltReason Run(State* state) {
++        running = state;
++        for (;;) {
++            state->where = State::In;
++            if (!stopping) {
++                break;
++            }
++            Park(state);
++        }
++        if (reset_wanted) {
++            const auto lock = LockParked(state);
++            if (reset_wanted) {
++                Reset(state);
++            }
++        }
+ 
+-    ~Impl() = default;
++        const CodePtr entry = [&]() -> CodePtr {
++            // RSB optimization
++            const u32 new_rsb_ptr = (state->rsb_ptr - 1) & State::RSBPtrMask;
++            if (state->GetUniqueHash() == state->rsb_location_descriptors[new_rsb_ptr]) {
++                state->rsb_ptr = new_rsb_ptr;
++                return reinterpret_cast<CodePtr>(state->rsb_codeptrs[new_rsb_ptr]);
++            }
++            return Lookup(state);
++        }();
+ 
+-    HaltReason Run() {
+-        ASSERT(!is_executing);
+-        PerformRequestedCacheInvalidation(static_cast<HaltReason>(Atomic::Load(&jit_state.halt_reason)));
++        const HaltReason reason = code.RunCode(state, entry);
++        state->where = State::Out;
++        running = nullptr;
++        return reason;
++    }
+ 
+-        is_executing = true;
+-        SCOPE_EXIT {
+-            this->is_executing = false;
++    CodePtr Lookup(State* state) {
++        const IR::LocationDescriptor location{state->GetUniqueHash()};
++        if (const CodePtr found = Find(location)) {
++            return found;
++        }
++        return Translate(state, location);
++    }
++
++    CodePtr FollowLink(const A64EmitX64::Link* link, State* state) {
++        const IR::LocationDescriptor location{u64{link->location_high} << 32 | link->location_low};
++        const u32 site = link->site;
++        const u32 was = resets;
++        state->pc = A64::LocationDescriptor{location}.PC();
++        const CodePtr target = Lookup(state);
++        // The code of all processes knows only itself (and is let alone while it is being saved)
++        if (was == resets && (site >= CodeSpace::half_size || (CodeSpace::Offset(target) < CodeSpace::half_size && !space.Saving()))) {
++            A64EmitX64::SetSite(CodeSpace::At(site), target);
++        }
++        return target;
++    }
++
++    void Invalidate(u64 address, u64 length) {
++        const u64 last = address + (length - 1);
++        const std::unique_lock lock{mutex};
++        generation++;
++        bool all = false;
++        const auto invalidate_page = [&](std::vector<Block>& blocks) {
++            std::erase_if(blocks, [&](const Block& block) {
++                if (block.first > last || block.last < address) {
++                    return false;
++                }
++                space.Erase(block.location);
++                u8 *at, *limit;
++                if (space.Begin(CodeSpace::Half::Private, 256, at, limit)) {
++                    code.SetRange(at, limit);
++                    emitter.ReplaceEntry(CodeSpace::At(block.entry), IR::LocationDescriptor{block.location});
++                    space.Commit(code.getCurr(), {});
++                } else {
++                    all = true;
++                }
++                return true;
++            });
+         };
++        const u64 first_page = address / page_size, last_page = last / page_size;
++        if (last_page - first_page < pages.size()) {
++            for (u64 page = first_page; page <= last_page; page++) {
++                if (const auto it = pages.find(page); it != pages.end()) {
++                    invalidate_page(it.value());
++                    if (it->second.empty()) {
++                        pages.erase(it);
++                    }
++                }
++            }
++        } else {
++            for (auto it = pages.begin(); it != pages.end();) {
++                if (it->first >= first_page && it->first <= last_page) {
++                    invalidate_page(it.value());
++                }
++                it = it->second.empty() ? pages.erase(it) : std::next(it);
++            }
++        }
++        if (all) {
++            WantReset();
++        }
++    }
+ 
+-        // TODO: Check code alignment
++    void InvalidateAll() {
++        std::unique_lock lock{mutex};
++        while (stopping && !running) {  // one Reset at a time
++            lock.unlock();
++            usleep(50);
++            lock.lock();
++        }
++        generation++;
++        if (running) {
++            WantReset();  // in a callback of the very code
++        } else {
++            Reset(nullptr);
++        }
++    }
+ 
+-        const CodePtr current_code_ptr = [this] {
+-            // RSB optimization
+-            const u32 new_rsb_ptr = (jit_state.rsb_ptr - 1) & A64JitState::RSBPtrMask;
+-            if (jit_state.GetUniqueHash() == jit_state.rsb_location_descriptors[new_rsb_ptr]) {
+-                jit_state.rsb_ptr = new_rsb_ptr;
+-                return reinterpret_cast<CodePtr>(jit_state.rsb_codeptrs[new_rsb_ptr]);
+-            }
++    void SetShared(std::vector<CodeRange> ranges) {
++        InvalidateAll();
++        const std::unique_lock lock{mutex};
++        generation++;
++        shared = std::move(ranges);
++    }
+ 
+-            return GetCurrentBlock();
+-        }();
++    bool RestoreShared(const char* path, u64 key) { return space.Restore(path, WholeKey(key)); }
++    bool SaveShared(const char* path, u64 key) { return space.Save(path, WholeKey(key)); }
++
++    void SetVarying(u64 address) {
++        const std::unique_lock lock{mutex};
++        const u64 page = address / page_size;
++        if (std::find(varying.begin(), varying.end(), page) == varying.end()) {
++            varying.push_back(page);
++        }
++    }
+ 
+-        const HaltReason hr = block_of_code.RunCode(&jit_state, current_code_ptr);
++    const CodeSpace::FaultRecord* FindFault(u64 rip) const { return space.FindFault(rip); }
+ 
+-        PerformRequestedCacheInvalidation(hr);
++    void BeforeFork() {
++        mutex.lock();
++        states_mutex.lock();
++    }
++
++    void AfterFork(bool child, State* own) {
++        if (child) {
++            states.clear();
++            if (own) {
++                states.push_back(own);
++            }
++            space.AfterForkInChild();
++        }
++        states_mutex.unlock();
++        mutex.unlock();
++    }
+ 
+-        return hr;
++    CodeStats Stats() const {
++        return {space.Blocks(CodeSpace::Half::Shared), space.Used(CodeSpace::Half::Shared),
++                space.Blocks(CodeSpace::Half::Private), space.Used(CodeSpace::Half::Private)};
+     }
+ 
+-    HaltReason Step() {
+-        ASSERT(!is_executing);
+-        PerformRequestedCacheInvalidation(static_cast<HaltReason>(Atomic::Load(&jit_state.halt_reason)));
++private:
++    static constexpr u64 page_size = 0x4000;  // the guest's; no block is of two (A64::Translate)
++
++    struct Block {
++        u64 location;
++        u64 first, last;  // of its instructions' bytes
++        u32 entry;
++    };
+ 
+-        is_executing = true;
+-        SCOPE_EXIT {
+-            this->is_executing = false;
++    /// `key` with what is this library's own: where the prelude has what, and the layout of the space.
++    u64 WholeKey(u64 key) const {
++        const auto mix = [&key](u64 word) {
++            key = (key ^ word) * 0x9E3779B97F4A7C15;
++            key ^= key >> 29;
+         };
++        mix(CodeSpace::half_size);
++        mix(CodeSpace::private_size);
++        mix(conf.cntfrq_el0);
++        mix(conf.ctr_el0);
++        mix(conf.dczid_el0);
++        const u8* const prelude = CodeSpace::At(0);
++        for (size_t i = 0; i < prelude_used; i += 8) {
++            u64 word;
++            std::memcpy(&word, prelude + i, 8);
++            mix(word);
++        }
++        return key;
++    }
+ 
+-        const HaltReason hr = block_of_code.StepCode(&jit_state, GetCurrentSingleStep());
++    bool IsShared(u64 pc) const {
++        for (const auto& range : shared) {
++            if (pc >= range.begin && pc < range.end) {
++                return std::find(varying.begin(), varying.end(), pc / page_size) == varying.end();
++            }
++        }
++        return false;
++    }
+ 
+-        PerformRequestedCacheInvalidation(hr);
++    static u64 PC(IR::LocationDescriptor location) { return A64::LocationDescriptor{location}.PC(); }
+ 
+-        return hr;
++    CodePtr Find(IR::LocationDescriptor location) const {
++        if (IsShared(PC(location))) {
++            if (const CodePtr found = space.Find(CodeSpace::Half::Shared, location.Value())) {
++                return found;
++            }
++        }
++        return space.Find(CodeSpace::Half::Private, location.Value());
+     }
+ 
+-    void ClearCache() {
+-        std::unique_lock lock{invalidation_mutex};
+-        invalidate_entire_cache = true;
+-        HaltExecution(HaltReason::CacheInvalidation);
++    A64EmitX64::Target FindTarget(IR::LocationDescriptor target) const {
++        if (emitting == CodeSpace::Half::Private) {
++            return {Find(target), false};
++        }
++        if (!IsShared(PC(target))) {
++            return {nullptr, true};
++        }
++        return {space.Find(CodeSpace::Half::Shared, target.Value()), false};
++    }
++
++    /// Lets a Reset go on without this thread: its caller holds on to no code.
++    void Park(State* state) {
++        state->where = State::Parked;
++        while (stopping) {
++            usleep(50);
++        }
++    }
++
++    /// Takes the lock at a point where the private half may go away
++    std::unique_lock<std::mutex> LockParked(State* state) {
++        for (;;) {
++            Park(state);
++            std::unique_lock lock{mutex};
++            if (!stopping) {
++                state->where = State::In;
++                return lock;
++            }
++        }
+     }
+ 
+-    void InvalidateCacheRange(u64 start_address, size_t length) {
+-        std::unique_lock lock{invalidation_mutex};
+-        const auto end_address = static_cast<u64>(start_address + length - 1);
+-        const auto range = boost::icl::discrete_interval<u64>::closed(start_address, end_address);
+-        invalid_cache_ranges.add(range);
+-        HaltExecution(HaltReason::CacheInvalidation);
++    void WantReset() {
++        reset_wanted = true;
++        const std::unique_lock lock{states_mutex};
++        for (State* const state : states) {
++            Atomic::Or(&state->halt_reason, static_cast<u32>(HaltReason::CacheInvalidation));
++        }
+     }
+ 
+-    void Reset() {
+-        ASSERT(!is_executing);
+-        jit_state = {};
++    /// With the lock held, which it lets go of meanwhile. `self` is the calling thread's state.
++    void Reset(State* self) {
++        stopping = true;
++        mutex.unlock();
++        for (;;) {
++            bool all_out = true;
++            {
++                const std::unique_lock lock{states_mutex};
++                for (State* const state : states) {
++                    if (state != self && state->where == State::In) {
++                        Atomic::Or(&state->halt_reason, static_cast<u32>(HaltReason::CacheInvalidation));
++                        all_out = false;
++                    }
++                }
++            }
++            if (all_out) {
++                break;
++            }
++            usleep(20);
++        }
++        mutex.lock();
++        {
++            const std::unique_lock lock{states_mutex};
++            for (State* const state : states) {
++                ForgetCode(state);
++            }
++        }
++        space.ResetPrivate();
++        pages.clear();
++        generation++;
++        resets++;
++        reset_wanted = false;
++        stopping = false;
++    }
++
++    CodePtr Translate(State* state, IR::LocationDescriptor location) {
++        A64::UserCallbacks* const callbacks = state->callbacks;
++        const auto get_code = [callbacks](u64 vaddr) { return callbacks->MemoryReadCode(vaddr); };
++        size_t room = 4096;
++        for (;;) {
++            // Not under the lock: reading the guest's memory may be a long story
++            const u32 made_of = generation;
++            IR::Block block = A64::Translate(A64::LocationDescriptor{location}, get_code,
++                                             {conf.define_unpredictable_behaviour, conf.wall_clock_cntpct, true, callbacks});
++            const u64 first = PC(location), last = PC(block.EndLocation()) - 1;
++            Optimization::PolyfillPass(block, polyfill_options);
++            Optimization::A64CallbackConfigPass(block, conf);
++            Optimization::NamingPass(block);
++            if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {
++                if (conf.check_halt_on_memory_access) {
++                    Optimization::A64ExactGetSetElimination(block);
++                } else {
++                    Optimization::A64GetSetElimination(block);
++                }
++                Optimization::DeadCodeElimination(block);
++            }
++            if (conf.HasOptimization(OptimizationFlag::ConstProp)) {
++                Optimization::ConstantPropagation(block);
++                Optimization::DeadCodeElimination(block);
++            }
++            if (conf.HasOptimization(OptimizationFlag::MiscIROpt)) {
++                Optimization::A64MergeInterpretBlocksPass(block, callbacks);
++            }
++            Optimization::IdentityRemovalPass(block);
++            Optimization::VerificationPass(block);
++
++            const auto lock = LockParked(state);
++            if (made_of != generation) {
++                continue;
++            }
++            if (const CodePtr found = Find(location)) {
++                return found;
++            }
++            u8 *at, *limit;
++            emitting = IsShared(first) ? CodeSpace::Half::Shared : CodeSpace::Half::Private;
++            if (emitting == CodeSpace::Half::Shared && !space.Begin(emitting, room, at, limit)) {
++                emitting = CodeSpace::Half::Private;
++            }
++            if (emitting == CodeSpace::Half::Private && !space.Begin(emitting, room, at, limit)) {
++                Reset(state);
++                continue;
++            }
++            try {
++                code.SetRange(at, limit);
++                const auto emitted = emitter.Emit(block, emitting == CodeSpace::Half::Private);
++                if (space.Commit(code.getCurr(), emitter.fault_records)) {
++                    if (emitting == CodeSpace::Half::Private) {
++                        pages[first / page_size].push_back({location.Value(), first, last, CodeSpace::Offset(emitted.entrypoint)});
++                    }
++                    return space.Publish(emitting, location.Value(), emitted.entrypoint);
++                }
++            } catch (const Xbyak::Error& error) {
++                ASSERT_MSG(static_cast<int>(error) == Xbyak::ERR_CODE_IS_TOO_BIG, "{}", error.what());
++                code.reset();
++            }
++            room = std::max<size_t>(room * 4, static_cast<size_t>(limit - at) + 1);
++        }
++    }
++
++    const UserConfig conf;
++    CodeSpace space;
++    BlockOfCode code;
++    A64EmitX64 emitter;
++    const Optimization::PolyfillOptions polyfill_options;
++    const size_t prelude_used = CodeSpace::Offset(code.getCurr());
++    CodeSpace::Half emitting = CodeSpace::Half::Private;
++
++    std::mutex mutex;  // for translating, and for what follows
++    tsl::robin_map<u64, std::vector<Block>> pages;
++    std::vector<CodeRange> shared;
++    std::vector<u64> varying;
++
++    std::atomic<u32> generation = 0;  // the guest's code changed
++    std::atomic<u32> resets = 0;
++    std::atomic<bool> stopping = false;
++    std::atomic<bool> reset_wanted = false;
++
++    std::mutex states_mutex;  // the inner one
++    std::vector<State*> states;
++
++    static inline thread_local State* running = nullptr;
++};
++
++Engine* engine;  // made by the first Jit, or before it, and never unmade
++
++CodePtr LookupCurrentBlock(State* state) {
++    return engine->Lookup(state);
++}
++
++CodePtr LinkBlock(const A64EmitX64::Link* link, State* state) {
++    return engine->FollowLink(link, state);
++}
++
++}  // namespace
++
++struct Jit::Impl final {
++public:
++    explicit Impl(const UserConfig& conf)
++            : jit_state(*NewState()) {
++        if (!engine) {
++            engine = new Engine(conf);
++        }
++        jit_state.callbacks = conf.callbacks;
++        jit_state.tpidr_el0 = conf.tpidr_el0;
++        jit_state.tpidrro_el0 = conf.tpidrro_el0;
++        engine->Add(&jit_state);
++    }
++
++    ~Impl() {
++        engine->Remove(&jit_state);
++        DeleteState(&jit_state);
++    }
++
++    HaltReason Run() {
++        return engine->Run(&jit_state);
+     }
+ 
+     void HaltExecution(HaltReason hr) {
+@@ -225,109 +587,14 @@ public:
+     }
+ 
+     bool IsExecuting() const {
+-        return is_executing;
+-    }
+-
+-    void DumpDisassembly() const {
+-        const size_t size = reinterpret_cast<const char*>(block_of_code.getCurr()) - reinterpret_cast<const char*>(block_of_code.GetCodeBegin());
+-        Common::DumpDisassembledX64(block_of_code.GetCodeBegin(), size);
+-    }
+-
+-    std::vector<std::string> Disassemble() const {
+-        const size_t size = reinterpret_cast<const char*>(block_of_code.getCurr()) - reinterpret_cast<const char*>(block_of_code.GetCodeBegin());
+-        return Common::DisassembleX64(block_of_code.GetCodeBegin(), size);
++        return jit_state.where != State::Out;
+     }
+ 
+-private:
+-    static CodePtr GetCurrentBlockThunk(void* thisptr) {
+-        Jit::Impl* this_ = static_cast<Jit::Impl*>(thisptr);
+-        return this_->GetCurrentBlock();
+-    }
+-
+-    IR::LocationDescriptor GetCurrentLocation() const {
+-        return IR::LocationDescriptor{jit_state.GetUniqueHash()};
+-    }
+-
+-    CodePtr GetCurrentBlock() {
+-        return GetBlock(GetCurrentLocation());
+-    }
+-
+-    CodePtr GetCurrentSingleStep() {
+-        return GetBlock(A64::LocationDescriptor{GetCurrentLocation()}.SetSingleStepping(true));
+-    }
+-
+-    CodePtr GetBlock(IR::LocationDescriptor current_location) {
+-        if (auto block = emitter.GetBasicBlock(current_location))
+-            return block->entrypoint;
+-
+-        constexpr size_t MINIMUM_REMAINING_CODESIZE = 1 * 1024 * 1024;
+-        if (block_of_code.SpaceRemaining() < MINIMUM_REMAINING_CODESIZE) {
+-            // Immediately evacuate cache
+-            invalidate_entire_cache = true;
+-            PerformRequestedCacheInvalidation(HaltReason::CacheInvalidation);
+-        }
+-        block_of_code.EnsureMemoryCommitted(MINIMUM_REMAINING_CODESIZE);
+-
+-        // JIT Compile
+-        const auto get_code = [this](u64 vaddr) { return conf.callbacks->MemoryReadCode(vaddr); };
+-        IR::Block ir_block = A64::Translate(A64::LocationDescriptor{current_location}, get_code,
+-                                            {conf.define_unpredictable_behaviour, conf.wall_clock_cntpct});
+-        Optimization::PolyfillPass(ir_block, polyfill_options);
+-        Optimization::A64CallbackConfigPass(ir_block, conf);
+-        Optimization::NamingPass(ir_block);
+-        if (conf.HasOptimization(OptimizationFlag::GetSetElimination) && !conf.check_halt_on_memory_access) {
+-            Optimization::A64GetSetElimination(ir_block);
+-            Optimization::DeadCodeElimination(ir_block);
+-        }
+-        if (conf.HasOptimization(OptimizationFlag::ConstProp)) {
+-            Optimization::ConstantPropagation(ir_block);
+-            Optimization::DeadCodeElimination(ir_block);
+-        }
+-        if (conf.HasOptimization(OptimizationFlag::MiscIROpt)) {
+-            Optimization::A64MergeInterpretBlocksPass(ir_block, conf.callbacks);
+-        }
+-        Optimization::IdentityRemovalPass(ir_block);
+-        Optimization::VerificationPass(ir_block);
+-        return emitter.Emit(ir_block).entrypoint;
+-    }
+-
+-    void PerformRequestedCacheInvalidation(HaltReason hr) {
+-        if (Has(hr, HaltReason::CacheInvalidation)) {
+-            std::unique_lock lock{invalidation_mutex};
+-
+-            ClearHalt(HaltReason::CacheInvalidation);
+-
+-            if (!invalidate_entire_cache && invalid_cache_ranges.empty()) {
+-                return;
+-            }
+-
+-            jit_state.ResetRSB();
+-            if (invalidate_entire_cache) {
+-                block_of_code.ClearCache();
+-                emitter.ClearCache();
+-            } else {
+-                emitter.InvalidateCacheRanges(invalid_cache_ranges);
+-            }
+-            invalid_cache_ranges.clear();
+-            invalidate_entire_cache = false;
+-        }
+-    }
+-
+-    bool is_executing = false;
+-
+-    const UserConfig conf;
+-    A64JitState jit_state;
+-    BlockOfCode block_of_code;
+-    A64EmitX64 emitter;
+-    Optimization::PolyfillOptions polyfill_options;
+-
+-    bool invalidate_entire_cache = false;
+-    boost::icl::interval_set<u64> invalid_cache_ranges;
+-    std::mutex invalidation_mutex;
++    State& jit_state;
+ };
+ 
+ Jit::Jit(UserConfig conf)
+-        : impl(std::make_unique<Jit::Impl>(this, conf)) {}
++        : impl(std::make_unique<Jit::Impl>(conf)) {}
+ 
+ Jit::~Jit() = default;
+ 
+@@ -335,22 +602,6 @@ HaltReason Jit::Run() {
+     return impl->Run();
+ }
+ 
+-HaltReason Jit::Step() {
+-    return impl->Step();
+-}
+-
+-void Jit::ClearCache() {
+-    impl->ClearCache();
+-}
+-
+-void Jit::InvalidateCacheRange(u64 start_address, size_t length) {
+-    impl->InvalidateCacheRange(start_address, length);
+-}
+-
+-void Jit::Reset() {
+-    impl->Reset();
+-}
+-
+ void Jit::HaltExecution(HaltReason hr) {
+     impl->HaltExecution(hr);
+ }
+@@ -439,12 +690,86 @@ bool Jit::IsExecuting() const {
+     return impl->IsExecuting();
+ }
+ 
+-void Jit::DumpDisassembly() const {
+-    return impl->DumpDisassembly();
++namespace {
++// Makes the access of `record` a jump to its call of the callback, if it has one right before where
++// it goes on. Other threads and processes may be running it: it is replaced whole, or not at all.
++void PatchFault(const CodeSpace::FaultRecord& record) {
++    constexpr size_t length = 5;
++    const u8* const call = CodeSpace::At(record.resume - length);
++    s32 to_callback;
++    std::memcpy(&to_callback, call + 1, sizeof to_callback);
++    if (call[0] != 0xE8 || record.resume + static_cast<u32>(to_callback) != record.callback) {
++        return;
++    }
++    const size_t in_line = record.rip % 64;
++    if (in_line > 64 - length) {
++        return;
++    }
++    const size_t before = in_line > 64 - sizeof(u64) ? in_line - (64 - sizeof(u64)) : 0;
++    u64* const place = reinterpret_cast<u64*>(CodeSpace::At(record.rip) - before);
++    u64 was = __atomic_load_n(place, __ATOMIC_RELAXED), is;
++    do {
++        is = was;
++        u8* const jump = reinterpret_cast<u8*>(&is) + before;
++        const s32 distance = static_cast<s32>(record.resume - length - (record.rip + length));
++        jump[0] = 0xE9;
++        std::memcpy(jump + 1, &distance, sizeof distance);
++    } while (!__atomic_compare_exchange_n(place, &was, is, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
++}
++}  // namespace
++
++bool Jit::HandleFault(std::uint64_t* pc, std::uint64_t* ret, bool again) {
++    const auto* const record = engine->FindFault(*pc);
++    if (!record) {
++        return false;
++    }
++    if (again) {
++        PatchFault(*record);
++    }
++    *pc = reinterpret_cast<u64>(CodeSpace::At(record->callback));
++    *ret = reinterpret_cast<u64>(CodeSpace::At(record->resume));
++    return true;
++}
++
++void Jit::Prepare(const UserConfig& conf) {
++    ASSERT(!engine);
++    engine = new Engine(conf);
++}
++
++void Jit::InvalidateCacheRange(std::uint64_t address, std::uint64_t length) {
++    engine->Invalidate(address, length);
++}
++
++void Jit::ClearCache() {
++    engine->InvalidateAll();
++}
++
++bool Jit::RestoreShared(const char* path, u64 key) {
++    return engine->RestoreShared(path, key);
++}
++
++bool Jit::SaveShared(const char* path, u64 key) {
++    return engine->SaveShared(path, key);
++}
++
++void Jit::SetShared(std::vector<CodeRange> ranges) {
++    engine->SetShared(std::move(ranges));
++}
++
++void Jit::SetVarying(std::uint64_t address) {
++    engine->SetVarying(address);
++}
++
++void Jit::BeforeFork() {
++    engine->BeforeFork();
++}
++
++void Jit::AfterFork(bool child, const Jit* own) {
++    engine->AfterFork(child, own ? &own->impl->jit_state : nullptr);
+ }
+ 
+-std::vector<std::string> Jit::Disassemble() const {
+-    return impl->Disassemble();
++CodeStats Jit::Stats() {
++    return engine->Stats();
+ }
+ 
+ }  // namespace Dynarmic::A64
+diff --git a/src/dynarmic/backend/x64/a64_jitstate.h b/src/dynarmic/backend/x64/a64_jitstate.h
+index 0929e81e..d62fb80f 100644
+--- a/src/dynarmic/backend/x64/a64_jitstate.h
++++ b/src/dynarmic/backend/x64/a64_jitstate.h
+@@ -6,12 +6,17 @@
+ #pragma once
+ 
+ #include <array>
++#include <atomic>
+ 
+ #include <mcl/stdint.hpp>
+ 
+ #include "dynarmic/backend/x64/nzcv_util.h"
+ #include "dynarmic/frontend/A64/a64_location_descriptor.h"
+ 
++namespace Dynarmic::A64 {
++struct UserCallbacks;
++}
++
+ namespace Dynarmic::Backend::X64 {
+ 
+ class BlockOfCode;
+@@ -26,6 +31,21 @@ struct A64JitState {
+ 
+     A64JitState() { ResetRSB(); }
+ 
++    // What code finds of the thread that runs it
++    A64::UserCallbacks* callbacks = nullptr;
++    A64JitState* self = this;
++    const u64* tpidrro_el0 = nullptr;
++    u64* tpidr_el0 = nullptr;
++    u64 exclusive_address = 0;
++    alignas(16) std::array<u64, 2> exclusive_value{};
++
++    // Whether the thread may be in code, or between two pieces of it, or out: see A64::Jit::Impl
++    static constexpr u32 Out = 0, In = 1, Parked = 2;
++    std::atomic<u32> where = Out;
++
++    // The fast dispatch table follows the state at this distance. A location of 0 is an empty entry.
++    static constexpr size_t FastDispatchOffset = 4096;
++
+     std::array<u64, 31> reg{};
+     u64 sp = 0;
+     u64 pc = 0;
+@@ -50,7 +70,7 @@ struct A64JitState {
+     static constexpr u64 RESERVATION_GRANULE_MASK = 0xFFFF'FFFF'FFFF'FFF0ull;
+     u8 exclusive_state = 0;
+ 
+-    static constexpr size_t RSBSize = 8;  // MUST be a power of 2.
++    static constexpr size_t RSBSize = 32;  // MUST be a power of 2.
+     static constexpr size_t RSBPtrMask = RSBSize - 1;
+     u32 rsb_ptr = 0;
+     std::array<u64, RSBSize> rsb_location_descriptors;
+diff --git a/src/dynarmic/backend/x64/block_of_code.cpp b/src/dynarmic/backend/x64/block_of_code.cpp
+index 22d9868f..8413235d 100644
+--- a/src/dynarmic/backend/x64/block_of_code.cpp
++++ b/src/dynarmic/backend/x64/block_of_code.cpp
+@@ -5,13 +5,6 @@
+ 
+ #include "dynarmic/backend/x64/block_of_code.h"
+ 
+-#ifdef _WIN32
+-#    define WIN32_LEAN_AND_MEAN
+-#    include <windows.h>
+-#else
+-#    include <sys/mman.h>
+-#endif
+-
+ #ifdef __APPLE__
+ #    include <errno.h>
+ #    include <fmt/format.h>
+@@ -19,13 +12,13 @@
+ #endif
+ 
+ #include <array>
++#include <cstdlib>
+ #include <cstring>
+ 
+ #include <mcl/assert.hpp>
+ #include <mcl/bit/bit_field.hpp>
+ #include <xbyak/xbyak.h>
+ 
+-#include "dynarmic/backend/x64/a32_jitstate.h"
+ #include "dynarmic/backend/x64/abi.h"
+ #include "dynarmic/backend/x64/hostloc.h"
+ #include "dynarmic/backend/x64/perf_map.h"
+@@ -54,83 +47,6 @@ const std::array<Xbyak::Reg64, ABI_PARAM_COUNT> BlockOfCode::ABI_PARAMS = {Block
+ 
+ namespace {
+ 
+-constexpr size_t CONSTANT_POOL_SIZE = 2 * 1024 * 1024;
+-constexpr size_t PRELUDE_COMMIT_SIZE = 16 * 1024 * 1024;
+-
+-class CustomXbyakAllocator : public Xbyak::Allocator {
+-public:
+-#ifdef _WIN32
+-    uint8_t* alloc(size_t size) override {
+-        void* p = VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
+-        if (p == nullptr) {
+-            throw Xbyak::Error(Xbyak::ERR_CANT_ALLOC);
+-        }
+-        return static_cast<uint8_t*>(p);
+-    }
+-
+-    void free(uint8_t* p) override {
+-        VirtualFree(static_cast<void*>(p), 0, MEM_RELEASE);
+-    }
+-
+-    bool useProtect() const override { return false; }
+-#else
+-    static constexpr size_t DYNARMIC_PAGE_SIZE = 4096;
+-
+-    // Can't subclass Xbyak::MmapAllocator because it is not a pure interface
+-    // and doesn't expose its construtor
+-    uint8_t* alloc(size_t size) override {
+-        // Waste a page to store the size
+-        size += DYNARMIC_PAGE_SIZE;
+-
+-#    if defined(MAP_ANONYMOUS)
+-        int mode = MAP_PRIVATE | MAP_ANONYMOUS;
+-#    elif defined(MAP_ANON)
+-        int mode = MAP_PRIVATE | MAP_ANON;
+-#    else
+-#        error "not supported"
+-#    endif
+-#    ifdef MAP_JIT
+-        mode |= MAP_JIT;
+-#    endif
+-
+-        void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, mode, -1, 0);
+-        if (p == MAP_FAILED) {
+-            throw Xbyak::Error(Xbyak::ERR_CANT_ALLOC);
+-        }
+-        std::memcpy(p, &size, sizeof(size_t));
+-        return static_cast<uint8_t*>(p) + DYNARMIC_PAGE_SIZE;
+-    }
+-
+-    void free(uint8_t* p) override {
+-        size_t size;
+-        std::memcpy(&size, p - DYNARMIC_PAGE_SIZE, sizeof(size_t));
+-        munmap(p - DYNARMIC_PAGE_SIZE, size);
+-    }
+-
+-#    ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+-    bool useProtect() const override { return false; }
+-#    endif
+-#endif
+-};
+-
+-// This is threadsafe as Xbyak::Allocator does not contain any state; it is a pure interface.
+-CustomXbyakAllocator s_allocator;
+-
+-#ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+-void ProtectMemory(const void* base, size_t size, bool is_executable) {
+-#    ifdef _WIN32
+-    DWORD oldProtect = 0;
+-    VirtualProtect(const_cast<void*>(base), size, is_executable ? PAGE_EXECUTE_READ : PAGE_READWRITE, &oldProtect);
+-#    else
+-    static const size_t pageSize = sysconf(_SC_PAGESIZE);
+-    const size_t iaddr = reinterpret_cast<size_t>(base);
+-    const size_t roundAddr = iaddr & ~(pageSize - static_cast<size_t>(1));
+-    const int mode = is_executable ? (PROT_READ | PROT_EXEC) : (PROT_READ | PROT_WRITE);
+-    mprotect(reinterpret_cast<void*>(roundAddr), size + (iaddr - roundAddr), mode);
+-#    endif
+-}
+-#endif
+-
+ HostFeature GetHostFeatures() {
+     HostFeature features = {};
+ 
+@@ -201,6 +117,11 @@ HostFeature GetHostFeatures() {
+     }
+ #endif
+ 
++    // For a measurement on a server that should stand for a client processor.
++    if (std::getenv("DYNARMIC_NO_AVX512")) {
++        features &= ~(HostFeature::AVX512F | HostFeature::AVX512CD | HostFeature::AVX512VL | HostFeature::AVX512BW | HostFeature::AVX512DQ | HostFeature::AVX512BITALG | HostFeature::AVX512VBMI);
++    }
++
+     return features;
+ }
+ 
+@@ -219,69 +140,23 @@ bool IsUnderRosetta() {
+ 
+ }  // anonymous namespace
+ 
+-BlockOfCode::BlockOfCode(RunCodeCallbacks cb, JitStateInfo jsi, size_t total_code_size, std::function<void(BlockOfCode&)> rcp)
+-        : Xbyak::CodeGenerator(total_code_size, nullptr, &s_allocator)
++BlockOfCode::BlockOfCode(RunCodeCallbacks cb, JitStateInfo jsi, CodeSpace& space, std::function<void(BlockOfCode&)> rcp)
++        : Xbyak::CodeGenerator(CodeSpace::prelude_size, CodeSpace::At(0))
+         , cb(std::move(cb))
+         , jsi(jsi)
+-        , constant_pool(*this, CONSTANT_POOL_SIZE)
++        , space(space)
+         , host_features(GetHostFeatures()) {
+-    EnableWriting();
+-    EnsureMemoryCommitted(PRELUDE_COMMIT_SIZE);
+     GenRunCode(rcp);
+ }
+ 
+-void BlockOfCode::PreludeComplete() {
+-    prelude_complete = true;
+-    code_begin = getCurr();
+-    ClearCache();
+-    DisableWriting();
+-}
+-
+-void BlockOfCode::EnableWriting() {
+-#ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+-#    ifdef _WIN32
+-    ProtectMemory(getCode(), committed_size, false);
+-#    else
+-    ProtectMemory(getCode(), maxSize_, false);
+-#    endif
+-#endif
+-}
+-
+-void BlockOfCode::DisableWriting() {
+-#ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+-#    ifdef _WIN32
+-    ProtectMemory(getCode(), committed_size, true);
+-#    else
+-    ProtectMemory(getCode(), maxSize_, true);
+-#    endif
+-#endif
+-}
+-
+-void BlockOfCode::ClearCache() {
+-    ASSERT(prelude_complete);
+-    SetCodePtr(code_begin);
++void BlockOfCode::SetRange(u8* at, u8* limit) {
++    maxSize_ = static_cast<size_t>(limit - getCode());
++    setSize(static_cast<size_t>(at - getCode()));
+ }
+ 
+-size_t BlockOfCode::SpaceRemaining() const {
+-    ASSERT(prelude_complete);
+-    const u8* current_ptr = getCurr<const u8*>();
+-    if (current_ptr >= &top_[maxSize_])
+-        return 0;
+-    return &top_[maxSize_] - current_ptr;
+-}
++void BlockOfCode::EnableWriting() {}
+ 
+-void BlockOfCode::EnsureMemoryCommitted([[maybe_unused]] size_t codesize) {
+-#ifdef _WIN32
+-    if (committed_size < size_ + codesize) {
+-        committed_size = std::min<size_t>(maxSize_, committed_size + codesize);
+-#    ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+-        VirtualAlloc(top_, committed_size, MEM_COMMIT, PAGE_READWRITE);
+-#    else
+-        VirtualAlloc(top_, committed_size, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+-#    endif
+-    }
+-#endif
+-}
++void BlockOfCode::DisableWriting() {}
+ 
+ HaltReason BlockOfCode::RunCode(void* jit_state, CodePtr code_ptr) const {
+     return run_code(jit_state, code_ptr);
+@@ -501,40 +376,17 @@ void BlockOfCode::LoadRequiredFlagsForCondFromRax(IR::Cond cond) {
+ }
+ 
+ Xbyak::Address BlockOfCode::Const(const Xbyak::AddressFrame& frame, u64 lower, u64 upper) {
+-    return constant_pool.GetConstant(frame, lower, upper);
+-}
+-
+-CodePtr BlockOfCode::GetCodeBegin() const {
+-    return code_begin;
+-}
+-
+-size_t BlockOfCode::GetTotalCodeSize() const {
+-    return maxSize_;
+-}
+-
+-void* BlockOfCode::AllocateFromCodeSpace(size_t alloc_size) {
+-    if (size_ + alloc_size >= maxSize_) {
+-        throw Xbyak::Error(Xbyak::ERR_CODE_IS_TOO_BIG);
++    const void* constant = space.Constant(lower, upper);
++    if (!constant) {  // here, then, before the instruction that is about to be emitted
++        Xbyak::Label over;
++        jmp(over);
++        align();
++        constant = getCurr();
++        dq(lower);
++        dq(upper);
++        L(over);
+     }
+-
+-    EnsureMemoryCommitted(alloc_size);
+-
+-    void* ret = getCurr<void*>();
+-    size_ += alloc_size;
+-    memset(ret, 0, alloc_size);
+-    return ret;
+-}
+-
+-void BlockOfCode::SetCodePtr(CodePtr code_ptr) {
+-    // The "size" defines where top_, the insertion point, is.
+-    size_t required_size = reinterpret_cast<const u8*>(code_ptr) - getCode();
+-    setSize(required_size);
+-}
+-
+-void BlockOfCode::EnsurePatchLocationSize(CodePtr begin, size_t size) {
+-    size_t current_size = getCurr<const u8*>() - reinterpret_cast<const u8*>(begin);
+-    ASSERT(current_size <= size);
+-    nop(size - current_size);
++    return frame[rip + constant];
+ }
+ 
+ }  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/block_of_code.h b/src/dynarmic/backend/x64/block_of_code.h
+index 3f7573af..679354c1 100644
+--- a/src/dynarmic/backend/x64/block_of_code.h
++++ b/src/dynarmic/backend/x64/block_of_code.h
+@@ -17,7 +17,7 @@
+ 
+ #include "dynarmic/backend/x64/abi.h"
+ #include "dynarmic/backend/x64/callback.h"
+-#include "dynarmic/backend/x64/constant_pool.h"
++#include "dynarmic/backend/x64/code_space.h"
+ #include "dynarmic/backend/x64/host_feature.h"
+ #include "dynarmic/backend/x64/jitstate_info.h"
+ #include "dynarmic/common/cast_util.h"
+@@ -37,24 +37,17 @@ struct RunCodeCallbacks {
+ 
+ class BlockOfCode final : public Xbyak::CodeGenerator {
+ public:
+-    BlockOfCode(RunCodeCallbacks cb, JitStateInfo jsi, size_t total_code_size, std::function<void(BlockOfCode&)> rcp);
++    BlockOfCode(RunCodeCallbacks cb, JitStateInfo jsi, CodeSpace& space, std::function<void(BlockOfCode&)> rcp);
+     BlockOfCode(const BlockOfCode&) = delete;
+ 
+-    /// Call when external emitters have finished emitting their preludes.
+-    void PreludeComplete();
++    /// What is emitted from now on goes to `at`. Emitting past `limit` throws Xbyak::ERR_CODE_IS_TOO_BIG.
++    void SetRange(u8* at, u8* limit);
+ 
+     /// Change permissions to RW. This is required to support systems with W^X enforced.
+     void EnableWriting();
+     /// Change permissions to RX. This is required to support systems with W^X enforced.
+     void DisableWriting();
+ 
+-    /// Clears this block of code and resets code pointer to beginning.
+-    void ClearCache();
+-    /// Calculates how much space is remaining to use.
+-    size_t SpaceRemaining() const;
+-    /// Ensure at least codesize bytes of code cache memory are committed at the current code_ptr.
+-    void EnsureMemoryCommitted(size_t codesize);
+-
+     /// Runs emulated code from code_ptr.
+     HaltReason RunCode(void* jit_state, CodePtr code_ptr) const;
+     /// Runs emulated code from code_ptr for a single cycle.
+@@ -131,9 +124,6 @@ public:
+                      mcl::bit::replicate_element<u64>(esize, value));
+     }
+ 
+-    CodePtr GetCodeBegin() const;
+-    size_t GetTotalCodeSize() const;
+-
+     const void* GetReturnFromRunCodeAddress() const {
+         return return_from_run_code[0];
+     }
+@@ -144,14 +134,6 @@ public:
+ 
+     void int3() { db(0xCC); }
+ 
+-    /// Allocate memory of `size` bytes from the same block of memory the code is in.
+-    /// This is useful for objects that need to be placed close to or within code.
+-    /// The lifetime of this memory is the same as the code around it.
+-    void* AllocateFromCodeSpace(size_t size);
+-
+-    void SetCodePtr(CodePtr code_ptr);
+-    void EnsurePatchLocationSize(CodePtr begin, size_t size);
+-
+     // ABI registers
+ #ifdef _WIN32
+     static const Xbyak::Reg64 ABI_RETURN;
+@@ -182,14 +164,7 @@ private:
+     RunCodeCallbacks cb;
+     JitStateInfo jsi;
+ 
+-    bool prelude_complete = false;
+-    CodePtr code_begin = nullptr;
+-
+-#ifdef _WIN32
+-    size_t committed_size = 0;
+-#endif
+-
+-    ConstantPool constant_pool;
++    CodeSpace& space;
+ 
+     using RunCodeFuncType = HaltReason (*)(void*, CodePtr);
+     RunCodeFuncType run_code = nullptr;
+diff --git a/src/dynarmic/backend/x64/callback.cpp b/src/dynarmic/backend/x64/callback.cpp
+index 1ecd8304..5840230c 100644
+--- a/src/dynarmic/backend/x64/callback.cpp
++++ b/src/dynarmic/backend/x64/callback.cpp
+@@ -21,19 +21,27 @@ void SimpleCallback::EmitCallWithReturnPointer(BlockOfCode& code, std::function<
+     code.CallFunction(fn);
+ }
+ 
++void ArgCallback::EmitArg(BlockOfCode& code, const Xbyak::Reg64& to) const {
++    if (from_state) {
++        code.mov(to, code.qword[code.r15 + arg]);
++    } else {
++        code.mov(to, arg);
++    }
++}
++
+ void ArgCallback::EmitCall(BlockOfCode& code, std::function<void(RegList)> l) const {
+     l({code.ABI_PARAM2, code.ABI_PARAM3, code.ABI_PARAM4});
+-    code.mov(code.ABI_PARAM1, arg);
++    EmitArg(code, code.ABI_PARAM1);
+     code.CallFunction(fn);
+ }
+ 
+ void ArgCallback::EmitCallWithReturnPointer(BlockOfCode& code, std::function<void(Xbyak::Reg64, RegList)> l) const {
+ #if defined(WIN32) && !defined(__MINGW64__)
+     l(code.ABI_PARAM2, {code.ABI_PARAM3, code.ABI_PARAM4});
+-    code.mov(code.ABI_PARAM1, arg);
++    EmitArg(code, code.ABI_PARAM1);
+ #else
+     l(code.ABI_PARAM1, {code.ABI_PARAM3, code.ABI_PARAM4});
+-    code.mov(code.ABI_PARAM2, arg);
++    EmitArg(code, code.ABI_PARAM2);
+ #endif
+     code.CallFunction(fn);
+ }
+diff --git a/src/dynarmic/backend/x64/callback.h b/src/dynarmic/backend/x64/callback.h
+index 716555da..d1ecc577 100644
+--- a/src/dynarmic/backend/x64/callback.h
++++ b/src/dynarmic/backend/x64/callback.h
+@@ -50,6 +50,14 @@ public:
+     ArgCallback(Function fn, u64 arg)
+             : fn(reinterpret_cast<void (*)()>(fn)), arg(arg) {}
+ 
++    /// The argument is what the running thread's jit state has at `offset`: code is not of one thread.
++    template<typename Function>
++    static ArgCallback FromState(Function fn, u64 offset) {
++        ArgCallback result{fn, offset};
++        result.from_state = true;
++        return result;
++    }
++
+     using Callback::EmitCall;
+ 
+     void EmitCall(BlockOfCode& code, std::function<void(RegList)> fn) const override;
+@@ -58,6 +66,9 @@ public:
+ private:
+     void (*fn)();
+     u64 arg;
++    bool from_state = false;
++
++    void EmitArg(BlockOfCode& code, const Xbyak::Reg64& to) const;
+ };
+ 
+ }  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/code_space.cpp b/src/dynarmic/backend/x64/code_space.cpp
+new file mode 100644
+index 00000000..7c02ff1d
+--- /dev/null
++++ b/src/dynarmic/backend/x64/code_space.cpp
+@@ -0,0 +1,447 @@
++/* This file is part of the dynarmic project.
++ * SPDX-License-Identifier: 0BSD
++ */
++
++#include "dynarmic/backend/x64/code_space.h"
++
++#include <fcntl.h>
++#include <signal.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <cerrno>
++#include <cstdio>
++#include <cstring>
++
++#include <mcl/assert.hpp>
++
++namespace Dynarmic::Backend::X64 {
++
++namespace {
++
++constexpr u64 header_size = 1 << 20;
++constexpr u64 shared_table_entries = 1 << 23;
++constexpr u64 private_table_entries = 1 << 20;
++
++template<typename T>
++T* Pointer(u64 offset) {
++    return reinterpret_cast<T*>(CodeSpace::base + offset);
++}
++
++void Map(u64 offset, u64 size, int flags) {
++    void* const at = Pointer<void>(offset);
++    if (mmap(at, size, PROT_READ | PROT_WRITE | PROT_EXEC, flags | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0) != at) {
++        ASSERT_FALSE("dynarmic: cannot map the code space");
++    }
++}
++
++u64 Hash(u64 key) {
++    const u64 h = key * 0x9E3779B97F4A7C15;
++    return h ^ (h >> 32);
++}
++
++// Where a block's search begins. The blocks of 64 bytes of code are in one line of the shared table,
++// and lines are anywhere: what is kept together over more than that makes runs of full entries, which
++// a search has to go through (4M entries, 3/4 full, code of 16 KiB together: 499 entries a search).
++// The private table keeps the blocks of 4 KiB in one page, as each process has pages of its own.
++u64 Place(CodeSpace::Half half, u64 key) {
++    if (half == CodeSpace::Half::Shared) {
++        return Hash(key >> 6) * 4 + (key >> 2 & 3);
++    }
++    return Hash(key >> 12) * 256 + (Hash(key) & 255);
++}
++
++// Only the processes that write one chunk after another compare these.
++u32 Self() {
++    return static_cast<u32>(getpid());
++}
++
++// The first bytes of a file of translations, before the constants and the shared half's header,
++// table and chunks, one after another.
++struct FileHeader {
++    std::array<char, 8> magic;
++    u64 key;
++    u64 end;  // the offset of the last chunk's end
++    u64 sum;  // of all that follows
++};
++constexpr std::array<char, 8> file_magic{'t', 'r', 'a', 'n', 's', 'l', '0', '1'};
++constexpr size_t piece_size = 1 << 20;
++
++u64 Sum(u64 sum, const u8* data, size_t size) {
++    std::array<u64, 4> lanes{sum, 1, 2, 3};
++    for (size_t i = 0; i + 32 <= size; i += 32) {
++        for (size_t lane = 0; lane < 4; lane++) {
++            u64 word;
++            std::memcpy(&word, data + i + lane * 8, 8);
++            lanes[lane] = (lanes[lane] ^ word) * 0x9E3779B97F4A7C15;
++            lanes[lane] ^= lanes[lane] >> 29;
++        }
++    }
++    return Hash(lanes[0] + Hash(lanes[1] + Hash(lanes[2] + Hash(lanes[3]))));
++}
++
++bool ReadAll(int fd, void* data, size_t size) {
++    for (size_t done = 0; done < size;) {
++        const ssize_t n = read(fd, static_cast<u8*>(data) + done, size - done);
++        if (n <= 0) {
++            return false;
++        }
++        done += static_cast<size_t>(n);
++    }
++    return true;
++}
++
++bool WriteAll(int fd, const void* data, size_t size) {
++    for (size_t done = 0; done < size;) {
++        const ssize_t n = write(fd, static_cast<const u8*>(data) + done, size - done);
++        if (n <= 0) {
++            return false;
++        }
++        done += static_cast<size_t>(n);
++    }
++    return true;
++}
++
++}  // namespace
++
++CodeSpace::CodeSpace() {
++    static_assert(half_size + private_size < (u64{1} << 31));
++    static_assert(sizeof(Header) <= header_size);
++    Map(0, half_size, MAP_SHARED);
++    Map(half_size, private_size, MAP_PRIVATE);
++
++    constexpr u64 shared_header = prelude_size + constants_size;
++    constexpr u64 shared_table = shared_header + header_size;
++    parts[0] = {Pointer<Header>(shared_header), Pointer<Entry>(shared_table), shared_table_entries,
++                static_cast<u32>((shared_table + shared_table_entries * sizeof(Entry) + granule - 1) / granule * granule),
++                static_cast<u32>(half_size), nullptr, false};
++    constexpr u64 private_table = half_size + header_size;
++    parts[1] = {Pointer<Header>(half_size), Pointer<Entry>(private_table), private_table_entries,
++                static_cast<u32>((private_table + private_table_entries * sizeof(Entry) + granule - 1) / granule * granule),
++                static_cast<u32>(half_size + private_size), nullptr, false};
++    for (auto& part : parts) {
++        part.header->next = part.begin;
++    }
++}
++
++const void* CodeSpace::Find(Half half, u64 key) const {
++    const Part& part = parts[static_cast<size_t>(half)];
++    for (u64 i = Place(half, key);; i++) {
++        const Entry& entry = part.table[i & (part.entries - 1)];
++        const u64 there = entry.key.load(std::memory_order_acquire);
++        if (there == key) {
++            const u64 code = entry.code.load(std::memory_order_acquire);
++            return code ? At(static_cast<u32>(code)) : nullptr;
++        }
++        if (there == 0) {
++            return nullptr;
++        }
++    }
++}
++
++const void* CodeSpace::Publish(Half half, u64 key, const void* code) {
++    Part& part = parts[static_cast<size_t>(half)];
++    for (u64 i = Place(half, key);; i++) {
++        Entry& entry = part.table[i & (part.entries - 1)];
++        u64 there = entry.key.load(std::memory_order_acquire);
++        if (there == 0 && entry.key.compare_exchange_strong(there, key)) {
++            part.header->blocks.fetch_add(1, std::memory_order_relaxed);
++            there = key;
++        }
++        if (there == key) {
++            u64 none = 0;
++            if (entry.code.compare_exchange_strong(none, Offset(code))) {
++                return code;
++            }
++            return At(static_cast<u32>(none));
++        }
++    }
++}
++
++void CodeSpace::Erase(u64 key) {
++    const Part& part = parts[static_cast<size_t>(Half::Private)];
++    for (u64 i = Place(Half::Private, key);; i++) {
++        Entry& entry = part.table[i & (part.entries - 1)];
++        const u64 there = entry.key.load(std::memory_order_relaxed);
++        if (there == key) {
++            entry.code.store(0, std::memory_order_release);
++        }
++        if (there == key || there == 0) {
++            return;
++        }
++    }
++}
++
++CodeSpace::FaultRecord* CodeSpace::Record(const Chunk* chunk, u32 index) {
++    return reinterpret_cast<FaultRecord*>(At(chunk->end)) - (index + 1);
++}
++
++CodeSpace::Chunk* CodeSpace::TakeOver(Part& part, size_t size) {
++    const u32 end = part.header->next.load();
++    for (u32 at = part.begin; at < end;) {
++        Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
++        if (part.header->chunk_of[(at - part.begin) / granule].load(std::memory_order_acquire) != at) {
++            at += granule;  // being made, or its process died making it
++            continue;
++        }
++        u32 owner = chunk->owner.load();
++        if (chunk->used + size + chunk->records * sizeof(FaultRecord) < chunk->end && owner != Self()
++            && kill(static_cast<pid_t>(owner), 0) != 0 && errno == ESRCH && chunk->owner.compare_exchange_strong(owner, Self())) {
++            return chunk;
++        }
++        at = chunk->end;
++    }
++    return nullptr;
++}
++
++CodeSpace::Chunk* CodeSpace::Allocate(Part& part, size_t size) {
++    const u32 whole = static_cast<u32>((size + sizeof(Chunk) + granule - 1) / granule * granule);
++    u32 at = part.header->next.load();
++    do {
++        if (u64{at} + whole > part.end) {
++            return nullptr;
++        }
++    } while (!part.header->next.compare_exchange_weak(at, at + whole));
++    Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
++    chunk->owner = Self();
++    chunk->used = at + static_cast<u32>(sizeof(Chunk));
++    chunk->records = 0;
++    chunk->end = at + whole;
++    for (u32 i = at; i < at + whole; i += granule) {
++        part.header->chunk_of[(i - part.begin) / granule].store(at, std::memory_order_release);
++    }
++    return chunk;
++}
++
++bool CodeSpace::Begin(Half half, size_t size, u8*& at, u8*& limit) {
++    Part& part = parts[static_cast<size_t>(half)];
++    if (half == Half::Shared && Saving()) {
++        return false;
++    }
++    // A table that is all but full is slow to search
++    if (part.header->blocks.load(std::memory_order_relaxed) > part.entries / 4 * 3) {
++        return false;
++    }
++    Chunk*& chunk = part.current;
++    if (!chunk || chunk->used + size + chunk->records * sizeof(FaultRecord) >= chunk->end) {
++        Chunk* const next = [&]() -> Chunk* {
++            // A process leaves one chunk, so each takes over one. It is a search through them all.
++            const auto left = [&] { return half == Half::Shared ? TakeOver(part, size) : nullptr; };
++            if (!part.looked) {
++                part.looked = true;
++                if (Chunk* const found = left()) {
++                    return found;
++                }
++            }
++            Chunk* const made = Allocate(part, size);
++            return made ? made : left();
++        }();
++        if (!next) {
++            return false;
++        }
++        if (chunk) {
++            chunk->owner = 0;
++        }
++        chunk = next;
++    }
++    writing = &part;
++    at = At(chunk->used);
++    limit = At(chunk->end) - chunk->records * sizeof(FaultRecord);
++    return true;
++}
++
++bool CodeSpace::Commit(const u8* end, const std::vector<FaultRecord>& records) {
++    Chunk* const chunk = writing->current;
++    const u32 count = chunk->records.load(std::memory_order_relaxed);
++    if (Offset(end) + (count + records.size()) * sizeof(FaultRecord) > chunk->end) {
++        return false;
++    }
++    for (size_t i = 0; i < records.size(); i++) {
++        *Record(chunk, count + static_cast<u32>(i)) = records[i];
++    }
++    chunk->records.store(count + static_cast<u32>(records.size()), std::memory_order_release);
++    chunk->used.store(Offset(end), std::memory_order_release);
++    return true;
++}
++
++const CodeSpace::FaultRecord* CodeSpace::FindFault(u64 rip) const {
++    if (!Contains(rip)) {
++        return nullptr;
++    }
++    const u32 offset = static_cast<u32>(rip - base);
++    const Part& part = parts[offset >= half_size];
++    if (offset < part.begin) {
++        return nullptr;
++    }
++    const u32 at = part.header->chunk_of[(offset - part.begin) / granule].load(std::memory_order_acquire);
++    if (!at) {
++        return nullptr;
++    }
++    const Chunk* const chunk = reinterpret_cast<const Chunk*>(At(at));
++    for (u32 i = chunk->records.load(std::memory_order_acquire); i-- > 0;) {
++        if (Record(chunk, i)->rip == offset) {
++            return Record(chunk, i);
++        }
++    }
++    return nullptr;
++}
++
++void CodeSpace::ResetPrivate() {
++    Part& part = parts[static_cast<size_t>(Half::Private)];
++    if (part.header->next == part.begin) {
++        return;
++    }
++    // Its pages read as zeroes from now on
++    if (madvise(Pointer<void>(half_size), private_size, MADV_DONTNEED) != 0) {
++        ASSERT_FALSE("dynarmic: cannot give back the code space");
++    }
++    part.current = nullptr;
++    part.header->next = part.begin;
++}
++
++void CodeSpace::AfterForkInChild() {
++    parts[static_cast<size_t>(Half::Shared)].current = nullptr;
++    parts[static_cast<size_t>(Half::Shared)].looked = false;
++}
++
++bool CodeSpace::Restore(const char* path, u64 key) {
++    Part& part = parts[static_cast<size_t>(Half::Shared)];
++    ASSERT(part.header->blocks == 0);
++    const int fd = open(path, O_RDONLY | O_CLOEXEC);
++    if (fd < 0) {
++        return false;
++    }
++    // The prelude has constants already, and is to find them where they are
++    static std::array<u8, constants_size> constants;
++    std::memcpy(constants.data(), At(prelude_size), constants_size);
++    FileHeader file;
++    bool good = ReadAll(fd, &file, sizeof(file)) && file.magic == file_magic && file.key == key
++             && file.end >= part.begin && file.end <= part.end && file.end % granule == 0;
++    if (good) {
++        u64 sum = 0;
++        for (u64 at = prelude_size; good && at < file.end; at += piece_size) {
++            const size_t size = std::min<u64>(piece_size, file.end - at);
++            good = ReadAll(fd, At(static_cast<u32>(at)), size);
++            sum = Sum(sum, At(static_cast<u32>(at)), size);
++        }
++        good = good && sum == file.sum && part.header->next == file.end;
++        for (size_t i = 0; good && i < constants_size; i += 16) {
++            constexpr std::array<u8, 16> none{};
++            good = std::memcmp(&constants[i], none.data(), 16) == 0 || std::memcmp(&constants[i], At(static_cast<u32>(prelude_size + i)), 16) == 0;
++        }
++        if (!good) {
++            if (madvise(At(prelude_size), half_size - prelude_size, MADV_REMOVE) != 0) {
++                ASSERT_FALSE("dynarmic: cannot give back the code space");
++            }
++            std::memcpy(At(prelude_size), constants.data(), constants_size);
++            part.header->next = part.begin;
++        }
++    }
++    close(fd);
++    if (!good) {
++        return false;
++    }
++    part.header->saving = 0;
++    // Its writers are gone, and their numbers may be other processes' now
++    for (u32 at = part.begin; at < file.end;) {
++        if (part.header->chunk_of[(at - part.begin) / granule] != at) {
++            at += granule;
++            continue;
++        }
++        Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
++        if (chunk->owner != 0) {
++            chunk->owner = 0x7FFFFFFF;  // more than any process's
++        }
++        at = chunk->end;
++    }
++    return true;
++}
++
++// Whatever the copy of the table has is whole in the copy of the chunks, which is made after it: it
++// was published after it was written. And so is all that such code is linked to: a link that is made
++// before `saving` is set is to a block published before, and one made as a block is written is to a
++// block published before that block.
++bool CodeSpace::Save(const char* path, u64 key) {
++    Part& part = parts[static_cast<size_t>(Half::Shared)];
++    static std::array<char, 4096> temporary;
++    alignas(64) static std::array<u8, piece_size> piece;
++    if (std::snprintf(temporary.data(), temporary.size(), "%s.new", path) >= static_cast<int>(temporary.size())) {
++        return false;
++    }
++    const int fd = open(temporary.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++    if (fd < 0) {
++        return false;
++    }
++    part.header->saving.store(1);
++    FileHeader file{file_magic, key, 0, 0};
++    const u64 table = Offset(part.table), after_table = table + part.entries * sizeof(Entry);
++    static_assert(piece_size == header_size);
++    const auto offset_in_file = [](u64 at) { return static_cast<off_t>(sizeof(FileHeader) + at - prelude_size); };
++    // The sum is of the pieces in their order in the file, and the table is to be read first: its
++    // pieces are written first and read again from the file for the sum.
++    bool good = true;
++    const auto copy = [&](u64 from, u64 to) {
++        good = good && lseek(fd, offset_in_file(from), SEEK_SET) >= 0;
++        for (u64 at = from; good && at < to; at += piece_size) {
++            const size_t size = std::min<u64>(piece_size, to - at);
++            std::memcpy(piece.data(), At(static_cast<u32>(at)), size);
++            good = WriteAll(fd, piece.data(), size);
++        }
++    };
++    copy(table, after_table);
++    file.end = part.header->next.load();
++    copy(prelude_size, table);
++    copy(after_table, file.end);
++    part.header->saving.store(0);
++    // The header's copy may have room that was given out since
++    const u32 next = static_cast<u32>(file.end);
++    good = good && pwrite(fd, &next, sizeof(next), offset_in_file(Offset(&part.header->next))) == sizeof(next);
++    const int again = good ? open(temporary.data(), O_RDONLY | O_CLOEXEC) : -1;
++    good = again >= 0 && lseek(again, sizeof(file), SEEK_SET) >= 0;
++    for (u64 at = prelude_size; good && at < file.end; at += piece_size) {
++        const size_t size = std::min<u64>(piece_size, file.end - at);
++        good = ReadAll(again, piece.data(), size);
++        file.sum = Sum(file.sum, piece.data(), size);
++    }
++    if (again >= 0) {
++        close(again);
++    }
++    good = good && pwrite(fd, &file, sizeof(file), 0) == sizeof(file) && fsync(fd) == 0;
++    good = close(fd) == 0 && good;
++    if (!good) {
++        unlink(temporary.data());
++        return false;
++    }
++    return rename(temporary.data(), path) == 0;
++}
++
++const void* CodeSpace::Constant(u64 lower, u64 upper) {
++    using Slot = std::array<u64, 2>;
++    static_assert(sizeof(Slot) == 16);
++    constexpr u64 slots = constants_size / sizeof(Slot);
++    Slot* const table = Pointer<Slot>(prelude_size);
++    if (lower == 0 && upper == 0) {
++        return &table[0];  // which no other is put in
++    }
++    for (u64 i = Hash(lower ^ (upper * 31)), n = 0; n < 256; i++, n++) {
++        Slot& slot = table[i % (slots - 1) + 1];
++        u64 low = 0, high = 0;
++        asm volatile("lock cmpxchg16b %0" : "+m"(slot), "+a"(low), "+d"(high) : "b"(lower), "c"(upper) : "cc", "memory");
++        if ((low == 0 && high == 0) || (low == lower && high == upper)) {
++            return &slot;
++        }
++    }
++    return nullptr;
++}
++
++size_t CodeSpace::Used(Half half) const {
++    const Part& part = parts[static_cast<size_t>(half)];
++    return part.header->next.load() - part.begin;
++}
++
++size_t CodeSpace::Blocks(Half half) const {
++    return parts[static_cast<size_t>(half)].header->blocks.load();
++}
++
++}  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/code_space.h b/src/dynarmic/backend/x64/code_space.h
+new file mode 100644
+index 00000000..74c22bb5
+--- /dev/null
++++ b/src/dynarmic/backend/x64/code_space.h
+@@ -0,0 +1,117 @@
++/* This file is part of the dynarmic project.
++ * SPDX-License-Identifier: 0BSD
++ */
++
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <cstddef>
++#include <vector>
++
++#include <mcl/stdint.hpp>
++
++namespace Dynarmic::Backend::X64 {
++
++/// Where all translated code is: one range of addresses, the same in every process forked from the
++/// one that made it, so that code may refer to code anywhere in it.
++///
++///   prelude    the dispatcher and the fallbacks, written once, before the first fork
++///   shared     translations of code that every process has at the same address (A64::Jit::SetShared):
++///              one memory for all processes, never changed once published but for links
++///   private    the others, of this process; a forked child has a copy
++///
++/// Each half has a table of its blocks, which is read without a lock, and is made of chunks. A chunk
++/// is written by one process, which holds its own lock; nothing shared by processes is locked, so a
++/// process may be killed at any point. A chunk whose process is gone is taken over by the next.
++class CodeSpace {
++public:
++    static constexpr u64 base = 0x1000'0000'0000;
++    static constexpr u64 prelude_size = 8 << 20;
++    static constexpr u64 constants_size = 4 << 20;
++    static constexpr u64 half_size = u64{1536} << 20;
++    static constexpr u64 private_size = u64{480} << 20;
++    static constexpr u64 granule = 128 << 10;
++
++    /// Code at `rip` accessed guest memory. Offsets are from base.
++    struct FaultRecord {
++        u32 rip;
++        u32 resume;
++        u32 callback;
++    };
++
++    enum class Half { Shared,
++                      Private };
++
++    CodeSpace();
++
++    static u32 Offset(const void* p) { return static_cast<u32>(reinterpret_cast<u64>(p) - base); }
++    static u8* At(u32 offset) { return reinterpret_cast<u8*>(base + offset); }
++    static bool Contains(u64 address) { return address - base < half_size + private_size; }
++
++    const void* Find(Half half, u64 key) const;
++    /// Returns the one that is in the table, which may be another process's of the same block.
++    const void* Publish(Half half, u64 key, const void* entry);
++    void Erase(u64 key);
++
++    /// Room to write code in, of at least `size` bytes: false if the half is full.
++    bool Begin(Half half, size_t size, u8*& at, u8*& limit);
++    /// The code from Begin's `at` up to `end` stays: false if its records find no room.
++    bool Commit(const u8* end, const std::vector<FaultRecord>& records);
++
++    const FaultRecord* FindFault(u64 rip) const;
++
++    void ResetPrivate();
++    /// The chunks being written are the parent's.
++    void AfterForkInChild();
++
++    /// A constant that is there for as long as any code, or null if there is no room.
++    const void* Constant(u64 lower, u64 upper);
++
++    /// The shared half as Save left it, if that was made with the same `key`: which is to stand for
++    /// all that translations depend on. Before anything is published in it, and before any fork.
++    bool Restore(const char* path, u64 key);
++    /// Writes the shared half to `path`, whole or not at all, while other processes go on. What they
++    /// translate meanwhile is put in their private halves. Neither allocates nor takes a lock.
++    bool Save(const char* path, u64 key);
++    /// The shared half is being written to a file: no code of it is to be linked to other code now.
++    bool Saving() const { return parts[0].header->saving.load(std::memory_order_acquire) != 0; }
++
++    size_t Used(Half half) const;
++    size_t Blocks(Half half) const;
++
++private:
++    struct Entry {
++        std::atomic<u64> key;
++        std::atomic<u64> code;
++    };
++    struct alignas(64) Chunk {
++        std::atomic<u32> owner;
++        std::atomic<u32> used;     // where the next block goes
++        std::atomic<u32> records;  // how many, from the chunk's end down
++        u32 end;
++    };
++    struct Header {
++        std::atomic<u32> next;  // offset of the first granule not in a chunk
++        std::atomic<u32> blocks;
++        std::atomic<u32> saving;
++        std::array<std::atomic<u32>, half_size / granule> chunk_of;  // by granule: the chunk's offset
++    };
++    struct Part {
++        Header* header;
++        Entry* table;
++        size_t entries;
++        u32 begin, end;
++        Chunk* current;
++        bool looked;  // for a chunk that a process left (Begin)
++    };
++
++    static FaultRecord* Record(const Chunk* chunk, u32 index);
++    Chunk* TakeOver(Part& part, size_t size);
++    Chunk* Allocate(Part& part, size_t size);
++
++    std::array<Part, 2> parts;
++    Part* writing = nullptr;
++};
++
++}  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/constant_pool.cpp b/src/dynarmic/backend/x64/constant_pool.cpp
+deleted file mode 100644
+index ba003262..00000000
+--- a/src/dynarmic/backend/x64/constant_pool.cpp
++++ /dev/null
+@@ -1,38 +0,0 @@
+-/* This file is part of the dynarmic project.
+- * Copyright (c) 2016 MerryMage
+- * SPDX-License-Identifier: 0BSD
+- */
+-
+-#include "dynarmic/backend/x64/constant_pool.h"
+-
+-#include <cstring>
+-
+-#include <mcl/assert.hpp>
+-
+-#include "dynarmic/backend/x64/block_of_code.h"
+-
+-namespace Dynarmic::Backend::X64 {
+-
+-ConstantPool::ConstantPool(BlockOfCode& code, size_t size)
+-        : code(code), insertion_point(0) {
+-    code.EnsureMemoryCommitted(align_size + size);
+-    code.int3();
+-    code.align(align_size);
+-    pool = std::span<ConstantT>(
+-        reinterpret_cast<ConstantT*>(code.AllocateFromCodeSpace(size)), size / align_size);
+-}
+-
+-Xbyak::Address ConstantPool::GetConstant(const Xbyak::AddressFrame& frame, u64 lower, u64 upper) {
+-    const auto constant = ConstantT(lower, upper);
+-    auto iter = constant_info.find(constant);
+-    if (iter == constant_info.end()) {
+-        ASSERT(insertion_point < pool.size());
+-        ConstantT& target_constant = pool[insertion_point];
+-        target_constant = constant;
+-        iter = constant_info.insert({constant, &target_constant}).first;
+-        ++insertion_point;
+-    }
+-    return frame[code.rip + iter->second];
+-}
+-
+-}  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/constant_pool.h b/src/dynarmic/backend/x64/constant_pool.h
+deleted file mode 100644
+index 2ab64215..00000000
+--- a/src/dynarmic/backend/x64/constant_pool.h
++++ /dev/null
+@@ -1,50 +0,0 @@
+-/* This file is part of the dynarmic project.
+- * Copyright (c) 2016 MerryMage
+- * SPDX-License-Identifier: 0BSD
+- */
+-
+-#pragma once
+-
+-#include <bit>
+-#include <cstddef>
+-#include <span>
+-#include <utility>
+-
+-#include <mcl/stdint.hpp>
+-#include <tsl/robin_map.h>
+-#include <xbyak/xbyak.h>
+-
+-namespace Dynarmic::Backend::X64 {
+-
+-class BlockOfCode;
+-
+-/// ConstantPool allocates a block of memory from BlockOfCode.
+-/// It places constants into this block of memory, returning the address
+-/// of the memory location where the constant is placed. If the constant
+-/// already exists, its memory location is reused.
+-class ConstantPool final {
+-public:
+-    ConstantPool(BlockOfCode& code, size_t size);
+-
+-    Xbyak::Address GetConstant(const Xbyak::AddressFrame& frame, u64 lower, u64 upper = 0);
+-
+-private:
+-    static constexpr size_t align_size = 16;  // bytes
+-
+-    using ConstantT = std::pair<u64, u64>;
+-    static_assert(sizeof(ConstantT) == align_size);
+-
+-    struct ConstantHash {
+-        std::size_t operator()(const ConstantT& constant) const noexcept {
+-            return constant.first ^ std::rotl<u64>(constant.second, 1);
+-        }
+-    };
+-
+-    tsl::robin_map<ConstantT, void*, ConstantHash> constant_info;
+-
+-    BlockOfCode& code;
+-    std::span<ConstantT> pool;
+-    std::size_t insertion_point;
+-};
+-
+-}  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/devirtualize.h b/src/dynarmic/backend/x64/devirtualize.h
+index 778536a3..d50c2262 100644
+--- a/src/dynarmic/backend/x64/devirtualize.h
++++ b/src/dynarmic/backend/x64/devirtualize.h
+@@ -12,6 +12,7 @@
+ #include <mcl/stdint.hpp>
+ #include <mcl/type_traits/function_info.hpp>
+ 
++#include "dynarmic/backend/x64/a64_jitstate.h"
+ #include "dynarmic/backend/x64/callback.h"
+ 
+ namespace Dynarmic {
+@@ -61,7 +62,9 @@ ArgCallback DevirtualizeItanium(mcl::class_type<decltype(mfp)>* this_) {
+         u64 vtable = mcl::bit_cast_pointee<u64>(this_ptr);
+         fn_ptr = mcl::bit_cast_pointee<u64>(vtable + fn_ptr - 1);
+     }
+-    return ArgCallback{fn_ptr, this_ptr};
++    (void)this_ptr;  // A64JitState::callbacks: every thread's are of one class
++    ASSERT(mfp_struct.adj == 0);
++    return ArgCallback::FromState(fn_ptr, offsetof(A64JitState, callbacks));
+ }
+ 
+ template<auto mfp>
+diff --git a/src/dynarmic/backend/x64/emit_x64.cpp b/src/dynarmic/backend/x64/emit_x64.cpp
+index 902ddef9..a1e13318 100644
+--- a/src/dynarmic/backend/x64/emit_x64.cpp
++++ b/src/dynarmic/backend/x64/emit_x64.cpp
+@@ -42,19 +42,10 @@ void EmitContext::EraseInstruction(IR::Inst* inst) {
+ 
+ EmitX64::EmitX64(BlockOfCode& code)
+         : code(code) {
+-    exception_handler.Register(code);
+ }
+ 
+ EmitX64::~EmitX64() = default;
+ 
+-std::optional<EmitX64::BlockDescriptor> EmitX64::GetBasicBlock(IR::LocationDescriptor descriptor) const {
+-    const auto iter = block_descriptors.find(descriptor);
+-    if (iter == block_descriptors.end()) {
+-        return std::nullopt;
+-    }
+-    return iter->second;
+-}
+-
+ void EmitX64::EmitVoid(EmitContext&, IR::Inst*) {
+ }
+ 
+@@ -79,17 +70,11 @@ void EmitX64::EmitCallHostFunction(EmitContext& ctx, IR::Inst* inst) {
+ void EmitX64::PushRSBHelper(Xbyak::Reg64 loc_desc_reg, Xbyak::Reg64 index_reg, IR::LocationDescriptor target) {
+     using namespace Xbyak::util;
+ 
+-    const auto iter = block_descriptors.find(target);
+-    CodePtr target_code_ptr = iter != block_descriptors.end()
+-                                ? iter->second.entrypoint
+-                                : code.GetReturnFromRunCodeAddress();
+-
+     code.mov(index_reg.cvt32(), dword[r15 + code.GetJitStateInfo().offsetof_rsb_ptr]);
+ 
+     code.mov(loc_desc_reg, target.Value());
+ 
+-    patch_information[target].mov_rcx.push_back(code.getCurr());
+-    EmitPatchMovRcx(target_code_ptr);
++    EmitMovRcxToBlock(target);
+ 
+     code.mov(qword[r15 + index_reg * 8 + code.GetJitStateInfo().offsetof_rsb_location_descriptors], loc_desc_reg);
+     code.mov(qword[r15 + index_reg * 8 + code.GetJitStateInfo().offsetof_rsb_codeptrs], rcx);
+@@ -334,15 +319,6 @@ Xbyak::Label EmitX64::EmitCond(IR::Cond cond) {
+     return pass;
+ }
+ 
+-EmitX64::BlockDescriptor EmitX64::RegisterBlock(const IR::LocationDescriptor& descriptor, CodePtr entrypoint, size_t size) {
+-    PerfMapRegister(entrypoint, code.getCurr(), LocationDescriptorToFriendlyName(descriptor));
+-    Patch(descriptor, entrypoint);
+-
+-    BlockDescriptor block_desc{entrypoint, size};
+-    block_descriptors.insert({IR::LocationDescriptor{descriptor.Value()}, block_desc});
+-    return block_desc;
+-}
+-
+ void EmitX64::EmitTerminal(IR::Terminal terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
+     Common::VisitVariant<void>(terminal, [this, initial_location, is_single_step](auto x) {
+         using T = std::decay_t<decltype(x)>;
+@@ -354,62 +330,4 @@ void EmitX64::EmitTerminal(IR::Terminal terminal, IR::LocationDescriptor initial
+     });
+ }
+ 
+-void EmitX64::Patch(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr) {
+-    const CodePtr save_code_ptr = code.getCurr();
+-    const PatchInformation& patch_info = patch_information[target_desc];
+-
+-    for (CodePtr location : patch_info.jg) {
+-        code.SetCodePtr(location);
+-        EmitPatchJg(target_desc, target_code_ptr);
+-    }
+-
+-    for (CodePtr location : patch_info.jz) {
+-        code.SetCodePtr(location);
+-        EmitPatchJz(target_desc, target_code_ptr);
+-    }
+-
+-    for (CodePtr location : patch_info.jmp) {
+-        code.SetCodePtr(location);
+-        EmitPatchJmp(target_desc, target_code_ptr);
+-    }
+-
+-    for (CodePtr location : patch_info.mov_rcx) {
+-        code.SetCodePtr(location);
+-        EmitPatchMovRcx(target_code_ptr);
+-    }
+-
+-    code.SetCodePtr(save_code_ptr);
+-}
+-
+-void EmitX64::Unpatch(const IR::LocationDescriptor& target_desc) {
+-    if (patch_information.count(target_desc)) {
+-        Patch(target_desc, nullptr);
+-    }
+-}
+-
+-void EmitX64::ClearCache() {
+-    block_descriptors.clear();
+-    patch_information.clear();
+-
+-    PerfMapClear();
+-}
+-
+-void EmitX64::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& locations) {
+-    code.EnableWriting();
+-    SCOPE_EXIT {
+-        code.DisableWriting();
+-    };
+-
+-    for (const auto& descriptor : locations) {
+-        const auto it = block_descriptors.find(descriptor);
+-        if (it == block_descriptors.end()) {
+-            continue;
+-        }
+-
+-        Unpatch(descriptor);
+-
+-        block_descriptors.erase(it);
+-    }
+-}
+-
+ }  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/emit_x64.h b/src/dynarmic/backend/x64/emit_x64.h
+index 5a46f04e..a4442ec5 100644
+--- a/src/dynarmic/backend/x64/emit_x64.h
++++ b/src/dynarmic/backend/x64/emit_x64.h
+@@ -19,7 +19,6 @@
+ #include <xbyak/xbyak.h>
+ #include <xbyak/xbyak_util.h>
+ 
+-#include "dynarmic/backend/exception_handler.h"
+ #include "dynarmic/backend/x64/reg_alloc.h"
+ #include "dynarmic/common/fp/fpcr.h"
+ #include "dynarmic/ir/location_descriptor.h"
+@@ -81,15 +80,6 @@ public:
+     explicit EmitX64(BlockOfCode& code);
+     virtual ~EmitX64();
+ 
+-    /// Looks up an emitted host block in the cache.
+-    std::optional<BlockDescriptor> GetBasicBlock(IR::LocationDescriptor descriptor) const;
+-
+-    /// Empties the entire cache.
+-    virtual void ClearCache();
+-
+-    /// Invalidates a selection of basic blocks.
+-    void InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& locations);
+-
+ protected:
+     // Microinstruction emitters
+ #define OPCODE(name, type, ...) void Emit##name(EmitContext& ctx, IR::Inst* inst);
+@@ -104,7 +94,6 @@ protected:
+     virtual std::string LocationDescriptorToFriendlyName(const IR::LocationDescriptor&) const = 0;
+     void EmitAddCycles(size_t cycles);
+     Xbyak::Label EmitCond(IR::Cond cond);
+-    BlockDescriptor RegisterBlock(const IR::LocationDescriptor& location_descriptor, CodePtr entrypoint, size_t size);
+     void PushRSBHelper(Xbyak::Reg64 loc_desc_reg, Xbyak::Reg64 index_reg, IR::LocationDescriptor target);
+ 
+     void EmitVerboseDebuggingOutput(RegAlloc& reg_alloc);
+@@ -121,25 +110,11 @@ protected:
+     virtual void EmitTerminalImpl(IR::Term::CheckBit terminal, IR::LocationDescriptor initial_location, bool is_single_step) = 0;
+     virtual void EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) = 0;
+ 
+-    // Patching
+-    struct PatchInformation {
+-        std::vector<CodePtr> jg;
+-        std::vector<CodePtr> jz;
+-        std::vector<CodePtr> jmp;
+-        std::vector<CodePtr> mov_rcx;
+-    };
+-    void Patch(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr);
+-    virtual void Unpatch(const IR::LocationDescriptor& target_desc);
+-    virtual void EmitPatchJg(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr = nullptr) = 0;
+-    virtual void EmitPatchJz(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr = nullptr) = 0;
+-    virtual void EmitPatchJmp(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr = nullptr) = 0;
+-    virtual void EmitPatchMovRcx(CodePtr target_code_ptr = nullptr) = 0;
++    /// rcx = where the code of target_desc is, or what links and enters it
++    virtual void EmitMovRcxToBlock(const IR::LocationDescriptor& target_desc) = 0;
+ 
+     // State
+     BlockOfCode& code;
+-    ExceptionHandler exception_handler;
+-    tsl::robin_map<IR::LocationDescriptor, BlockDescriptor> block_descriptors;
+-    tsl::robin_map<IR::LocationDescriptor, PatchInformation> patch_information;
+ };
+ 
+ }  // namespace Dynarmic::Backend::X64
+diff --git a/src/dynarmic/backend/x64/emit_x64_memory.cpp.inc b/src/dynarmic/backend/x64/emit_x64_memory.cpp.inc
+index 272b896a..3c58e020 100644
+--- a/src/dynarmic/backend/x64/emit_x64_memory.cpp.inc
++++ b/src/dynarmic/backend/x64/emit_x64_memory.cpp.inc
+@@ -15,40 +15,11 @@ using Vector = std::array<u64, 2>;
+ }
+ 
+ std::optional<AxxEmitX64::DoNotFastmemMarker> AxxEmitX64::ShouldFastmem(AxxEmitContext& ctx, IR::Inst* inst) const {
+-    if (!conf.fastmem_pointer || !exception_handler.SupportsFastmem()) {
++    if (!conf.fastmem_pointer) {
+         return std::nullopt;
+     }
+ 
+-    const auto marker = std::make_tuple(ctx.Location(), inst->GetName());
+-    if (do_not_fastmem.count(marker) > 0) {
+-        return std::nullopt;
+-    }
+-    return marker;
+-}
+-
+-FakeCall AxxEmitX64::FastmemCallback(u64 rip_) {
+-    const auto iter = fastmem_patch_info.find(rip_);
+-
+-    if (iter == fastmem_patch_info.end()) {
+-        fmt::print("dynarmic: Segfault happened within JITted code at rip = {:016x}\n", rip_);
+-        fmt::print("Segfault wasn't at a fastmem patch location!\n");
+-        fmt::print("Now dumping code.......\n\n");
+-        Common::DumpDisassembledX64((void*)(rip_ & ~u64(0xFFF)), 0x1000);
+-        ASSERT_FALSE("iter != fastmem_patch_info.end()");
+-    }
+-
+-    FakeCall result{
+-        .call_rip = iter->second.callback,
+-        .ret_rip = iter->second.resume_rip,
+-    };
+-
+-    if (iter->second.recompile) {
+-        const auto marker = iter->second.marker;
+-        do_not_fastmem.insert(marker);
+-        InvalidateBasicBlocks({std::get<0>(marker)});
+-    }
+-
+-    return result;
++    return std::make_tuple(ctx.Location(), inst->GetName());
+ }
+ 
+ template<std::size_t bitsize, auto callback>
+@@ -78,14 +49,6 @@ void AxxEmitX64::EmitMemoryRead(AxxEmitContext& ctx, IR::Inst* inst) {
+         return;
+     }
+ 
+-    if (ordered && bitsize == 128) {
+-        // Required for atomic 128-bit loads/stores
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RAX);
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RBX);
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RCX);
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RDX);
+-    }
+-
+     const Xbyak::Reg64 vaddr = ctx.reg_alloc.UseGpr(args[1]);
+     const int value_idx = bitsize == 128 ? ctx.reg_alloc.ScratchXmm().getIdx() : ctx.reg_alloc.ScratchGpr().getIdx();
+ 
+@@ -104,14 +67,7 @@ void AxxEmitX64::EmitMemoryRead(AxxEmitContext& ctx, IR::Inst* inst) {
+             code.L(*abort);
+             code.call(wrapped_fn);
+ 
+-            fastmem_patch_info.emplace(
+-                mcl::bit_cast<u64>(location),
+-                FastmemPatchInfo{
+-                    mcl::bit_cast<u64>(code.getCurr()),
+-                    mcl::bit_cast<u64>(wrapped_fn),
+-                    *fastmem_marker,
+-                    conf.recompile_on_fastmem_failure,
+-                });
++            AddFaultRecord(location, reinterpret_cast<const void*>(wrapped_fn));
+ 
+             EmitCheckMemoryAbort(ctx, inst, end.get());
+             code.jmp(*end, code.T_NEAR);
+@@ -191,14 +147,7 @@ void AxxEmitX64::EmitMemoryWrite(AxxEmitContext& ctx, IR::Inst* inst) {
+             code.L(*abort);
+             code.call(wrapped_fn);
+ 
+-            fastmem_patch_info.emplace(
+-                mcl::bit_cast<u64>(location),
+-                FastmemPatchInfo{
+-                    mcl::bit_cast<u64>(code.getCurr()),
+-                    mcl::bit_cast<u64>(wrapped_fn),
+-                    *fastmem_marker,
+-                    conf.recompile_on_fastmem_failure,
+-                });
++            AddFaultRecord(location, reinterpret_cast<const void*>(wrapped_fn));
+ 
+             EmitCheckMemoryAbort(ctx, inst, end.get());
+             code.jmp(*end, code.T_NEAR);
+@@ -332,23 +281,12 @@ void AxxEmitX64::EmitExclusiveWriteMemory(AxxEmitContext& ctx, IR::Inst* inst) {
+ 
+ template<std::size_t bitsize, auto callback>
+ void AxxEmitX64::EmitExclusiveReadMemoryInline(AxxEmitContext& ctx, IR::Inst* inst) {
+-    ASSERT(conf.global_monitor && conf.fastmem_pointer);
+-    if (!exception_handler.SupportsFastmem()) {
+-        EmitExclusiveReadMemory<bitsize, callback>(ctx, inst);
+-        return;
+-    }
++    // The monitor is the thread's own: a store compares the value with the one loaded
++    ASSERT(conf.fastmem_pointer && conf.HasOptimization(OptimizationFlag::Unsafe_IgnoreGlobalMonitor));
+ 
+     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+     constexpr bool ordered = true;
+ 
+-    if constexpr (ordered && bitsize == 128) {
+-        // Required for atomic 128-bit loads/stores
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RAX);
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RBX);
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RCX);
+-        ctx.reg_alloc.ScratchGpr(HostLoc::RDX);
+-    }
+-
+     const Xbyak::Reg64 vaddr = ctx.reg_alloc.UseGpr(args[1]);
+     const int value_idx = bitsize == 128 ? ctx.reg_alloc.ScratchXmm().getIdx() : ctx.reg_alloc.ScratchGpr().getIdx();
+     const Xbyak::Reg64 tmp = ctx.reg_alloc.ScratchGpr();
+@@ -359,7 +297,7 @@ void AxxEmitX64::EmitExclusiveReadMemoryInline(AxxEmitContext& ctx, IR::Inst* in
+     EmitExclusiveLock(code, conf, tmp, tmp2.cvt32());
+ 
+     code.mov(code.byte[r15 + offsetof(AxxJitState, exclusive_state)], u8(1));
+-    code.mov(tmp, mcl::bit_cast<u64>(GetExclusiveMonitorAddressPointer(conf.global_monitor, conf.processor_id)));
++    code.lea(tmp, ptr[r15 + offsetof(AxxJitState, exclusive_address)]);
+     code.mov(qword[tmp], vaddr);
+ 
+     const auto fastmem_marker = ShouldFastmem(ctx, inst);
+@@ -371,14 +309,7 @@ void AxxEmitX64::EmitExclusiveReadMemoryInline(AxxEmitContext& ctx, IR::Inst* in
+ 
+         const auto location = EmitReadMemoryMov<bitsize>(code, value_idx, src_ptr, ordered);
+ 
+-        fastmem_patch_info.emplace(
+-            mcl::bit_cast<u64>(location),
+-            FastmemPatchInfo{
+-                mcl::bit_cast<u64>(code.getCurr()),
+-                mcl::bit_cast<u64>(wrapped_fn),
+-                *fastmem_marker,
+-                conf.recompile_on_exclusive_fastmem_failure,
+-            });
++        AddFaultRecord(location, reinterpret_cast<const void*>(wrapped_fn));
+ 
+         code.L(*end);
+ 
+@@ -393,7 +324,7 @@ void AxxEmitX64::EmitExclusiveReadMemoryInline(AxxEmitContext& ctx, IR::Inst* in
+         code.call(wrapped_fn);
+     }
+ 
+-    code.mov(tmp, mcl::bit_cast<u64>(GetExclusiveMonitorValuePointer(conf.global_monitor, conf.processor_id)));
++    code.lea(tmp, ptr[r15 + offsetof(AxxJitState, exclusive_value)]);
+     EmitWriteMemoryMov<bitsize>(code, tmp, value_idx, false);
+ 
+     EmitExclusiveUnlock(code, conf, tmp, tmp2.cvt32());
+@@ -409,11 +340,8 @@ void AxxEmitX64::EmitExclusiveReadMemoryInline(AxxEmitContext& ctx, IR::Inst* in
+ 
+ template<std::size_t bitsize, auto callback>
+ void AxxEmitX64::EmitExclusiveWriteMemoryInline(AxxEmitContext& ctx, IR::Inst* inst) {
+-    ASSERT(conf.global_monitor && conf.fastmem_pointer);
+-    if (!exception_handler.SupportsFastmem()) {
+-        EmitExclusiveWriteMemory<bitsize, callback>(ctx, inst);
+-        return;
+-    }
++    // The monitor is the thread's own: a store compares the value with the one loaded
++    ASSERT(conf.fastmem_pointer && conf.HasOptimization(OptimizationFlag::Unsafe_IgnoreGlobalMonitor));
+ 
+     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+     constexpr bool ordered = true;
+@@ -440,7 +368,7 @@ void AxxEmitX64::EmitExclusiveWriteMemoryInline(AxxEmitContext& ctx, IR::Inst* i
+ 
+     SharedLabel end = GenSharedLabel();
+ 
+-    code.mov(tmp, mcl::bit_cast<u64>(GetExclusiveMonitorAddressPointer(conf.global_monitor, conf.processor_id)));
++    code.lea(tmp, ptr[r15 + offsetof(AxxJitState, exclusive_address)]);
+     code.mov(status, u32(1));
+     code.cmp(code.byte[r15 + offsetof(AxxJitState, exclusive_state)], u8(0));
+     code.je(*end, code.T_NEAR);
+@@ -450,7 +378,7 @@ void AxxEmitX64::EmitExclusiveWriteMemoryInline(AxxEmitContext& ctx, IR::Inst* i
+     EmitExclusiveTestAndClear(code, conf, vaddr, tmp, rax);
+ 
+     code.mov(code.byte[r15 + offsetof(AxxJitState, exclusive_state)], u8(0));
+-    code.mov(tmp, mcl::bit_cast<u64>(GetExclusiveMonitorValuePointer(conf.global_monitor, conf.processor_id)));
++    code.lea(tmp, ptr[r15 + offsetof(AxxJitState, exclusive_value)]);
+ 
+     if constexpr (bitsize == 128) {
+         code.mov(rax, qword[tmp + 0]);
+@@ -509,14 +437,7 @@ void AxxEmitX64::EmitExclusiveWriteMemoryInline(AxxEmitContext& ctx, IR::Inst* i
+             code.L(*abort);
+             code.call(wrapped_fn);
+ 
+-            fastmem_patch_info.emplace(
+-                mcl::bit_cast<u64>(location),
+-                FastmemPatchInfo{
+-                    mcl::bit_cast<u64>(code.getCurr()),
+-                    mcl::bit_cast<u64>(wrapped_fn),
+-                    *fastmem_marker,
+-                    conf.recompile_on_exclusive_fastmem_failure,
+-                });
++            AddFaultRecord(location, reinterpret_cast<const void*>(wrapped_fn));
+ 
+             code.cmp(al, 0);
+             code.setz(status.cvt8());
+diff --git a/src/dynarmic/backend/x64/emit_x64_memory.h b/src/dynarmic/backend/x64/emit_x64_memory.h
+index c99980d6..3021c64f 100644
+--- a/src/dynarmic/backend/x64/emit_x64_memory.h
++++ b/src/dynarmic/backend/x64/emit_x64_memory.h
+@@ -6,7 +6,6 @@
+ #include <mcl/bit_cast.hpp>
+ #include <xbyak/xbyak.h>
+ 
+-#include "dynarmic/backend/x64/a32_emit_x64.h"
+ #include "dynarmic/backend/x64/a64_emit_x64.h"
+ #include "dynarmic/backend/x64/exclusive_monitor_friend.h"
+ #include "dynarmic/common/spin_lock_x64.h"
+@@ -71,33 +70,6 @@ void EmitDetectMisalignedVAddr(BlockOfCode& code, EmitContext& ctx, size_t bitsi
+ template<typename EmitContext>
+ Xbyak::RegExp EmitVAddrLookup(BlockOfCode& code, EmitContext& ctx, size_t bitsize, Xbyak::Label& abort, Xbyak::Reg64 vaddr);
+ 
+-template<>
+-[[maybe_unused]] Xbyak::RegExp EmitVAddrLookup<A32EmitContext>(BlockOfCode& code, A32EmitContext& ctx, size_t bitsize, Xbyak::Label& abort, Xbyak::Reg64 vaddr) {
+-    const Xbyak::Reg64 page = ctx.reg_alloc.ScratchGpr();
+-    const Xbyak::Reg32 tmp = ctx.conf.absolute_offset_page_table ? page.cvt32() : ctx.reg_alloc.ScratchGpr().cvt32();
+-
+-    EmitDetectMisalignedVAddr(code, ctx, bitsize, abort, vaddr, tmp.cvt64());
+-
+-    // TODO: This code assumes vaddr has been zext from 32-bits to 64-bits.
+-
+-    code.mov(tmp, vaddr.cvt32());
+-    code.shr(tmp, static_cast<int>(page_bits));
+-
+-    code.mov(page, qword[r14 + tmp.cvt64() * sizeof(void*)]);
+-    if (ctx.conf.page_table_pointer_mask_bits == 0) {
+-        code.test(page, page);
+-    } else {
+-        code.and_(page, ~u32(0) << ctx.conf.page_table_pointer_mask_bits);
+-    }
+-    code.jz(abort, code.T_NEAR);
+-    if (ctx.conf.absolute_offset_page_table) {
+-        return page + vaddr;
+-    }
+-    code.mov(tmp, vaddr.cvt32());
+-    code.and_(tmp, static_cast<u32>(page_mask));
+-    return page + tmp.cvt64();
+-}
+-
+ template<>
+ [[maybe_unused]] Xbyak::RegExp EmitVAddrLookup<A64EmitContext>(BlockOfCode& code, A64EmitContext& ctx, size_t bitsize, Xbyak::Label& abort, Xbyak::Reg64 vaddr) {
+     const size_t valid_page_index_bits = ctx.conf.page_table_address_space_bits - page_bits;
+@@ -154,11 +126,6 @@ template<>
+ template<typename EmitContext>
+ Xbyak::RegExp EmitFastmemVAddr(BlockOfCode& code, EmitContext& ctx, Xbyak::Label& abort, Xbyak::Reg64 vaddr, bool& require_abort_handling, std::optional<Xbyak::Reg64> tmp = std::nullopt);
+ 
+-template<>
+-[[maybe_unused]] Xbyak::RegExp EmitFastmemVAddr<A32EmitContext>(BlockOfCode&, A32EmitContext&, Xbyak::Label&, Xbyak::Reg64 vaddr, bool&, std::optional<Xbyak::Reg64>) {
+-    return r13 + vaddr;
+-}
+-
+ template<>
+ [[maybe_unused]] Xbyak::RegExp EmitFastmemVAddr<A64EmitContext>(BlockOfCode& code, A64EmitContext& ctx, Xbyak::Label& abort, Xbyak::Reg64 vaddr, bool& require_abort_handling, std::optional<Xbyak::Reg64> tmp) {
+     const size_t unused_top_bits = 64 - ctx.conf.fastmem_address_space_bits;
+@@ -199,55 +166,30 @@ template<>
+     }
+ }
+ 
++// The instruction that accesses guest memory begins here. A jump, which is no longer than any of
++// them (r13 as a base takes a displacement), can take its place at once: see PatchFault.
++inline const void* BeginAccess(BlockOfCode& code) {
++    const size_t at = reinterpret_cast<u64>(code.getCurr()) % 64;
++    if (at > 64 - 5) {
++        code.nop(64 - at);
++    }
++    return code.getCurr();
++}
++
+ template<std::size_t bitsize>
+ const void* EmitReadMemoryMov(BlockOfCode& code, int value_idx, const Xbyak::RegExp& addr, bool ordered) {
+-    if (ordered) {
+-        if constexpr (bitsize != 128) {
+-            code.xor_(Xbyak::Reg32{value_idx}, Xbyak::Reg32{value_idx});
+-        } else {
+-            code.xor_(eax, eax);
+-            code.xor_(ebx, ebx);
+-            code.xor_(ecx, ecx);
+-            code.xor_(edx, edx);
+-        }
+-
+-        const void* fastmem_location = code.getCurr();
+-        switch (bitsize) {
+-        case 8:
+-            code.lock();
+-            code.xadd(code.byte[addr], Xbyak::Reg32{value_idx}.cvt8());
+-            break;
+-        case 16:
+-            code.lock();
+-            code.xadd(word[addr], Xbyak::Reg16{value_idx});
+-            break;
+-        case 32:
+-            code.lock();
+-            code.xadd(dword[addr], Xbyak::Reg32{value_idx});
+-            break;
+-        case 64:
+-            code.lock();
+-            code.xadd(qword[addr], Xbyak::Reg64{value_idx});
+-            break;
+-        case 128:
+-            code.lock();
+-            code.cmpxchg16b(xword[addr]);
+-            if (code.HasHostFeature(HostFeature::SSE41)) {
+-                code.movq(Xbyak::Xmm{value_idx}, rax);
+-                code.pinsrq(Xbyak::Xmm{value_idx}, rdx, 1);
+-            } else {
+-                code.movq(Xbyak::Xmm{value_idx}, rax);
+-                code.movq(xmm0, rdx);
+-                code.punpcklqdq(Xbyak::Xmm{value_idx}, xmm0);
+-            }
+-            break;
+-        default:
+-            ASSERT_FALSE("Invalid bitsize");
++    // An ordered store is a locked instruction, which leaves an ordered load nothing to do: every
++    // load of this processor acquires. (One that writes would fault in memory that cannot be written.)
++    if constexpr (bitsize == 128) {
++        if (ordered) {  // in one piece, where aligned
++            ASSERT(code.HasHostFeature(HostFeature::AVX));
++            const void* fastmem_location = BeginAccess(code);
++            code.vmovaps(Xbyak::Xmm{value_idx}, xword[addr]);
++            return fastmem_location;
+         }
+-        return fastmem_location;
+     }
+ 
+-    const void* fastmem_location = code.getCurr();
++    const void* fastmem_location = BeginAccess(code);
+     switch (bitsize) {
+     case 8:
+         code.movzx(Xbyak::Reg32{value_idx}, code.byte[addr]);
+@@ -287,7 +229,7 @@ const void* EmitWriteMemoryMov(BlockOfCode& code, const Xbyak::RegExp& addr, int
+             }
+         }
+ 
+-        const void* fastmem_location = code.getCurr();
++        const void* fastmem_location = BeginAccess(code);
+         switch (bitsize) {
+         case 8:
+             code.xchg(code.byte[addr], Xbyak::Reg64{value_idx}.cvt8());
+@@ -315,7 +257,7 @@ const void* EmitWriteMemoryMov(BlockOfCode& code, const Xbyak::RegExp& addr, int
+         return fastmem_location;
+     }
+ 
+-    const void* fastmem_location = code.getCurr();
++    const void* fastmem_location = BeginAccess(code);
+     switch (bitsize) {
+     case 8:
+         code.mov(code.byte[addr], Xbyak::Reg64{value_idx}.cvt8());
+diff --git a/src/dynarmic/frontend/A64/a64_ir_emitter.cpp b/src/dynarmic/frontend/A64/a64_ir_emitter.cpp
+index 3f5a70bd..0aecfda7 100644
+--- a/src/dynarmic/frontend/A64/a64_ir_emitter.cpp
++++ b/src/dynarmic/frontend/A64/a64_ir_emitter.cpp
+@@ -3,6 +3,8 @@
+  * SPDX-License-Identifier: 0BSD
+  */
+ 
++#include <bit>
++
+ #include "dynarmic/frontend/A64/a64_ir_emitter.h"
+ 
+ #include <mcl/assert.hpp>
+@@ -35,7 +37,8 @@ IR::U32 IREmitter::GetNZCVRaw() {
+ }
+ 
+ void IREmitter::SetNZCVRaw(IR::U32 value) {
+-    Inst(Opcode::A64SetNZCVRaw, value);
++    // (GetNZCVRaw may get to see this very value)
++    Inst(Opcode::A64SetNZCVRaw, And(value, Imm32(0xF0000000)));
+ }
+ 
+ void IREmitter::SetNZCV(const IR::NZCV& nzcv) {
+@@ -122,6 +125,21 @@ IR::U128 IREmitter::ReadMemory128(const IR::U64& vaddr, IR::AccType acc_type) {
+     return Inst<IR::U128>(Opcode::A64ReadMemory128, ImmCurrentLocationDescriptor(), vaddr, IR::Value{acc_type});
+ }
+ 
++void IREmitter::Emulate(u64 function, u64 context, u32 instruction) {
++    Inst(Opcode::A64Emulate, Imm64(function), Imm64(context), Imm32(instruction));
++}
++
++IR::U64 IREmitter::AtomicRmw(const IR::U64& vaddr, const IR::U64& operand, IR::AtomicOp op, size_t esize) {
++    return Inst<IR::U64>(Opcode::A64AtomicRmw, ImmCurrentLocationDescriptor(), vaddr, operand, Imm8(static_cast<u8>(static_cast<u8>(op) | std::countr_zero(esize) << 4)));
++}
++
++IR::U64 IREmitter::AtomicCas(const IR::U64& vaddr, const IR::U64& expected, const IR::U64& desired, size_t esize) {
++    const Opcode opcode = esize == 8 ? Opcode::A64AtomicCas8 : esize == 16 ? Opcode::A64AtomicCas16
++                                                          : esize == 32 ? Opcode::A64AtomicCas32
++                                                                        : Opcode::A64AtomicCas64;
++    return Inst<IR::U64>(opcode, ImmCurrentLocationDescriptor(), vaddr, expected, desired);
++}
++
+ IR::U8 IREmitter::ExclusiveReadMemory8(const IR::U64& vaddr, IR::AccType acc_type) {
+     return Inst<IR::U8>(Opcode::A64ExclusiveReadMemory8, ImmCurrentLocationDescriptor(), vaddr, IR::Value{acc_type});
+ }
+diff --git a/src/dynarmic/frontend/A64/a64_ir_emitter.h b/src/dynarmic/frontend/A64/a64_ir_emitter.h
+index 7fc8bea7..268f688a 100644
+--- a/src/dynarmic/frontend/A64/a64_ir_emitter.h
++++ b/src/dynarmic/frontend/A64/a64_ir_emitter.h
+@@ -12,6 +12,7 @@
+ #include "dynarmic/frontend/A64/a64_location_descriptor.h"
+ #include "dynarmic/frontend/A64/a64_types.h"
+ #include "dynarmic/interface/A64/config.h"
++#include "dynarmic/ir/atomic_op.h"
+ #include "dynarmic/ir/ir_emitter.h"
+ #include "dynarmic/ir/value.h"
+ 
+@@ -86,6 +87,10 @@ public:
+     IR::U32 GetFPCR();
+     IR::U32 GetFPSR();
+     void SetW(Reg dest_reg, const IR::U32& value);
++    void Emulate(u64 function, u64 context, u32 instruction);
++    IR::U64 AtomicRmw(const IR::U64& vaddr, const IR::U64& operand, IR::AtomicOp op, size_t esize);
++    IR::U64 AtomicCas(const IR::U64& vaddr, const IR::U64& expected, const IR::U64& desired, size_t esize);
++
+     void SetX(Reg dest_reg, const IR::U64& value);
+     void SetS(Vec dest_vec, const IR::U128& value);
+     void SetD(Vec dest_vec, const IR::U128& value);
+diff --git a/src/dynarmic/frontend/A64/translate/a64_translate.cpp b/src/dynarmic/frontend/A64/translate/a64_translate.cpp
+index 05996aeb..4f71e54b 100644
+--- a/src/dynarmic/frontend/A64/translate/a64_translate.cpp
++++ b/src/dynarmic/frontend/A64/translate/a64_translate.cpp
+@@ -13,6 +13,8 @@
+ 
+ namespace Dynarmic::A64 {
+ 
++std::optional<bool> TranslateArm64e(TranslatorVisitor& v, u32 insn);
++
+ IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory_read_code, TranslationOptions options) {
+     const bool single_step = descriptor.SingleStepping();
+ 
+@@ -24,7 +26,13 @@ IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory
+         const u64 pc = visitor.ir.current_location->PC();
+ 
+         if (const auto instruction = memory_read_code(pc)) {
+-            if (auto decoder = Decode<TranslatorVisitor>(*instruction)) {
++            const Emulator emulator = visitor.options.callbacks ? visitor.options.callbacks->Emulation(*instruction) : Emulator{};
++            if (emulator.run) {
++                visitor.ir.Emulate(reinterpret_cast<u64>(emulator.run), reinterpret_cast<u64>(emulator.context), *instruction);
++                should_continue = true;
++            } else if (const auto result = TranslateArm64e(visitor, *instruction)) {
++                should_continue = *result;
++            } else if (auto decoder = Decode<TranslatorVisitor>(*instruction)) {
+                 should_continue = decoder->get().call(visitor, *instruction);
+             } else {
+                 should_continue = visitor.InterpretThisInstruction();
+@@ -35,6 +43,13 @@ IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory
+ 
+         visitor.ir.current_location = visitor.ir.current_location->AdvancePC(4);
+         block.CycleCount()++;
++
++        // A block is of one page (of 16 KiB), so that what happens to a page is about whole blocks
++        const u64 next = visitor.ir.current_location->PC();
++        if (should_continue && !single_step && (next % 0x4000 == 0 || block.CycleCount() == 512)) {
++            visitor.ir.SetTerm(IR::Term::LinkBlock{*visitor.ir.current_location});
++            break;
++        }
+     } while (should_continue && !single_step);
+ 
+     if (single_step && should_continue) {
+diff --git a/src/dynarmic/frontend/A64/translate/a64_translate.h b/src/dynarmic/frontend/A64/translate/a64_translate.h
+index 2f62ac6e..ed6b2219 100644
+--- a/src/dynarmic/frontend/A64/translate/a64_translate.h
++++ b/src/dynarmic/frontend/A64/translate/a64_translate.h
+@@ -18,6 +18,7 @@ class Block;
+ namespace A64 {
+ 
+ class LocationDescriptor;
++struct UserCallbacks;
+ 
+ using MemoryReadCodeFuncType = std::function<std::optional<u32>(u64 vaddr)>;
+ 
+@@ -35,6 +36,9 @@ struct TranslationOptions {
+     /// If this is false, we treat the instruction as a NOP.
+     /// If this is true, we emit an ExceptionRaised instruction.
+     bool hook_hint_instructions = true;
++
++    /// Whose Emulation is asked of each instruction, if any
++    UserCallbacks* callbacks = nullptr;
+ };
+ 
+ /**
+diff --git a/src/dynarmic/frontend/A64/translate/impl/arm64e.cpp b/src/dynarmic/frontend/A64/translate/impl/arm64e.cpp
+new file mode 100644
+index 00000000..7f951b17
+--- /dev/null
++++ b/src/dynarmic/frontend/A64/translate/impl/arm64e.cpp
+@@ -0,0 +1,152 @@
++/* This file is part of the dynarmic project.
++ * SPDX-License-Identifier: 0BSD
++ */
++
++// Instructions that iOS's arm64e code uses and the decoder table lacks: pointer
++// authentication, LSE atomics, RCpc loads and a few system instructions.
++//
++// Pointer authentication behaves as on a processor with its keys switched off (what ikernel
++// asks of Linux with PR_PAC_SET_ENABLED_KEYS): signing and checking leave the pointer as it
++// is, and an authenticated branch or load is a plain one.
++
++#include <optional>
++
++#include "dynarmic/frontend/A64/translate/impl/impl.h"
++#include "dynarmic/ir/atomic_op.h"
++
++namespace Dynarmic::A64 {
++
++namespace {
++
++constexpr u32 Bits(u32 insn, unsigned hi, unsigned lo) {
++    return (insn >> lo) & ((u32{1} << (hi - lo + 1)) - 1);
++}
++
++constexpr s64 SignExtend(u64 value, unsigned bits) {
++    return static_cast<s64>(value << (64 - bits)) >> (64 - bits);
++}
++
++IR::U64 Base(TranslatorVisitor& v, Reg Rn) {
++    return Rn == Reg::SP ? IR::U64{v.SP(64)} : IR::U64{v.X(64, Rn)};
++}
++
++// Writes a zero-extended result of an access of `esize` bits.
++void SetResult(TranslatorVisitor& v, size_t esize, Reg Rt, const IR::U64& value) {
++    if (esize == 64) {
++        v.X(64, Rt, value);
++    } else {
++        v.X(32, Rt, v.ir.LeastSignificantWord(value));
++    }
++}
++
++}  // namespace
++
++std::optional<bool> TranslateArm64e(TranslatorVisitor& v, u32 insn) {
++    const Reg Rn = static_cast<Reg>(Bits(insn, 9, 5));
++    const Reg Rt = static_cast<Reg>(Bits(insn, 4, 0));
++    const Reg Rs = static_cast<Reg>(Bits(insn, 20, 16));
++    const size_t esize = size_t{8} << Bits(insn, 31, 30);
++
++    // BRAA, BLRAA, RETAA and their B-key and zero-modifier forms
++    if ((insn & 0xFE9FF800) == 0xD61F0800) {
++        switch (Bits(insn, 22, 21)) {
++        case 0:
++            return v.BR(Rn);
++        case 1:
++            return v.BLR(Rn);
++        case 2:
++            return v.RET(Reg::R30);
++        default:
++            return std::nullopt;  // ERETAA
++        }
++    }
++
++    // PACIA ... AUTDZB, XPACI, XPACD
++    if ((insn & 0xFFFF0000) == 0xDAC10000 && Bits(insn, 15, 10) <= 17) {
++        return true;
++    }
++
++    // LDRAA, LDRAB
++    if ((insn & 0xFF200400) == 0xF8200400) {
++        const s64 offset = SignExtend((Bits(insn, 22, 22) << 9) | Bits(insn, 20, 12), 10) * 8;
++        const IR::U64 address = v.ir.Add(Base(v, Rn), v.ir.Imm64(static_cast<u64>(offset)));
++        const IR::U64 data{v.Mem(address, 8, IR::AccType::NORMAL)};
++        if (Bits(insn, 11, 11)) {
++            if (Rn == Reg::SP) {
++                v.SP(64, address);
++            } else {
++                v.X(64, Rn, address);
++            }
++        }
++        v.X(64, Rt, data);
++        return true;
++    }
++
++    // LDADD ... LDUMIN, SWP, LDAPR
++    if ((insn & 0x3F200C00) == 0x38200000) {
++        const u32 o3 = Bits(insn, 15, 15), opc = Bits(insn, 14, 12);
++        if (o3 && opc == 4 && Rs == Reg::R31 && Bits(insn, 23, 22) == 2) {
++            const IR::UAnyU128 data = v.Mem(Base(v, Rn), esize / 8, IR::AccType::ORDERED);
++            const size_t regsize = esize == 64 ? 64 : 32;
++            v.X(regsize, Rt, v.ZeroExtend(data, regsize));
++            return true;
++        }
++        if (o3 && opc != 0) {
++            return std::nullopt;
++        }
++        const auto op = o3 ? IR::AtomicOp::Swap : static_cast<IR::AtomicOp>(opc);
++        const IR::U64 old = v.ir.AtomicRmw(Base(v, Rn), IR::U64{v.X(64, Rs)}, op, esize);
++        SetResult(v, esize, Rt, old);
++        return true;
++    }
++
++    // CAS
++    if ((insn & 0x3FA07C00) == 0x08A07C00) {
++        const IR::U64 old = v.ir.AtomicCas(Base(v, Rn), IR::U64{v.X(64, Rs)}, IR::U64{v.X(64, Rt)}, esize);
++        SetResult(v, esize, Rs, old);
++        return true;
++    }
++
++    // STLUR, LDAPUR, LDAPURS
++    if ((insn & 0x3F200C00) == 0x19000000) {
++        const u32 opc = Bits(insn, 23, 22);
++        const s64 offset = SignExtend(Bits(insn, 20, 12), 9);
++        if ((esize == 64 && opc > 1) || (esize == 32 && opc == 3)) {
++            return std::nullopt;
++        }
++        const IR::U64 address = v.ir.Add(Base(v, Rn), v.ir.Imm64(static_cast<u64>(offset)));
++        if (opc == 0) {
++            v.Mem(address, esize / 8, IR::AccType::ORDERED, v.X(esize, Rt));
++            return true;
++        }
++        const IR::UAnyU128 data = v.Mem(address, esize / 8, IR::AccType::ORDERED);
++        const size_t regsize = opc == 2 || esize == 64 ? 64 : 32;
++        v.X(regsize, Rt, opc == 1 ? v.ZeroExtend(data, regsize) : v.SignExtend(data, regsize));
++        return true;
++    }
++
++    // MRS CNTVCT_EL0, and the self-synchronized CNTVCTSS_EL0
++    if ((insn & 0xFFFFFFE0) == 0xD53BE040 || (insn & 0xFFFFFFE0) == 0xD53BE0C0) {
++        v.X(64, Rt, v.ir.GetCNTPCT());
++        return true;
++    }
++
++    // SB
++    if (insn == 0xD50330FF) {
++        v.ir.DataSynchronizationBarrier();
++        return true;
++    }
++
++    // DIT: reads as clear, writes are ignored
++    if ((insn & 0xFFFFFFE0) == 0xD53B42A0) {
++        v.X(64, Rt, v.ir.Imm64(0));
++        return true;
++    }
++    if ((insn & 0xFFFFFFE0) == 0xD51B42A0 || (insn & 0xFFFFF0FF) == 0xD503405F) {
++        return true;
++    }
++
++    return std::nullopt;
++}
++
++}  // namespace Dynarmic::A64
+diff --git a/src/dynarmic/interface/A64/a64.h b/src/dynarmic/interface/A64/a64.h
+index a150da84..98b5a05f 100644
+--- a/src/dynarmic/interface/A64/a64.h
++++ b/src/dynarmic/interface/A64/a64.h
+@@ -18,6 +18,14 @@
+ namespace Dynarmic {
+ namespace A64 {
+ 
++struct CodeRange {
++    std::uint64_t begin, end;
++};
++
++struct CodeStats {
++    std::size_t shared_blocks, shared_bytes, private_blocks, private_bytes;
++};
++
+ class Jit final {
+ public:
+     explicit Jit(UserConfig conf);
+@@ -29,31 +37,6 @@ public:
+      */
+     HaltReason Run();
+ 
+-    /**
+-     * Step the emulated CPU for one instruction.
+-     * Cannot be recursively called.
+-     */
+-    HaltReason Step();
+-
+-    /**
+-     * Clears the code cache of all compiled code.
+-     * Can be called at any time. Halts execution if called within a callback.
+-     */
+-    void ClearCache();
+-
+-    /**
+-     * Invalidate the code cache at a range of addresses.
+-     * @param start_address The starting address of the range to invalidate.
+-     * @param length The length (in bytes) of the range to invalidate.
+-     */
+-    void InvalidateCacheRange(std::uint64_t start_address, std::size_t length);
+-
+-    /**
+-     * Reset CPU state to state at startup. Does not clear code cache.
+-     * Cannot be called from a callback.
+-     */
+-    void Reset();
+-
+     /**
+      * Stops execution in Jit::Run.
+      */
+@@ -119,14 +102,53 @@ public:
+      */
+     bool IsExecuting() const;
+ 
+-    /// Debugging: Dump a disassembly all of compiled code to the console.
+-    void DumpDisassembly() const;
++    /**
++     * On the thread in Run, whose host SIGSEGV is the embedder's: whether the fault at *pc is one
++     * of a guest memory access. If so *pc becomes where to go on, with ret pushed on the host's
++     * stack. Safe in a signal handler.
++     *
++     * With `again` the instruction is expected to fault as often as it is reached, for the address
++     * is one that only the callback knows what to do with (a tagged one): from now on it goes to
++     * the callback without a fault.
++     */
++    static bool HandleFault(std::uint64_t* pc, std::uint64_t* ret, bool again = false);
++
++    // What is translated is the process's, for all of its threads (and see SetShared). Any thread
++    // may call these, also in a callback.
++
++    /**
++     * Makes the translator, which the first Jit does otherwise. Processes forked after this share
++     * it. Every Jit's callbacks are to be of one class, and its configuration this one but for the
++     * callbacks and the thread registers.
++     */
++    static void Prepare(const UserConfig& conf);
++
++    /// The guest's code there changed. Threads go on with the block they are in.
++    static void InvalidateCacheRange(std::uint64_t address, std::uint64_t length);
++    /// All of it did, or it is not the same code as before.
++    static void ClearCache();
+ 
+-    /*
+-     * Disassemble the instructions following the current pc and return
+-     * the resulting instructions as a vector of their string representations.
++    /**
++     * What is code in these ranges is, in every process that says so, the same code: it is
++     * translated once for all of them. SetVarying takes the page of an address out of it, and is to
++     * be called in each process before it calls this. An empty list ends it for this process.
+      */
+-    std::vector<std::string> Disassemble() const;
++    static void SetShared(std::vector<CodeRange> ranges);
++    static void SetVarying(std::uint64_t address);
++    /**
++     * The translations that processes share, kept in a file. `key` is to be another one wherever a
++     * translation might be: for other code in the ranges of SetShared, other pages of SetVarying,
++     * another program or another processor. RestoreShared is for the first process, before any of
++     * its code runs. SaveShared may be called in any that is forked from it, while they run; one
++     * call at a time.
++     */
++    static bool RestoreShared(const char* path, std::uint64_t key);
++    static bool SaveShared(const char* path, std::uint64_t key);
++
++    static void BeforeFork();
++    static void AfterFork(bool child, const Jit* own);
++
++    static CodeStats Stats();
+ 
+ private:
+     struct Impl;
+diff --git a/src/dynarmic/interface/A64/config.h b/src/dynarmic/interface/A64/config.h
+index c8ed623e..21c4740e 100644
+--- a/src/dynarmic/interface/A64/config.h
++++ b/src/dynarmic/interface/A64/config.h
+@@ -81,6 +81,21 @@ enum class InstructionCacheOperation {
+     InvalidateAllToPoUInnerSharable
+ };
+ 
++/// What an instruction done by the embedder (UserCallbacks::Emulation) works on
++struct EmulationState {
++    std::uint64_t* x;    // X0 to X30
++    Vector* v;           // V0 to V31
++    std::uint64_t sp;    // is not written back
++    std::uint32_t fpcr;  // nor this
++    std::uint32_t nzcv;
++    std::uint32_t fpsr;  // zero before: the bits to set
++};
++
++struct Emulator {
++    void (*run)(EmulationState&, std::uint32_t instruction, const void* context) = nullptr;
++    const void* context = nullptr;
++};
++
+ struct UserCallbacks {
+     virtual ~UserCallbacks() = default;
+ 
+@@ -109,6 +124,10 @@ struct UserCallbacks {
+     virtual bool MemoryWriteExclusive64(VAddr /*vaddr*/, std::uint64_t /*value*/, std::uint64_t /*expected*/) { return false; }
+     virtual bool MemoryWriteExclusive128(VAddr /*vaddr*/, Vector /*value*/, Vector /*expected*/) { return false; }
+ 
++    // An atomic read-modify-write whose direct access to host memory faulted. It has not been done,
++    // and is not after this returns: halt with HaltReason::MemoryAbort.
++    virtual void MemoryAtomicFault(VAddr /*vaddr*/) {}
++
+     // If this callback returns true, the JIT will assume MemoryRead* callbacks will always
+     // return the same value at any point in time for this vaddr. The JIT may use this information
+     // in optimizations.
+@@ -118,6 +137,11 @@ struct UserCallbacks {
+     /// The interpreter must execute exactly num_instructions starting from PC.
+     virtual void InterpreterFallback(VAddr pc, size_t num_instructions) = 0;
+ 
++    /// Asked, when code is translated, of every instruction: what does it in software, or a null
++    /// function for the translator's own way. `run` is to touch nothing but the state, and has the
++    /// host's MXCSR, not the guest's. It does not end the block, as InterpreterFallback does.
++    virtual Emulator Emulation(std::uint32_t /*instruction*/) { return {}; }
++
+     // This callback is called whenever a SVC instruction is executed.
+     virtual void CallSVC(std::uint32_t swi) = 0;
+ 
+diff --git a/src/dynarmic/ir/atomic_op.h b/src/dynarmic/ir/atomic_op.h
+new file mode 100644
+index 00000000..4050207d
+--- /dev/null
++++ b/src/dynarmic/ir/atomic_op.h
+@@ -0,0 +1,22 @@
++/* This file is part of the dynarmic project.
++ * SPDX-License-Identifier: 0BSD
++ */
++
++#pragma once
++
++namespace Dynarmic::IR {
++
++/// Atomic read-modify-write operations, numbered as the opc field of the LSE instructions.
++enum class AtomicOp {
++    Add,
++    Clear,
++    Eor,
++    Set,
++    SignedMax,
++    SignedMin,
++    UnsignedMax,
++    UnsignedMin,
++    Swap,
++};
++
++}  // namespace Dynarmic::IR
+diff --git a/src/dynarmic/ir/microinstruction.cpp b/src/dynarmic/ir/microinstruction.cpp
+index 50af036d..f1a7ed3e 100644
+--- a/src/dynarmic/ir/microinstruction.cpp
++++ b/src/dynarmic/ir/microinstruction.cpp
+@@ -544,6 +544,12 @@ bool Inst::IsSetCheckBitOperation() const {
+ bool Inst::MayHaveSideEffects() const {
+     return op == Opcode::PushRSB
+         || op == Opcode::CallHostFunction
++        || op == Opcode::A64AtomicRmw
++        || op == Opcode::A64Emulate
++        || op == Opcode::A64AtomicCas8
++        || op == Opcode::A64AtomicCas16
++        || op == Opcode::A64AtomicCas32
++        || op == Opcode::A64AtomicCas64
+         || op == Opcode::A64DataCacheOperationRaised
+         || op == Opcode::A64InstructionCacheOperationRaised
+         || IsSetCheckBitOperation()
+@@ -555,7 +561,7 @@ bool Inst::MayHaveSideEffects() const {
+         || WritesToFPCR()
+         || WritesToFPSR()
+         || AltersExclusiveState()
+-        || IsMemoryWrite()
++        || IsMemoryReadOrWrite()  // (a read may fault)
+         || IsCoprocessorInstruction();
+ }
+ 
+diff --git a/src/dynarmic/ir/opcodes.inc b/src/dynarmic/ir/opcodes.inc
+index dd060e0a..a097b0f8 100644
+--- a/src/dynarmic/ir/opcodes.inc
++++ b/src/dynarmic/ir/opcodes.inc
+@@ -757,6 +757,12 @@ A64OPC(ExclusiveWriteMemory16,                              U32,            U64,
+ A64OPC(ExclusiveWriteMemory32,                              U32,            U64,            U64,            U32,            AccType         )
+ A64OPC(ExclusiveWriteMemory64,                              U32,            U64,            U64,            U64,            AccType         )
+ A64OPC(ExclusiveWriteMemory128,                             U32,            U64,            U64,            U128,           AccType         )
++A64OPC(Emulate,                                             Void,           U64,            U64,            U32                                             )
++A64OPC(AtomicRmw,                                           U64,            U64,            U64,            U64,            U8              )
++A64OPC(AtomicCas8,                                                 U64,            U64,            U64,            U64,            U64             )
++A64OPC(AtomicCas16,                                                U64,            U64,            U64,            U64,            U64             )
++A64OPC(AtomicCas32,                                                U64,            U64,            U64,            U64,            U64             )
++A64OPC(AtomicCas64,                                                U64,            U64,            U64,            U64,            U64             )
+ 
+ // Coprocessor
+ A32OPC(CoprocInternalOperation,                             Void,           CoprocInfo                                                      )
+diff --git a/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp b/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp
+index f4920156..0764e5e8 100644
+--- a/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp
++++ b/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp
+@@ -3,7 +3,9 @@
+  * SPDX-License-Identifier: 0BSD
+  */
+ 
++#include <algorithm>
+ #include <array>
++#include <optional>
+ 
+ #include <mcl/stdint.hpp>
+ 
+@@ -143,6 +145,13 @@ void A64GetSetElimination(IR::Block& block) {
+             do_set(nzcv_info, inst->GetArg(0), inst, TrackingType::NZCVRaw);
+             break;
+         }
++        case IR::Opcode::A64Emulate: {
++            nzcv_info = {};
++            reg_info = {};
++            vec_info = {};
++            sp_info = {};
++            break;
++        }
+         default: {
+             if (inst->ReadsFromCPSR() || inst->WritesToCPSR()) {
+                 nzcv_info = {};
+@@ -158,4 +167,175 @@ void A64GetSetElimination(IR::Block& block) {
+     }
+ }
+ 
++namespace {
++
++// For registers that a fault finds exactly as they were: whatever reads or writes the guest's memory
++// can be the last of the block that runs, so a register is written before it if it is to be at all.
++// What a register holds is known beyond it though, for a block that is left does not go on.
++class ExactGetSetElimination {
++public:
++    explicit ExactGetSetElimination(IR::Block& block) : block(block) {}
++
++    void Run() {
++        for (auto inst = block.begin(); inst != block.end(); ++inst) {
++            Visit(inst);
++        }
++    }
++
++private:
++    using Iterator = IR::Block::iterator;
++
++    enum class Type {
++        W,
++        X,
++        S,
++        D,
++        Q,
++        NZCV,
++        NZCVRaw,
++    };
++
++    struct Register {
++        IR::Value value;  // empty: not known
++        Type type;
++        bool whole;  // the rest of the register is zero, as a write of a part leaves it; else not known
++        std::optional<Iterator> unseen_set;  // which nothing can have seen
++    };
++
++    static bool AccessesMemory(const IR::Inst& inst) {
++        switch (inst.GetOpcode()) {
++        case IR::Opcode::A64AtomicRmw:
++        case IR::Opcode::A64AtomicCas8:
++        case IR::Opcode::A64AtomicCas16:
++        case IR::Opcode::A64AtomicCas32:
++        case IR::Opcode::A64AtomicCas64:
++            return true;
++        default:
++            return inst.IsMemoryReadOrWrite();
++        }
++    }
++
++    static bool LeavesRegistersAlone(const IR::Inst& inst) {
++        switch (inst.GetOpcode()) {
++        case IR::Opcode::PushRSB:
++        case IR::Opcode::A64SetCheckBit:
++        case IR::Opcode::A64SetPC:
++        case IR::Opcode::A64SetTPIDR:
++        case IR::Opcode::A64ClearExclusive:
++            return true;
++        default:
++            return inst.IsBarrier();
++        }
++    }
++
++    template<typename Function>
++    void ForAll(Function function) {
++        std::for_each(gprs.begin(), gprs.end(), function);
++        std::for_each(vecs.begin(), vecs.end(), function);
++        function(sp);
++        function(nzcv);
++    }
++
++    void Set(Register& reg, Iterator inst, const IR::Value& value, Type type) {
++        if (reg.unseen_set) {
++            (*reg.unseen_set)->Invalidate();
++            block.Instructions().erase(*reg.unseen_set);
++        }
++        reg = {value, type, true, inst};
++    }
++
++    void Get(Register& reg, Iterator inst, Type type) {
++        if (!reg.value.IsEmpty()) {
++            if (reg.type == type) {
++                inst->ReplaceUsesWith(reg.value);
++                return;
++            }
++            if (const auto conversion = Conversion(reg, type)) {
++                inst->ReplaceUsesWith(IR::Value(&*block.PrependNewInst(inst, *conversion, {reg.value})));
++                return;
++            }
++        }
++        // It reads what was set
++        reg.unseen_set.reset();
++        const bool part_of_known = !reg.value.IsEmpty() && type == Type::S;
++        if (!part_of_known) {
++            reg.value = IR::Value(&*inst);
++            reg.type = type;
++            reg.whole = type == Type::X || type == Type::Q || type == Type::NZCVRaw;
++        }
++    }
++
++    static std::optional<IR::Opcode> Conversion(const Register& from, Type to) {
++        if (from.type == Type::X && to == Type::W) {
++            return IR::Opcode::LeastSignificantWord;
++        }
++        if (from.type == Type::W && from.whole && to == Type::X) {
++            return IR::Opcode::ZeroExtendWordToLong;
++        }
++        if ((from.type == Type::Q && to == Type::D) || (from.type == Type::D && from.whole && to == Type::Q)) {
++            return IR::Opcode::VectorZeroUpper;
++        }
++        return std::nullopt;
++    }
++
++    Register& Gpr(Iterator inst) { return gprs.at(A64::RegNumber(inst->GetArg(0).GetA64RegRef())); }
++    Register& Vec(Iterator inst) { return vecs.at(A64::VecNumber(inst->GetArg(0).GetA64VecRef())); }
++
++    void Visit(Iterator inst) {
++        switch (inst->GetOpcode()) {
++        case IR::Opcode::A64GetW:
++            return Get(Gpr(inst), inst, Type::W);
++        case IR::Opcode::A64GetX:
++            return Get(Gpr(inst), inst, Type::X);
++        case IR::Opcode::A64GetS:
++            return Get(Vec(inst), inst, Type::S);
++        case IR::Opcode::A64GetD:
++            return Get(Vec(inst), inst, Type::D);
++        case IR::Opcode::A64GetQ:
++            return Get(Vec(inst), inst, Type::Q);
++        case IR::Opcode::A64GetSP:
++            return Get(sp, inst, Type::X);
++        case IR::Opcode::A64GetNZCVRaw:
++            return Get(nzcv, inst, Type::NZCVRaw);
++        case IR::Opcode::A64SetW:
++            return Set(Gpr(inst), inst, inst->GetArg(1), Type::W);
++        case IR::Opcode::A64SetX:
++            return Set(Gpr(inst), inst, inst->GetArg(1), Type::X);
++        case IR::Opcode::A64SetS:
++            return Set(Vec(inst), inst, inst->GetArg(1), Type::S);
++        case IR::Opcode::A64SetD:
++            return Set(Vec(inst), inst, inst->GetArg(1), Type::D);
++        case IR::Opcode::A64SetQ:
++            return Set(Vec(inst), inst, inst->GetArg(1), Type::Q);
++        case IR::Opcode::A64SetSP:
++            return Set(sp, inst, inst->GetArg(0), Type::X);
++        case IR::Opcode::A64SetNZCV:
++            return Set(nzcv, inst, inst->GetArg(0), Type::NZCV);
++        case IR::Opcode::A64SetNZCVRaw:
++            return Set(nzcv, inst, inst->GetArg(0), Type::NZCVRaw);
++        default:
++            break;
++        }
++        if (AccessesMemory(*inst)) {
++            ForAll([](Register& reg) { reg.unseen_set.reset(); });
++        } else if (inst->ReadsFromCPSR()) {
++            nzcv.unseen_set.reset();
++        } else if (inst->MayHaveSideEffects() && !LeavesRegistersAlone(*inst)) {
++            ForAll([](Register& reg) { reg = {}; });
++        }
++    }
++
++    IR::Block& block;
++    std::array<Register, 31> gprs;
++    std::array<Register, 32> vecs;
++    Register sp;
++    Register nzcv;
++};
++
++}  // namespace
++
++void A64ExactGetSetElimination(IR::Block& block) {
++    ExactGetSetElimination{block}.Run();
++}
++
+ }  // namespace Dynarmic::Optimization
+diff --git a/src/dynarmic/ir/opt/constant_propagation_pass.cpp b/src/dynarmic/ir/opt/constant_propagation_pass.cpp
+index 83ed8499..77ce39f3 100644
+--- a/src/dynarmic/ir/opt/constant_propagation_pass.cpp
++++ b/src/dynarmic/ir/opt/constant_propagation_pass.cpp
+@@ -382,6 +382,25 @@ void ConstantPropagation(IR::Block& block) {
+     for (auto& inst : block) {
+         const auto opcode = inst.GetOpcode();
+ 
++        // What takes the flags of a result needs the operation. Of the folds below only those of
++        // sums and shifts look for it.
++        switch (opcode) {
++        case Op::And32:
++        case Op::And64:
++        case Op::Eor32:
++        case Op::Eor64:
++        case Op::Or32:
++        case Op::Or64:
++        case Op::Not32:
++        case Op::Not64:
++            if (inst.HasAssociatedPseudoOperation()) {
++                continue;
++            }
++            break;
++        default:
++            break;
++        }
++
+         switch (opcode) {
+         case Op::LeastSignificantWord:
+             FoldLeastSignificantWord(inst);
+diff --git a/src/dynarmic/ir/opt/passes.h b/src/dynarmic/ir/opt/passes.h
+index 703145b5..076fcc0e 100644
+--- a/src/dynarmic/ir/opt/passes.h
++++ b/src/dynarmic/ir/opt/passes.h
+@@ -37,6 +37,7 @@ void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb);
+ void A32GetSetElimination(IR::Block& block, A32GetSetEliminationOptions opt);
+ void A64CallbackConfigPass(IR::Block& block, const A64::UserConfig& conf);
+ void A64GetSetElimination(IR::Block& block);
++void A64ExactGetSetElimination(IR::Block& block);
+ void A64MergeInterpretBlocksPass(IR::Block& block, A64::UserCallbacks* cb);
+ void ConstantPropagation(IR::Block& block);
+ void DeadCodeElimination(IR::Block& block);

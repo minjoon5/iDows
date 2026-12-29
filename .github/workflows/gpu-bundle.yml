@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds reims-graphics.bundle, the Metal driver that iOS loads (gpu/README.md): the one part of
+# the GPU path that needs a Mac, for the iOS SDK. It is made of reims-vgpu's sources, gpu/patches
+# and gpu/bundle alone, and holds nothing of the firmware or the SDK.
+name: GPU bundle
+
+on:
+  push:
+    paths: ['.github/workflows/gpu-bundle.yml', 'gpu/sources.lock', 'gpu/env.sh', 'gpu/bundle/**', 'gpu/patches/reims-vgpu/**', 'scripts/build-gpu.sh', 'scripts/gpu-sources.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gpu-bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    # xcode-27 has the SDK of the firmware's iOS, but GitHub does not always have one to give.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          DEVELOPER_DIR=$(ls -d /Applications/Xcode_2[67]*.app | sort -V | tail -1)/Contents/Developer
+          export DEVELOPER_DIR
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $SDK"
+          export IOS_MIN="${SDK%%.*}.0"
+          scripts/gpu-sources.sh reims-vgpu
+          JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
+          # (one archive: an artifact's files lose their modes)
+          tar -czf reims-graphics.tar.gz -C build/gpu/bundle reims-graphics.bundle
+          ls -l reims-graphics.tar.gz
+      - name: Logs
+        if: failure()
+        run: tail -n 40 build/gpu/bundle/obj/*.log | grep -B2 -A8 'error:' | head -200 || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reims-graphics-${{ matrix.os }}
+          path: reims-graphics.tar.gz
+          if-no-files-found: error

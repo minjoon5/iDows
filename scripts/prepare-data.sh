@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Makes what the restore process leaves on a device and the firmware image does not carry:
+# the Data volume's directories, the disk, the persona manifest, a finished Setup
+# Assistant, no lock screen, the daemons of missing hardware off. That is `fwprep data`
+# (tools/fwprep/data.go, which says why each is there), run on the root of scripts/device.sh.
+# It keeps what a boot has made since, and runs before every boot (run.sh).
+# IDROID_LOCKSCREEN=1 leaves the phone's lock screen.
+set -e
+cd "$(dirname "$0")/.."
+. scripts/device.sh
+island_arg=""
+case "${IDROID_ISLAND_FILL:-}" in
+  1|yes) island_arg="-island-fill yes" ;;
+  keep)  island_arg="-island-fill keep" ;;
+  no)    island_arg="-island-fill no" ;;
+esac
+scripts/build-fwprep.sh
+exec build/host/fwprep data -root "$D/root" -ikernel "$IK" ${IDROID_LOCKSCREEN:+-lockscreen} $island_arg

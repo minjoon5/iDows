@@ -1,0 +1,967 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 04:23:01 +0000
+Subject: [PATCH] bundle: decode ASTC where the host's GPU samples none
+
+Desktop GPUs have no ASTC, and iOS keeps its launch images in it: the
+texture was refused, and with it the whole frame that drew it. Keep the
+blocks and decode them to RGBA8 by the GPU, as PVRTC's already are. The
+decoder is written from the Khronos specification;
+tests/astc_decode_test.py holds it to astcenc's.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ guest/bundle/src/RgfxAstcDecode.inc     | 370 ++++++++++++++++++++++++
+ guest/bundle/src/RgfxCommandObjects.mm  |  41 +--
+ guest/bundle/src/RgfxPvrtc.h            |  44 ++-
+ guest/bundle/src/RgfxPvrtc.mm           |  83 +++++-
+ guest/bundle/src/RgfxTexture.mm         |  40 ++-
+ guest/bundle/tests/astc_decode_test.cpp |  43 +++
+ guest/bundle/tests/astc_decode_test.py  |  65 +++++
+ guest/bundle/tests/pvrtc_tests.mm       |   2 +-
+ 8 files changed, 649 insertions(+), 39 deletions(-)
+ create mode 100644 guest/bundle/src/RgfxAstcDecode.inc
+ create mode 100644 guest/bundle/tests/astc_decode_test.cpp
+ create mode 100644 guest/bundle/tests/astc_decode_test.py
+
+diff --git a/guest/bundle/src/RgfxAstcDecode.inc b/guest/bundle/src/RgfxAstcDecode.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..89723b7ce0a0bfa40ab4b73c02737996a1ff31f3
+--- /dev/null
++++ b/guest/bundle/src/RgfxAstcDecode.inc
+@@ -0,0 +1,370 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR LGPL-3.0-or-later
++// The decoder of ASTC's LDR blocks, in Metal's language, as RgfxPvrtc.mm's source string takes it
++// in. Written from the Khronos Data Format Specification's chapter on ASTC, whose names it uses.
++// It keeps to what C++ has too, so that a test off the GPU can hold it to another decoder.
++R"(
++// `n` bits at `o`; those at `end` and after it are 0.
++uint field(uint4 b, uint o, uint n, uint end)
++{
++	if (o >= end) return 0;
++	n = min(n, end - o);
++	if (n == 0) return 0;
++	uint i = o >> 5, s = o & 31;
++	uint v = b[i] >> s;
++	if (s + n > 32) v |= b[i + 1] << (32 - s);
++	return v & ((1u << n) - 1);
++}
++
++// A range of integers: bits | trits << 4 | quints << 5. Color ranges from the most values down.
++uint colorRange(uint i)
++{
++	switch (i) {
++	case 0: return 8; case 1: return 16 + 6; case 2: return 32 + 5; case 3: return 7;
++	case 4: return 16 + 5; case 5: return 32 + 4; case 6: return 6; case 7: return 16 + 4;
++	case 8: return 32 + 3; case 9: return 5; case 10: return 16 + 3; case 11: return 32 + 2;
++	case 12: return 4; case 13: return 16 + 2; case 14: return 32 + 1; case 15: return 3;
++	default: return 16 + 1;
++	}
++}
++
++uint weightRange(uint i)
++{
++	switch (i) {
++	case 0: return 1; case 1: return 16; case 2: return 2; case 3: return 32;
++	case 4: return 16 + 1; case 5: return 3; case 6: return 32 + 1; case 7: return 16 + 2;
++	case 8: return 4; case 9: return 32 + 2; case 10: return 16 + 3; default: return 5;
++	}
++}
++
++uint sequenceBits(uint n, uint range)
++{
++	uint v = n * (range & 15);
++	if (range & 16) v += (8 * n + 4) / 5;
++	if (range & 32) v += (7 * n + 2) / 3;
++	return v;
++}
++
++// The value at `i` of a sequence at `at`: its bits, and its trit or quint from bit 8.
++uint sequenceValue(uint4 b, uint at, uint end, uint i, uint range)
++{
++	uint n = range & 15;
++	if (range & 16) {
++		uint o = at + i / 5 * (5 * n + 8), k = i % 5;
++		uint T = field(b, o + n, 2, end) | field(b, o + 2 * n + 2, 2, end) << 2 |
++		         field(b, o + 3 * n + 4, 1, end) << 4 | field(b, o + 4 * n + 5, 2, end) << 5 |
++		         field(b, o + 5 * n + 7, 1, end) << 7;
++		uint before = k == 0 ? 0 : k == 1 ? 2 : k == 2 ? 4 : k == 3 ? 5 : 7;
++		uint m = field(b, o + k * n + before, n, end);
++		uint C, t0, t1, t2, t3, t4;
++		if (((T >> 2) & 7) == 7) {
++			C = ((T >> 5) & 7) << 2 | (T & 3);
++			t4 = 2; t3 = 2;
++		} else {
++			C = T & 31;
++			if (((T >> 5) & 3) == 3) { t4 = 2; t3 = (T >> 7) & 1; }
++			else { t4 = (T >> 7) & 1; t3 = (T >> 5) & 3; }
++		}
++		if ((C & 3) == 3) {
++			t2 = 2; t1 = (C >> 4) & 1;
++			t0 = (C & 8) ? 2 : (C >> 2) & 1;
++		} else if (((C >> 2) & 3) == 3) {
++			t2 = 2; t1 = 2; t0 = C & 3;
++		} else {
++			t2 = (C >> 4) & 1; t1 = (C >> 2) & 3;
++			t0 = (C & 2) ? 2 : C & 1;
++		}
++		return m | (k == 0 ? t0 : k == 1 ? t1 : k == 2 ? t2 : k == 3 ? t3 : t4) << 8;
++	}
++	if (range & 32) {
++		uint o = at + i / 3 * (3 * n + 7), k = i % 3;
++		uint Q = field(b, o + n, 3, end) | field(b, o + 2 * n + 3, 2, end) << 3 |
++		         field(b, o + 3 * n + 5, 2, end) << 5;
++		uint before = k == 0 ? 0 : k == 1 ? 3 : 5;
++		uint m = field(b, o + k * n + before, n, end);
++		uint q0, q1, q2;
++		if (((Q >> 1) & 3) == 3 && ((Q >> 5) & 3) == 0) {
++			q2 = (Q & 1) ? 4 : (Q >> 3) & 3;
++			q1 = 4; q0 = 4;
++		} else {
++			uint C;
++			if (((Q >> 1) & 3) == 3) {
++				q2 = 4;
++				C = ((Q >> 3) & 3) << 3 | (~(Q >> 5) & 3) << 1 | (Q & 1);
++			} else {
++				q2 = (Q >> 5) & 3;
++				C = Q & 31;
++			}
++			if ((C & 7) == 5) { q1 = 4; q0 = (C >> 3) & 3; }
++			else { q1 = (C >> 3) & 3; q0 = C & 7; }
++		}
++		return m | (k == 0 ? q0 : k == 1 ? q1 : q2) << 8;
++	}
++	return field(b, at + i * n, n, end);
++}
++
++int colorValue(uint v, uint range)
++{
++	uint n = range & 15, m = v & 255, D = v >> 8, x = m >> 1;
++	if (!(range & 48)) {
++		uint r = m << (8 - n);
++		for (uint k = n; k < 8; k <<= 1) r |= r >> k;
++		return int(r);
++	}
++	uint B, C;
++	if (range & 16) {
++		switch (n) {
++		case 1: B = 0; C = 204; break;
++		case 2: B = x * 278; C = 93; break;
++		case 3: B = x << 7 | x << 2 | x; C = 44; break;
++		case 4: B = x << 6 | x; C = 22; break;
++		case 5: B = x << 5 | x >> 2; C = 11; break;
++		default: B = x << 4 | x >> 4; C = 5; break;
++		}
++	} else {
++		switch (n) {
++		case 1: B = 0; C = 113; break;
++		case 2: B = x * 268; C = 54; break;
++		case 3: B = x << 7 | x << 1 | x >> 1; C = 26; break;
++		case 4: B = x << 6 | x >> 1; C = 13; break;
++		default: B = x << 5 | x >> 3; C = 6; break;
++		}
++	}
++	uint A = (m & 1) ? 511 : 0;
++	return int((A & 128) | (((D * C + B) ^ A) >> 2));
++}
++
++uint weightValue(uint v, uint range)
++{
++	uint n = range & 15, m = v & 255, D = v >> 8, x = m >> 1, r;
++	if (!(range & 48)) {
++		r = m << (6 - n);
++		for (uint k = n; k < 6; k <<= 1) r |= r >> k;
++	} else if (n == 0) {
++		r = (range & 16) ? (D == 0 ? 0 : D == 1 ? 32 : 63)
++		                 : (D == 0 ? 0 : D == 1 ? 16 : D == 2 ? 32 : D == 3 ? 47 : 63);
++	} else {
++		uint B, C;
++		if (range & 16) {
++			B = n == 1 ? 0 : n == 2 ? x * 69 : x << 5 | x;
++			C = n == 1 ? 50 : n == 2 ? 23 : 11;
++		} else {
++			B = n == 1 ? 0 : x * 66;
++			C = n == 1 ? 28 : 13;
++		}
++		uint A = (m & 1) ? 127 : 0;
++		r = (A & 32) | (((D * C + B) ^ A) >> 2);
++	}
++	return r > 32 ? r + 1 : r;
++}
++
++uint partitionOf(uint seed, uint x, uint y, uint count, bool small)
++{
++	if (count == 1) return 0;
++	if (small) { x <<= 1; y <<= 1; }
++	seed += (count - 1) * 1024;
++	uint p = seed;
++	p ^= p >> 15; p -= p << 17; p += p << 7; p += p << 4; p ^= p >> 5;
++	p += p << 16; p ^= p >> 7; p ^= p >> 3; p ^= p << 6; p ^= p >> 17;
++	uint odd = count == 3 ? 6 : 5, even = (seed & 2) ? 4 : 5;
++	uint s1 = (seed & 1) ? even : odd, s2 = (seed & 1) ? odd : even;
++	uint k1 = p & 15, k2 = (p >> 4) & 15, k3 = (p >> 8) & 15, k4 = (p >> 12) & 15;
++	uint k5 = (p >> 16) & 15, k6 = (p >> 20) & 15, k7 = (p >> 24) & 15, k8 = (p >> 28) & 15;
++	uint a = ((k1 * k1) >> s1) * x + ((k2 * k2) >> s2) * y + (p >> 14);
++	uint b = ((k3 * k3) >> s1) * x + ((k4 * k4) >> s2) * y + (p >> 10);
++	uint c = ((k5 * k5) >> s1) * x + ((k6 * k6) >> s2) * y + (p >> 6);
++	uint d = ((k7 * k7) >> s1) * x + ((k8 * k8) >> s2) * y + (p >> 2);
++	a &= 63; b &= 63;
++	c = count < 3 ? 0 : c & 63;
++	d = count < 4 ? 0 : d & 63;
++	if (a >= b && a >= c && a >= d) return 0;
++	if (b >= c && b >= d) return 1;
++	return c >= d ? 2 : 3;
++}
++
++int byteOf(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
++
++// The two endpoints `mode` makes of the values from `v`, at `e`: RGBA, RGBA. False: an HDR mode.
++bool endpoints(uint mode, thread const int *v, thread int *e)
++{
++	int a0 = 255, a1 = 255;
++	bool blue = false;
++	switch (mode) {
++	case 0: case 4:
++		e[0] = e[1] = e[2] = v[0];
++		e[4] = e[5] = e[6] = v[1];
++		if (mode == 4) { a0 = v[2]; a1 = v[3]; }
++		break;
++	case 1:
++		e[0] = e[1] = e[2] = (v[0] >> 2) | (v[1] & 192);
++		e[4] = e[5] = e[6] = byteOf(e[0] + (v[1] & 63));
++		break;
++	case 6: case 10:
++		for (uint c = 0; c < 3; c++) { e[c] = (v[c] * v[3]) >> 8; e[4 + c] = v[c]; }
++		if (mode == 10) { a0 = v[4]; a1 = v[5]; }
++		break;
++	case 8: case 12:
++		blue = v[1] + v[3] + v[5] < v[0] + v[2] + v[4];
++		for (uint c = 0; c < 3; c++) { e[c] = v[2 * c]; e[4 + c] = v[2 * c + 1]; }
++		if (mode == 12) { a0 = v[6]; a1 = v[7]; }
++		break;
++	case 5: case 9: case 13: {
++		int sum = 0;
++		uint pairs = mode == 5 ? 2 : mode == 9 ? 3 : 4;
++		int base[4], step[4];
++		for (uint c = 0; c < pairs; c++) {
++			base[c] = (v[2 * c] >> 1) | (v[2 * c + 1] & 128);
++			step[c] = (v[2 * c + 1] >> 1) & 63;
++			if (step[c] & 32) step[c] -= 64;
++			if (c < 3) sum += step[c];
++		}
++		if (mode == 5) {
++			e[0] = e[1] = e[2] = base[0];
++			e[4] = e[5] = e[6] = base[0] + step[0];
++			a0 = base[1]; a1 = base[1] + step[1];
++		} else {
++			blue = sum < 0;
++			for (uint c = 0; c < 3; c++) { e[c] = base[c]; e[4 + c] = base[c] + step[c]; }
++			if (mode == 13) { a0 = base[3]; a1 = base[3] + step[3]; }
++		}
++		break;
++	}
++	default:
++		return false;
++	}
++	e[3] = a0;
++	e[7] = a1;
++	if (blue) { // the endpoints change places, and red and green lean to blue
++		for (uint c = 0; c < 4; c++) { int t = e[c]; e[c] = e[4 + c]; e[4 + c] = t; }
++		for (uint c = 0; c < 8; c += 4) {
++			e[c] = (e[c] + e[c + 2]) >> 1;
++			e[c + 1] = (e[c + 1] + e[c + 2]) >> 1;
++		}
++	}
++	for (uint c = 0; c < 8; c++) e[c] = byteOf(e[c]);
++	return true;
++}
++
++struct AstcBlock {
++	uint kind; // 0: an error, 1: one color, 2: texels of their own
++	uint width, height, planes, second, partitions, seed;
++	uint4 color; // of kind 1, 16 bits a channel
++	int ends[32];
++	uint weights[64];
++};
++
++void readBlock(uint4 b, uint2 size, thread AstcBlock &out)
++{
++	out.kind = 0;
++	uint mode = b.x & 2047;
++	if ((mode & 511) == 508) {
++		if (mode & 512) return; // HDR
++		out.kind = 1;
++		out.color = uint4(b.z & 65535, b.z >> 16, b.w & 65535, b.w >> 16);
++		return;
++	}
++	uint R, W, H, A = (mode >> 5) & 3, B = (mode >> 7) & 3;
++	bool dual = mode & 1024, high = mode & 512;
++	if (mode & 3) {
++		R = ((mode >> 4) & 1) | (mode & 3) << 1;
++		switch ((mode >> 2) & 3) {
++		case 0: W = B + 4; H = A + 2; break;
++		case 1: W = B + 8; H = A + 2; break;
++		case 2: W = A + 2; H = B + 8; break;
++		default:
++			if (B & 2) { W = (B & 1) + 2; H = A + 2; }
++			else { W = A + 2; H = (B & 1) + 6; }
++		}
++	} else {
++		R = ((mode >> 4) & 1) | ((mode >> 2) & 3) << 1;
++		if (R < 2) return;
++		switch (B) {
++		case 0: W = 12; H = A + 2; break;
++		case 1: W = A + 2; H = 12; break;
++		case 2: W = A + 6; H = ((mode >> 9) & 3) + 6; dual = false; high = false; break;
++		default:
++			if (A > 1) return;
++			W = A ? 10 : 6; H = A ? 6 : 10;
++		}
++	}
++	uint planes = dual ? 2 : 1, count = W * H * planes, parts = ((b.x >> 11) & 3) + 1;
++	uint range = weightRange(R - 2 + (high ? 6 : 0));
++	uint weightBits = sequenceBits(count, range);
++	if (W > size.x || H > size.y || count > 64 || weightBits < 24 || weightBits > 96 ||
++	    (dual && parts == 4))
++		return;
++	uint4 back = uint4(reverse_bits(b.w), reverse_bits(b.z), reverse_bits(b.y), reverse_bits(b.x));
++	for (uint i = 0; i < count; i++)
++		out.weights[i] = weightValue(sequenceValue(back, 0, weightBits, i, range), range);
++
++	uint end = 128 - weightBits, start = 17, modes = field(b, 13, 4, 128);
++	bool same = true;
++	if (parts > 1) {
++		start = 29;
++		modes = field(b, 23, 6, 128);
++		same = (modes & 3) == 0;
++		if (same) {
++			modes >>= 2;
++		} else {
++			uint more = 3 * parts - 4;
++			end -= more;
++			modes |= field(b, end, more, 128) << 6;
++		}
++	}
++	if (dual) {
++		end -= 2;
++		out.second = field(b, end, 2, 128);
++	}
++	uint mode4[4], values = 0;
++	for (uint i = 0; i < parts; i++) {
++		mode4[i] = same ? modes : ((modes & 3) - 1 + ((modes >> (2 + i)) & 1)) * 4 +
++		                          ((modes >> (2 + parts + 2 * i)) & 3);
++		values += (mode4[i] / 4 + 1) * 2;
++	}
++	if (values > 18 || end < start) return;
++	uint r = 0;
++	while (r < 17 && sequenceBits(values, colorRange(r)) > end - start) r++;
++	if (r == 17) return;
++	range = colorRange(r);
++	end = start + sequenceBits(values, range);
++	int v[18];
++	for (uint i = 0; i < values; i++) v[i] = colorValue(sequenceValue(b, start, end, i, range), range);
++	uint first = 0;
++	for (uint i = 0; i < parts; i++) {
++		// (an HDR mode is an error of its own partition's texels)
++		if (!endpoints(mode4[i], v + first, out.ends + 8 * i))
++			for (uint c = 0; c < 8; c++) out.ends[8 * i + c] = (c & 3) == 1 ? 0 : 255;
++		first += (mode4[i] / 4 + 1) * 2;
++	}
++	out.width = W; out.height = H; out.planes = planes; out.partitions = parts;
++	out.seed = field(b, 13, 10, 128);
++	out.kind = 2;
++}
++
++// The texel at `p` of a block of `size`, 16 bits a channel.
++uint4 texelOf(thread const AstcBlock &k, uint2 size, uint2 p, bool srgb)
++{
++	if (k.kind == 0) return uint4(65535, 0, 65535, 65535);
++	if (k.kind == 1) return k.color;
++	uint gx = ((1024 + size.x / 2) / (size.x - 1) * p.x * (k.width - 1) + 32) >> 6;
++	uint gy = ((1024 + size.y / 2) / (size.y - 1) * p.y * (k.height - 1) + 32) >> 6;
++	uint fx = gx & 15, fy = gy & 15, at = (gx >> 4) + (gy >> 4) * k.width;
++	uint w11 = (fx * fy + 8) >> 4, w10 = fy - w11, w01 = fx - w11, w00 = 16 - fx - fy + w11;
++	uint last = k.width * k.height - 1;
++	uint i00 = min(at, last), i01 = min(at + 1, last);
++	uint i10 = min(at + k.width, last), i11 = min(at + k.width + 1, last);
++	uint w[2];
++	for (uint n = 0; n < k.planes; n++)
++		w[n] = (k.weights[i00 * k.planes + n] * w00 + k.weights[i01 * k.planes + n] * w01 +
++		        k.weights[i10 * k.planes + n] * w10 + k.weights[i11 * k.planes + n] * w11 + 8) >> 4;
++	uint e = 8 * partitionOf(k.seed, p.x, p.y, k.partitions, size.x * size.y < 31);
++	uint4 c;
++	for (uint n = 0; n < 4; n++) {
++		uint a = uint(k.ends[e + n]), b = uint(k.ends[e + 4 + n]);
++		uint t = (k.planes == 2 && n == k.second) ? w[1] : w[0];
++		a = a << 8 | (srgb ? 128 : a);
++		b = b << 8 | (srgb ? 128 : b);
++		c[n] = (a * (64 - t) + b * t + 32) >> 6;
++	}
++	return c;
++}
++)"
+diff --git a/guest/bundle/src/RgfxCommandObjects.mm b/guest/bundle/src/RgfxCommandObjects.mm
+index ef3c999f2265069d17162bb8bbe112b8c3d884c7..b9d815777f16137d275cf6269de817be41559230 100644
+--- a/guest/bundle/src/RgfxCommandObjects.mm
++++ b/guest/bundle/src/RgfxCommandObjects.mm
+@@ -7167,15 +7167,16 @@ struct PvrtcSide {
+ 
+ 	RgfxPvrtcRegion region(MTLSize size, id<MTLTexture> __strong *decoded, NSUInteger *base) const
+ 	{
+-		const unsigned w = rgfxPvrtcWidth(texture.pixelFormat);
+-		if (!rgfxPvrtc(texture.pixelFormat) || level >= texture.mipmapLevelCount ||
+-		    slice >= rgfxSurfaceSlices(texture) || origin.z || origin.x % w || origin.y % 4)
++		const RgfxDecodedBlock block = rgfxDecodedBlock(texture.pixelFormat);
++		const unsigned w = block.width, h = block.height;
++		if (!rgfxDecoded(texture) || level >= texture.mipmapLevelCount ||
++		    slice >= rgfxSurfaceSlices(texture) || origin.z || origin.x % w || origin.y % h)
+ 			return {};
+ 		const NSUInteger width = std::max<NSUInteger>(1, texture.width >> level);
+ 		const NSUInteger height = std::max<NSUInteger>(1, texture.height >> level);
+ 		if (origin.x >= width || origin.y >= height || size.width > width - origin.x ||
+ 		    size.height > height - origin.y || (size.width % w && size.width != width - origin.x) ||
+-		    (size.height % 4 && size.height != height - origin.y))
++		    (size.height % h && size.height != height - origin.y))
+ 			return {};
+ 		id<MTLTexture> root = texture;
+ 		NSUInteger s = slice, l = level;
+@@ -7189,7 +7190,7 @@ struct PvrtcSide {
+ 		for (NSUInteger i = 0; i < l; ++i) {
+ 			const NSUInteger x = std::max<NSUInteger>(1, root.width >> i);
+ 			const NSUInteger y = std::max<NSUInteger>(1, root.height >> i);
+-			offset += ((x + w - 1) / w) * ((y + 3) / 4) * 8;
++			offset += ((x + w - 1) / w) * ((y + h - 1) / h) * block.bytes;
+ 		}
+ 		if (decoded) {
+ 			*base = offset;
+@@ -7197,8 +7198,8 @@ struct PvrtcSide {
+ 			if (!*decoded)
+ 				return {};
+ 		}
+-		const NSUInteger pitch = ((width + w - 1) / w) * 8;
+-		return {blocks, offset + (origin.y / 4) * pitch + (origin.x / w) * 8, pitch};
++		const NSUInteger pitch = ((width + w - 1) / w) * block.bytes;
++		return {blocks, offset + (origin.y / h) * pitch + (origin.x / w) * block.bytes, pitch};
+ 	}
+ };
+ 
+@@ -7207,18 +7208,22 @@ struct PvrtcSide {
+ void pvrtcBlit(RgfxEncoder *enc, id<MTLCommandBuffer> cb, MTLSize size, PvrtcSide from, PvrtcSide to,
+                RgfxPvrtcRegion buffer = {}, MTLBlitOption options = MTLBlitOptionNone)
+ {
+-	if (options != MTLBlitOptionNone && (options != MTLBlitOptionRowLinearPVRTC || !buffer.pitch)) {
++	const MTLPixelFormat format = (to.texture ?: from.texture).pixelFormat;
++	const bool pvrtc = rgfxPvrtc(format);
++	if (pvrtc && options != MTLBlitOptionNone && (options != MTLBlitOptionRowLinearPVRTC || !buffer.pitch)) {
+ 		rgfxLogLine(@"RGFX: invalid PVRTC blit options");
+ 		return;
+ 	}
+-	if (options == MTLBlitOptionNone)
++	if (pvrtc && options == MTLBlitOptionNone)
+ 		buffer.pitch = 0; // a native-order blit, including replaceRegion: and getBytes:
++	else if (!pvrtc && !buffer.pitch) // one row, or rows with nothing between
++		buffer.pitch = (size.width + rgfxDecodedBlock(format).width - 1) / rgfxDecodedBlock(format).width * 16;
+ 	id<MTLTexture> decoded = nil;
+ 	NSUInteger base = 0;
+ 	RgfxPvrtcRegion src = from.texture ? from.region(size, nullptr, nullptr) : buffer;
+ 	RgfxPvrtcRegion dst = to.texture ? to.region(size, &decoded, &base) : buffer;
+ 	if (!src.buffer || !dst.buffer ||
+-	    (from.texture && to.texture && (from.texture.pixelFormat ^ to.texture.pixelFormat) > 1)) {
++	    (from.texture && to.texture && rgfxDecodedLinear(from.texture.pixelFormat) != rgfxDecodedLinear(to.texture.pixelFormat))) {
+ 		rgfxLogLine(@"RGFX: invalid PVRTC texture copy");
+ 		return;
+ 	}
+@@ -7229,7 +7234,7 @@ void pvrtcBlit(RgfxEncoder *enc, id<MTLCommandBuffer> cb, MTLSize size, PvrtcSid
+ 	if (to.texture)
+ 		rgfxWrites(enc, to.texture);
+ 	enc->endEncoder();
+-	rgfxPvrtcCopy(cb, src, dst, size, (to.texture ?: from.texture).pixelFormat, decoded, base);
++	rgfxPvrtcCopy(cb, src, dst, size, format, decoded, base);
+ 	enc->beginBlitPass();
+ }
+ 
+@@ -7354,7 +7359,7 @@ RGFX_LOG_UNRECOGNIZED
+       destinationLevel:(NSUInteger)destinationLevel
+      destinationOrigin:(MTLOrigin)destinationOrigin
+ {
+-	if (rgfxPvrtc(destinationTexture.pixelFormat)) {
++	if (rgfxDecoded(destinationTexture)) {
+ 		pvrtcBlit(_enc, _commandBufferHold, sourceSize, {},
+ 		          {destinationTexture, destinationSlice, destinationLevel, destinationOrigin},
+ 		          {sourceBuffer, sourceOffset, sourceBytesPerRow});
+@@ -7378,7 +7383,7 @@ RGFX_LOG_UNRECOGNIZED
+      destinationOrigin:(MTLOrigin)destinationOrigin
+                options:(MTLBlitOption)options
+ {
+-	if (rgfxPvrtc(destinationTexture.pixelFormat)) {
++	if (rgfxDecoded(destinationTexture)) {
+ 		pvrtcBlit(_enc, _commandBufferHold, sourceSize, {},
+ 		          {destinationTexture, destinationSlice, destinationLevel, destinationOrigin},
+ 		          {sourceBuffer, sourceOffset, sourceBytesPerRow}, options);
+@@ -7402,7 +7407,7 @@ RGFX_LOG_UNRECOGNIZED
+  destinationBytesPerRow:(NSUInteger)destinationBytesPerRow
+ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+ {
+-	if (rgfxPvrtc(sourceTexture.pixelFormat)) {
++	if (rgfxDecoded(sourceTexture)) {
+ 		pvrtcBlit(_enc, _commandBufferHold, sourceSize,
+ 		          {sourceTexture, sourceSlice, sourceLevel, sourceOrigin}, {},
+ 		          {destinationBuffer, destinationOffset, destinationBytesPerRow});
+@@ -7425,7 +7430,7 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+                 options:(MTLBlitOption)options
+ {
+-	if (rgfxPvrtc(sourceTexture.pixelFormat)) {
++	if (rgfxDecoded(sourceTexture)) {
+ 		pvrtcBlit(_enc, _commandBufferHold, sourceSize,
+ 		          {sourceTexture, sourceSlice, sourceLevel, sourceOrigin}, {},
+ 		          {destinationBuffer, destinationOffset, destinationBytesPerRow}, options);
+@@ -7447,7 +7452,7 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+        destinationLevel:(NSUInteger)destinationLevel
+       destinationOrigin:(MTLOrigin)destinationOrigin
+ {
+-	if (rgfxPvrtc(sourceTexture.pixelFormat) || rgfxPvrtc(destinationTexture.pixelFormat)) {
++	if (rgfxDecoded(sourceTexture) || rgfxDecoded(destinationTexture)) {
+ 		pvrtcBlit(_enc, _commandBufferHold, sourceSize,
+ 		          {sourceTexture, sourceSlice, sourceLevel, sourceOrigin},
+ 		          {destinationTexture, destinationSlice, destinationLevel, destinationOrigin});
+@@ -7469,7 +7474,7 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+              sliceCount:(NSUInteger)sliceCount
+              levelCount:(NSUInteger)levelCount
+ {
+-	if (rgfxPvrtc(sourceTexture.pixelFormat) || rgfxPvrtc(destinationTexture.pixelFormat)) {
++	if (rgfxDecoded(sourceTexture) || rgfxDecoded(destinationTexture)) {
+ 		if (sourceLevel >= sourceTexture.mipmapLevelCount || destinationLevel >= destinationTexture.mipmapLevelCount ||
+ 		    levelCount > sourceTexture.mipmapLevelCount - sourceLevel ||
+ 		    levelCount > destinationTexture.mipmapLevelCount - destinationLevel ||
+@@ -7517,7 +7522,7 @@ destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
+ }
+ - (void)generateMipmapsForTexture:(id<MTLTexture>)texture
+ {
+-	if (rgfxPvrtc(texture.pixelFormat)) {
++	if (rgfxDecoded(texture)) {
+ 		rgfxLogLine(@"RGFX: cannot generate mipmaps for a block-compressed PVRTC texture");
+ 		return;
+ 	}
+diff --git a/guest/bundle/src/RgfxPvrtc.h b/guest/bundle/src/RgfxPvrtc.h
+index 5ca12d54a301f38919b27dd7365a732c7f72bb3d..9da48083e5d04c92445ce15b4e2b8f2bf9e9b8e1 100644
+--- a/guest/bundle/src/RgfxPvrtc.h
++++ b/guest/bundle/src/RgfxPvrtc.h
+@@ -3,6 +3,8 @@
+ 
+ #import <Metal/Metal.h>
+ 
++class RgfxSerializer;
++
+ inline bool rgfxPvrtc(MTLPixelFormat format)
+ {
+ 	return format >= MTLPixelFormatPVRTC_RGB_2BPP && format <= MTLPixelFormatPVRTC_RGBA_4BPP_sRGB;
+@@ -14,13 +16,47 @@ inline unsigned rgfxPvrtcWidth(MTLPixelFormat format)
+ 	return (format & 2) ? 4 : 8;
+ }
+ 
++// ASTC's 2D blocks of LDR colors: 14 sizes, first with sRGB colors and then linear, in one order.
++inline bool rgfxAstcLdr(MTLPixelFormat format)
++{
++	return (format >= MTLPixelFormatASTC_4x4_sRGB && format <= MTLPixelFormatASTC_12x12_sRGB) ||
++	       (format >= MTLPixelFormatASTC_4x4_LDR && format <= MTLPixelFormatASTC_12x12_LDR);
++}
++
++// Whether `texture` is one whose blocks the bundle keeps and decodes: each PVRTC one, and an ASTC
++// one where the host's GPU samples none (rgfxAstcDecoded).
++bool rgfxDecoded(id<MTLTexture> texture);
++// Whether the host makes no texture of ASTC blocks, asked once.
++bool rgfxAstcDecoded(RgfxSerializer *serializer);
++
++// The blocks of a format rgfxDecoded takes: their bytes, and their size in texels.
++struct RgfxDecodedBlock {
++	unsigned bytes, width, height;
++};
++RgfxDecodedBlock rgfxDecodedBlock(MTLPixelFormat format);
++
++inline bool rgfxDecodedSrgb(MTLPixelFormat format)
++{
++	return rgfxPvrtc(format) ? (format & 1) : format <= MTLPixelFormatASTC_12x12_sRGB;
++}
++
++// The format with the same blocks and linear colors.
++inline MTLPixelFormat rgfxDecodedLinear(MTLPixelFormat format)
++{
++	if (rgfxPvrtc(format)) return static_cast<MTLPixelFormat>(format & ~1ul);
++	return rgfxDecodedSrgb(format)
++	           ? static_cast<MTLPixelFormat>(format + (MTLPixelFormatASTC_4x4_LDR - MTLPixelFormatASTC_4x4_sRGB))
++	           : format;
++}
++
++// What the host holds the decoded texels in.
+ inline MTLPixelFormat rgfxPvrtcFormat(MTLPixelFormat format)
+ {
+-	return (format & 1) ? MTLPixelFormatRGBA8Unorm_sRGB : MTLPixelFormatRGBA8Unorm;
++	return rgfxDecodedSrgb(format) ? MTLPixelFormatRGBA8Unorm_sRGB : MTLPixelFormatRGBA8Unorm;
+ }
+ 
+-// A rectangle of 64-bit blocks in a buffer. A zero pitch denotes a whole level in Metal's
+-// native (Morton) order. The texture itself keeps its blocks in rows, including in tiny mips.
++// A rectangle of 64-bit blocks (of ASTC's, 128-bit) in a buffer. A zero pitch denotes a whole level
++// of PVRTC's in Metal's native (Morton) order. The texture itself keeps its blocks in rows, including in tiny mips.
+ struct RgfxPvrtcRegion {
+ 	id<MTLBuffer> buffer;
+ 	NSUInteger offset, pitch;
+@@ -28,6 +64,6 @@ struct RgfxPvrtcRegion {
+ 
+ // Both kernels are required before offering a texture. Copies to a texture also decode the
+ // destination level into its linear RGBA8 view; copies out read the original blocks instead.
+-bool rgfxPvrtcAvailable(id<MTLDevice> device);
++bool rgfxPvrtcAvailable(id<MTLDevice> device, MTLPixelFormat format);
+ void rgfxPvrtcCopy(id<MTLCommandBuffer> cb, RgfxPvrtcRegion src, RgfxPvrtcRegion dst,
+                    MTLSize size, MTLPixelFormat format, id<MTLTexture> decoded, NSUInteger levelOffset);
+diff --git a/guest/bundle/src/RgfxPvrtc.mm b/guest/bundle/src/RgfxPvrtc.mm
+index 48d69078f5ae70cbbc77d6a23ec374e1462d8c82..aef282246df0dd611ce2d51da98b26fa432e27e5 100644
+--- a/guest/bundle/src/RgfxPvrtc.mm
++++ b/guest/bundle/src/RgfxPvrtc.mm
+@@ -104,22 +104,72 @@ kernel void pvrtc_decode(device const uint2 *blocks [[buffer(0)]],
+ }
+ )";
+ 
++// A block at a time, which is read once for all of its texels. The copies of ASTC's blocks are
++// pvrtc_copy's, of two halves each.
++static NSString *const astcSource = @"#include <metal_stdlib>\nusing namespace metal;\n"
++#include "RgfxAstcDecode.inc"
++R"(
++kernel void astc_decode(device const uint4 *blocks [[buffer(0)]],
++                        constant uint4 &shape [[buffer(1)]],
++                        texture2d<float, access::write> out [[texture(0)]],
++                        uint2 p [[thread_position_in_grid]])
++{
++	uint2 size = uint2(shape.z & 255, shape.z >> 8);
++	uint2 n = (shape.xy + size - 1) / size;
++	if (any(p >= n)) return;
++	bool srgb = shape.w != 0;
++	AstcBlock block;
++	readBlock(blocks[p.y * n.x + p.x], size, block);
++	for (uint y = 0; y < size.y; y++) {
++		for (uint x = 0; x < size.x; x++) {
++			uint2 at = p * size + uint2(x, y);
++			if (any(at >= shape.xy)) continue;
++			uint4 c = texelOf(block, size, uint2(x, y), srgb);
++			out.write(srgb ? float4(c >> 8) / 255.0f : float4(c) / 65535.0f, at);
++		}
++	}
++}
++)";
++
++RgfxDecodedBlock rgfxDecodedBlock(MTLPixelFormat format)
++{
++	if (rgfxPvrtc(format)) return {8, rgfxPvrtcWidth(format), 4};
++	switch (static_cast<uint64_t>(rgfxDecodedLinear(format))) {
++	case MTLPixelFormatASTC_4x4_LDR: return {16, 4, 4};
++	case MTLPixelFormatASTC_5x4_LDR: return {16, 5, 4};
++	case MTLPixelFormatASTC_5x5_LDR: return {16, 5, 5};
++	case MTLPixelFormatASTC_6x5_LDR: return {16, 6, 5};
++	case MTLPixelFormatASTC_6x6_LDR: return {16, 6, 6};
++	case MTLPixelFormatASTC_8x5_LDR: return {16, 8, 5};
++	case MTLPixelFormatASTC_8x6_LDR: return {16, 8, 6};
++	case MTLPixelFormatASTC_8x8_LDR: return {16, 8, 8};
++	case MTLPixelFormatASTC_10x5_LDR: return {16, 10, 5};
++	case MTLPixelFormatASTC_10x6_LDR: return {16, 10, 6};
++	case MTLPixelFormatASTC_10x8_LDR: return {16, 10, 8};
++	case MTLPixelFormatASTC_10x10_LDR: return {16, 10, 10};
++	case MTLPixelFormatASTC_12x10_LDR: return {16, 12, 10};
++	default: return {16, 12, 12};
++	}
++}
++
+ // Like the bundle's turned surfaces, use the device's own compiler, once per device.
+-static NSArray<id<MTLComputePipelineState>> *pipelines(id<MTLDevice> device)
++static NSArray<id<MTLComputePipelineState>> *pipelines(id<MTLDevice> device, bool astc)
+ {
+-	static char key;
++	static char keys[2];
++	char &key = keys[astc];
+ 	static std::mutex &lock = *new std::mutex();
+ 	std::lock_guard<std::mutex> hold(lock);
+ 	NSArray *states = objc_getAssociatedObject(device, &key);
+ 	if (states == nil) {
+ 		NSError *error = nil;
+ 		id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
++		id<MTLLibrary> second = astc ? [device newLibraryWithSource:astcSource options:nil error:&error] : library;
+ 		NSMutableArray *made = [NSMutableArray array];
+-		for (NSString *name in @[@"pvrtc_copy", @"pvrtc_decode"]) {
+-			id<MTLFunction> fn = [library newFunctionWithName:name];
++		for (NSString *name in @[@"pvrtc_copy", astc ? @"astc_decode" : @"pvrtc_decode"]) {
++			id<MTLFunction> fn = [made.count ? second : library newFunctionWithName:name];
+ 			id<MTLComputePipelineState> state = fn ? [device newComputePipelineStateWithFunction:fn error:&error] : nil;
+ 			if (!state) {
+-				rgfxLogLine(@"RGFX: no PVRTC pipeline for %@: %@", name, error);
++				rgfxLogLine(@"RGFX: no pipeline for %@: %@", name, error);
+ 				break;
+ 			}
+ 			[made addObject:state];
+@@ -130,9 +180,9 @@ static NSArray<id<MTLComputePipelineState>> *pipelines(id<MTLDevice> device)
+ 	return states;
+ }
+ 
+-bool rgfxPvrtcAvailable(id<MTLDevice> device)
++bool rgfxPvrtcAvailable(id<MTLDevice> device, MTLPixelFormat format)
+ {
+-	return pipelines(device).count == 2;
++	return pipelines(device, !rgfxPvrtc(format)).count == 2;
+ }
+ 
+ static void dispatch(id<MTLComputeCommandEncoder> enc, NSUInteger w, NSUInteger h)
+@@ -145,8 +195,10 @@ static void dispatch(id<MTLComputeCommandEncoder> enc, NSUInteger w, NSUInteger
+ void rgfxPvrtcCopy(id<MTLCommandBuffer> cb, RgfxPvrtcRegion src, RgfxPvrtcRegion dst,
+                    MTLSize size, MTLPixelFormat format, id<MTLTexture> decoded, NSUInteger levelOffset)
+ {
+-	const unsigned w = rgfxPvrtcWidth(format);
+-	const NSUInteger cols = (size.width + w - 1) / w, rows = (size.height + 3) / 4;
++	const RgfxDecodedBlock block = rgfxDecodedBlock(format);
++	// (columns of 64 bits: two to a block of ASTC's)
++	const NSUInteger cols = (size.width + block.width - 1) / block.width * (block.bytes / 8);
++	const NSUInteger rows = (size.height + block.height - 1) / block.height;
+ 	auto fits = [&](RgfxPvrtcRegion r) {
+ 		if ((r.offset | r.pitch) % 8 || r.offset > r.buffer.length)
+ 			return false;
+@@ -161,7 +213,8 @@ void rgfxPvrtcCopy(id<MTLCommandBuffer> cb, RgfxPvrtcRegion src, RgfxPvrtcRegion
+ 		rgfxLogLine(@"RGFX: invalid PVRTC block copy");
+ 		return;
+ 	}
+-	NSArray<id<MTLComputePipelineState>> *states = pipelines(cb.device);
++	NSArray<id<MTLComputePipelineState>> *states = pipelines(cb.device, !rgfxPvrtc(format));
++	if (states.count != 2) return;
+ 	const uint32_t copy[] = {uint32_t(cols), uint32_t(rows), uint32_t(src.pitch / 8), uint32_t(dst.pitch / 8)};
+ 	id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+ 	[enc setComputePipelineState:states[0]];
+@@ -172,11 +225,17 @@ void rgfxPvrtcCopy(id<MTLCommandBuffer> cb, RgfxPvrtcRegion src, RgfxPvrtcRegion
+ 	if (!decoded) return;
+ 
+ 	// Even a partial write affects adjacent blocks, including at the opposite edge.
+-	const uint32_t shape[] = {uint32_t(decoded.width), uint32_t(decoded.height), w, uint32_t(format & 4)};
++	const bool astc = !rgfxPvrtc(format);
++	const uint32_t shape[] = {uint32_t(decoded.width), uint32_t(decoded.height),
++	                          astc ? block.width | block.height << 8 : block.width,
++	                          astc ? uint32_t(rgfxDecodedSrgb(format)) : uint32_t(format & 4)};
+ 	enc = [cb computeCommandEncoder];
+ 	[enc setComputePipelineState:states[1]];
+ 	[enc setBuffer:dst.buffer offset:levelOffset atIndex:0];
+ 	[enc setBytes:shape length:sizeof shape atIndex:1];
+ 	[enc setTexture:decoded atIndex:0];
+-	dispatch(enc, decoded.width, decoded.height);
++	if (astc)
++		dispatch(enc, (decoded.width + block.width - 1) / block.width, (decoded.height + block.height - 1) / block.height);
++	else
++		dispatch(enc, decoded.width, decoded.height);
+ }
+diff --git a/guest/bundle/src/RgfxTexture.mm b/guest/bundle/src/RgfxTexture.mm
+index 7c5979803c5968a35037195612e9eb0cdb11b786..1f1d7c699701301c33d7ab6221d7ac8154a888c5 100644
+--- a/guest/bundle/src/RgfxTexture.mm
++++ b/guest/bundle/src/RgfxTexture.mm
+@@ -459,6 +459,37 @@ struct RgfxLayoutWatermark {
+ 
+ @end
+ 
++bool rgfxDecoded(id<MTLTexture> texture)
++{
++	const MTLPixelFormat format = texture.pixelFormat;
++	return rgfxPvrtc(format) || (rgfxAstcLdr(format) && [texture isKindOfClass:[RgfxTexture class]] &&
++	                             ((RgfxTexture *)texture).rgfxPvrtcBlocks != nil);
++}
++
++bool rgfxAstcDecoded(RgfxSerializer *serializer)
++{
++	// The host answers the size of a texture only where it can make it. Ask of plain texels too,
++	// so that no answer at all is no refusal; then a later call asks again.
++	static std::atomic<int> known{0};
++	int k = known.load(std::memory_order_relaxed);
++	if (k == 0) {
++		auto sized = [&](MTLPixelFormat format) {
++			MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
++			                                                                             width:16
++			                                                                            height:16
++			                                                                         mipmapped:NO];
++			uint64_t size = 0, align = 0;
++			return serializer->heapTextureSizeAndAlign(rgfxTextureDescriptorFromMTL(d), &size, &align);
++		};
++		if (sized(MTLPixelFormatRGBA8Unorm)) {
++			k = sized(MTLPixelFormatASTC_4x4_LDR) ? 1 : 2;
++			known.store(k, std::memory_order_relaxed);
++			rgfxLogLine(@"RGFX: ASTC textures: %s", k == 1 ? "the host's" : "decoded here");
++		}
++	}
++	return k == 2;
++}
++
+ id rgfxNewTextureLayout(MTLTextureDescriptor *descriptor)
+ {
+ 	return descriptor != nil ? [[RgfxTextureLayout alloc] initWithDescriptor:descriptor] : nil;
+@@ -1892,7 +1923,8 @@ bool rgfxPromoteMsaaDepthStencilRead(MTLTextureDescriptor *descriptor,
+ 	const uint64_t bytes = rgfxTextureBytes(desc);
+ 	BOOL promotedRead = NO;
+ 	RgfxCreated created = {};
+-	if (rgfxPvrtc(descriptor.pixelFormat)) {
++	if (rgfxPvrtc(descriptor.pixelFormat) ||
++	    (device && heap == RGFX_OBJ_NONE && rgfxAstcLdr(descriptor.pixelFormat) && rgfxAstcDecoded(serializer))) {
+ 		if (heap != RGFX_OBJ_NONE || descriptor.depth != 1 || descriptor.sampleCount != 1 ||
+ 		    (descriptor.textureType != MTLTextureType2D && descriptor.textureType != MTLTextureType2DArray &&
+ 		     descriptor.textureType != MTLTextureTypeCube && descriptor.textureType != MTLTextureTypeCubeArray) ||
+@@ -1901,7 +1933,7 @@ bool rgfxPromoteMsaaDepthStencilRead(MTLTextureDescriptor *descriptor,
+ 		// The serializer can run without an owning device (RgfxTexture.h). It still
+ 		// needs the same wire descriptor, but only a live shell owns GPU resources.
+ 		if (device) {
+-			if (!rgfxPvrtcAvailable(device))
++			if (!rgfxPvrtcAvailable(device, descriptor.pixelFormat))
+ 				return nil;
+ 			blocks = [device newBufferWithLength:bytes options:MTLResourceStorageModePrivate];
+ 			if (!blocks)
+@@ -2408,7 +2440,7 @@ IOSurfaceRef rgfxNewShareToken(id<MTLDevice> device)
+ 
+ 	RgfxTextureView msg = {};
+ 	msg.parent_obj_id = [self rgfxObjId];
+-	msg.pixel_format = static_cast<uint32_t>(rgfxPvrtc(format) ? rgfxPvrtcFormat(format) : format);
++	msg.pixel_format = static_cast<uint32_t>(_rgfxPvrtcBlocks || rgfxPvrtc(format) ? rgfxPvrtcFormat(format) : format);
+ 	msg.flags = flags;
+ 	if (subrange) {
+ 		msg.texture_type = static_cast<uint32_t>(type);
+@@ -2878,7 +2910,7 @@ IOSurfaceRef rgfxNewShareToken(id<MTLDevice> device)
+ - (id<MTLTexture>)rgfxPvrtcWriteLevel:(NSUInteger)level slice:(NSUInteger)slice
+ {
+ 	RgfxTexture *base = _pvrtcRootView ? _parent : self;
+-	const MTLPixelFormat linear = static_cast<MTLPixelFormat>(base.pixelFormat & ~1u);
++	const MTLPixelFormat linear = rgfxDecodedLinear(base.pixelFormat);
+ 	if (base.textureType == MTLTextureType2D && base.mipmapLevelCount == 1 && base.pixelFormat == linear)
+ 		return base;
+ 	return [base newTextureViewWithPixelFormat:linear textureType:MTLTextureType2D
+diff --git a/guest/bundle/tests/astc_decode_test.cpp b/guest/bundle/tests/astc_decode_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5ae2664101bbd44c0d7888b998201670d9c479f
+--- /dev/null
++++ b/guest/bundle/tests/astc_decode_test.cpp
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR LGPL-3.0-or-later
++// RgfxAstcDecode.inc compiled as C++: decodes the blocks of standard input to 8-bit RGBA texels,
++// block by block, for tests/astc_decode_test.py to compare.
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++typedef uint32_t uint;
++struct uint2 { uint x, y; };
++struct uint4 {
++	uint x, y, z, w;
++	uint4() = default;
++	uint4(uint a, uint b, uint c, uint d) : x(a), y(b), z(c), w(d) {}
++	uint &operator[](uint i) { if (i > 3) std::abort(); return (&x)[i]; }
++};
++static uint min(uint a, uint b) { return a < b ? a : b; }
++static uint reverse_bits(uint v)
++{
++	uint r = 0;
++	for (int i = 0; i < 32; i++) r |= ((v >> i) & 1) << (31 - i);
++	return r;
++}
++#define thread
++#include "astc_decode_source.h" // the string's text, which the script writes out
++
++int main(int argc, char **argv)
++{
++	if (argc != 4) return 2;
++	const uint2 size = {uint(atoi(argv[1])), uint(atoi(argv[2]))};
++	const bool srgb = atoi(argv[3]);
++	uint4 b;
++	while (fread(&b, 16, 1, stdin) == 1) {
++		AstcBlock k;
++		memset(&k, 0xa5, sizeof k);
++		readBlock(b, size, k);
++		for (uint y = 0; y < size.y; y++)
++			for (uint x = 0; x < size.x; x++) {
++				uint4 c = texelOf(k, size, {x, y}, srgb);
++				for (uint n = 0; n < 4; n++) putchar(srgb ? c[n] >> 8 : (c[n] * 255 + 32767) / 65535);
++			}
++	}
++}
+diff --git a/guest/bundle/tests/astc_decode_test.py b/guest/bundle/tests/astc_decode_test.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0db1627c4f03bf97919c2c758c0b2b785200efa
+--- /dev/null
++++ b/guest/bundle/tests/astc_decode_test.py
+@@ -0,0 +1,65 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-or-later OR LGPL-3.0-or-later
++"""Holds src/RgfxAstcDecode.inc to Arm's astcenc (the astc-encoder-py package): random blocks,
++which reach every mode and error, and an encoded picture, at each block size. A block that is an
++error is magenta here, as the specification has it, and may be white there."""
++import os
++import random
++import subprocess
++import sys
++import tempfile
++
++import astc_encoder as astc
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++SIZES = [(4, 4), (5, 4), (5, 5), (6, 5), (6, 6), (8, 5), (8, 6), (8, 8), (10, 5), (10, 6), (10, 8),
++         (10, 10), (12, 10), (12, 12)]
++COLUMNS, ROWS = 64, 64
++SWIZZLE = astc.ASTCSwizzle.from_str("RGBA")
++
++rng = random.Random(1)
++with tempfile.TemporaryDirectory() as tmp:
++    text = open(os.path.join(HERE, "../src/RgfxAstcDecode.inc")).read()
++    with open(os.path.join(tmp, "astc_decode_source.h"), "w") as f:
++        f.write(text.split('R"(', 1)[1].rsplit(')"', 1)[0])
++    exe = os.path.join(tmp, "decode")
++    subprocess.run(["c++", "-std=c++17", "-O1", "-fsanitize=undefined,bounds", "-fno-sanitize-recover",
++                    "-I", tmp, os.path.join(HERE, "astc_decode_test.cpp"), "-o", exe], check=True)
++    bad = 0
++    for w, h in SIZES:
++        for srgb in (0, 1):
++            profile = astc.ASTCProfile.LDR_SRGB if srgb else astc.ASTCProfile.LDR
++            context = astc.ASTCContext(astc.ASTCConfig(profile, w, h, 1, 60))
++            W, H = COLUMNS * w, ROWS * h
++            picture = bytearray()
++            for y in range(H):
++                for x in range(W):
++                    picture += bytes(((x * 7 ^ y * 3) & 255, (x + y) * 255 // (W + H),
++                                      255 * (x // 9 + y // 5 & 1), min(255, x * y // 64)))
++            encoded = context.compress(astc.ASTCImage(astc.ASTCType.U8, W, H, 1, bytes(picture)), SWIZZLE)
++            for name, blocks in (("random", rng.randbytes(16 * COLUMNS * ROWS)), ("picture", encoded)):
++                want = context.decompress(blocks, astc.ASTCImage(astc.ASTCType.U8, W, H, 1), SWIZZLE).data
++                got = subprocess.run([exe, str(w), str(h), str(srgb)], input=blocks, check=True,
++                                     stdout=subprocess.PIPE).stdout
++                worst, wrong, magenta = 0, 0, 0
++                for b in range(COLUMNS * ROWS):
++                    if blocks[b * 16] == 0xFC and blocks[b * 16 + 1] & 1:
++                        if name == "random":
++                            continue  # one color, for an extent that is no extent
++                    off = 0
++                    bx, by = b % COLUMNS * w, b // COLUMNS * h
++                    for y in range(h):
++                        a = ((by + y) * W + bx) * 4
++                        c = (b * h + y) * w * 4
++                        if want[a:a + 4 * w] != got[c:c + 4 * w]:
++                            off = max(off, *(abs(p - q) for p, q in zip(want[a:a + 4 * w], got[c:c + 4 * w])))
++                    error = got[b * w * h * 4:][:4 * w * h] == b"\xff\0\xff\xff" * (w * h)
++                    if error and all(want[((by + y) * W + bx) * 4:][:4 * w] == b"\xff" * (4 * w) for y in range(h)):
++                        off = 0
++                    worst = max(worst, off)
++                    wrong += off > 1
++                    magenta += error
++                bad += wrong
++                print(f"{w}x{h} {'srgb' if srgb else 'linear'} {name}: {wrong} of {COLUMNS * ROWS} "
++                      f"blocks wrong, {worst} the most apart, {magenta} errors")
++sys.exit(bad != 0)
+diff --git a/guest/bundle/tests/pvrtc_tests.mm b/guest/bundle/tests/pvrtc_tests.mm
+index 4f6cf5345392a74f2bfc3b9a3068651bf8ba18a0..5f9deb9aba537ae00d58d8e8b014ec2caf99ff47 100644
+--- a/guest/bundle/tests/pvrtc_tests.mm
++++ b/guest/bundle/tests/pvrtc_tests.mm
+@@ -191,7 +191,7 @@ int main()
+ {
+ 	@autoreleasepool {
+ 		id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+-		assert(device && rgfxPvrtcAvailable(device));
++		assert(device && rgfxPvrtcAvailable(device, MTLPixelFormatPVRTC_RGBA_4BPP));
+ 		id<MTLCommandQueue> queue = [device newCommandQueue];
+ 		id<MTLLibrary> lib = [device newLibraryWithSource:readSource options:nil error:nil];
+ 		id<MTLComputePipelineState> read = [device newComputePipelineStateWithFunction:

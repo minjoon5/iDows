@@ -1,0 +1,69 @@
+iDows
+Copyright (C) 2026 김민준
+
+iDows is free software under the GNU General Public License, version 3 or (at your option) any
+later version (LICENSE).
+
+
+Based on iDroid
+===============
+
+iDows is a modified version of iDroid, https://github.com/tiann/iDroid, taken at its commit
+0ff80eb85d12700636625c353a69bed6c6cc87da of 28 December 2026 and changed by 김민준 since
+then: the processor's code is translated to x86-64, the program runs in WSL2 with its graphics
+device and window on Windows, and what only Android needs is gone. Most of the code is still
+iDroid's, and remains its authors' under the same license. iDroid's notice:
+
+    Copyright (C) 2026 the iDroid authors (each commit's author, in the git history).
+
+As this repository may not carry that history, these are the authors it named up to that commit,
+and those its commits name as co-authors:
+
+    weishu; Everett; v80q; Ronald Baker; MapleAutumn; DuyKhang; BaranBey1331; tofu; Lancy; Cris;
+    kam; nitestarzz; Yukishiro; MSedge; THT; iwyxdxl; hiviki; zmxnpquryet-gif; RandOm;
+    marnekismann; LiamJ74; Xingjian Zhang; Baran3575; R0S; WaterT; blank10077;
+    abdoropa505-maker; Ádám Hidegkuti; Nev; Alan Heverton; Zhuo Chen; MrSpavn; TeslaZY; Arlia
+    Étoile; Barsik0913; Aldrich Chen; 御坂114514号; Kangjia Gao; Lakr; asasdsad; tm; 王克斌; James
+    Ralph E. Recopuerto; Qiu Daomao; catalinstochita; Roi Wang; Shixiaoshi; basic; iceBear;
+    Deluge3518; GUILIN; Windy; suiyuan; Davin Alfarizky Putra Basudewa; Laoxiao7274; Leon Wüste;
+    Ryan Nair; SuYiBai0; gru; 未央摩卡; 琴弦上的小医生; Codex en Marcha; E.M.T; HankGrimm; LensusCode;
+    LiangKam; Martin DONADIEU; Nick B; Nik1313132; Rodrigo Tomé; Sam; YuKongA; citrine; kemu;
+    nazunamoe; tanran; 茗菡; Ali Haydar AYAR; ApplicationCoding; CrossDarkrix; JACOOL777; Lê Đức;
+    Phapoom Saksri; cao5555; declan-wright; fengnanrui; friday; girlyoulookthebest; gy363535;
+    ramin; 泠夜Soul; A-A-RON01; Antoine Plin; End-Q; Eroideches; Felix021; Hom.XU; JSRCode; Jason
+    Han; Kacper Matczak; Lukhaas; Mammad; Mohamed Younis; Mr. Lemon; Nguyễn Trần Hoàng Long;
+    Niek van der Maas; PerlessMtFuji; Sergio; duckducktw; hectorqin; iso2kx; m4ce-w1ndu;
+    menghuanshiguang; mouse233; ylh440104; yrdQWQ; 刘企翔; 0xhis; AS-096; Ali Alkhawaher;
+    AllanParker1130; Aryan; Ash; Binesh Ellupurayil Balachandran; Brahma Reddy; Budi Permadi;
+    Carl XU; Cyfrit; Dajiben; Daniel; Dong Liang; ElGonzaaTK; Eleftherios Nikolaos
+    Eleftheriadis; Ethan Richardson; Fimallory; Hammad Arshad; IsletLamp; JamieJiami; Jean
+    Pierre; JustMit; Karan Singh; Kim Geovedi; KingBright; Lily; MMMHT; Ma0x; Mikhail Protsyk;
+    Mx; Nick; NightScript; OrionisLi; R Duan; R316N!; Rayane Makrane; Rittik Raushan; Shivam
+    Maurya; Starlight; Starrrrrring; Tamim468; TuziChan; Vanthree-s; Yi; Yricky; abdullahsaad27;
+    beeper32; finall1008; harshachanda-04; hchg33879-ops; ipby; jasondogarumd-source;
+    liri35172-wabi; nguyenhuynhan; qianwanbie; s7venteen; sduuub; wenyaoxuan; yuzi0915;
+    zahadowultra; zyraxi; 小束; 糕糕; 菜鸟AI; 蒋青; 韩某爱上厕所; 魏思黔; 투린; Baran Yilmaz; duykhang020806;
+    TangYuanqing; orev7s; LDPixelStudio; Barnabé Jouanard; khang; FengQiuFQ; burugou05-wq;
+    Jackzigen; codexenmarcha; elefelef7; bywanfeng; Mo7amed Younis; basic049; hmascs; Marne
+    Kismann; crazyblog; tqmane; wkbin; MSedgeMC; ash-iir; felix021; DongGUAPeng; xuhom;
+    jm350234shenzuo; BAO; Maximilian Weimann; yibiya; Martin Donadieu
+
+iDroid's additional term, under section 7(e) of the GPL: its license grants no rights under
+trademark law to the name "iDroid" or to that project's picture. iDows uses neither as its own
+name or picture, and is not made, tested or endorsed by the iDroid project.
+
+
+Other people's work in this repository
+======================================
+
+gpu/patches/, gpu/bundle/compat/
+    Changes to reims-vgpu (https://github.com/steelbrain/reims-vgpu) and metal2vulkan
+    (https://github.com/steelbrain/metal2vulkan), and what their build uses:
+    GPL-2.0-or-later OR LGPL-3.0-or-later, as those projects are. Each patch names its author.
+tools/fwprep/aea/
+    Copyright (c) 2018-2026 blacktop. MIT license (tools/fwprep/aea/LICENSE).
+tools/fwprep/lzraven/
+    A Go port of the decoder of liblzraven-rs
+    (https://github.com/GravityLinux/liblzraven-rs): GPL-2.0-or-later.
+third_party/dynarmic/dynarmic.patch
+    Changes to dynarmic, Copyright (c) MerryMage and its contributors, 0BSD.
