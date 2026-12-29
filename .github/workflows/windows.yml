@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Runs windows/iDows-Setup.cmd on Windows as far as it goes without a firmware: WSL, the Linux it
+# makes, the shortcuts, and root's work in it without a password.
+name: Windows setup
+
+on:
+  push:
+    paths: ['.github/workflows/windows.yml', 'windows/**', 'scripts/root.sh', 'scripts/launch.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      IDOWS_SETUP_TEST: '1'
+      IDOWS_SETUP_BRANCH: ${{ github.ref_name }}
+      WSL_UTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - name: WSL
+        shell: pwsh
+        run: |
+          wsl.exe --version
+          if ($LASTEXITCODE) { wsl.exe --install --no-distribution; wsl.exe --version }
+          exit 0
+      - name: Setup
+        shell: cmd
+        run: windows\iDows-Setup.cmd
+      - name: Again
+        shell: cmd
+        run: windows\iDows-Setup.cmd
+      - name: What it made
+        shell: pwsh
+        run: |
+          wsl.exe --list --verbose
+          foreach ($f in [Environment]::GetFolderPath('Desktop'), "$([Environment]::GetFolderPath('Programs'))\iDows") {
+            Get-ChildItem $f -Filter *.lnk | ForEach-Object {
+              $s = (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName); "$($_.Name): $($s.TargetPath) $($s.Arguments) [$($s.IconLocation)]" }
+          }
+          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'whoami; . scripts/root.sh; as_root id -un; as_root mkdir -p /mnt/idows; as_root mount -t virtiofs wslg /mnt/idows -o dax; mountpoint /mnt/idows; ls -l scripts/launch.sh'
+          wsl.exe -d iDows -e whoami
+          exit 0
+      - name: The shortcut
+        shell: pwsh
+        run: |
+          # A launch.sh that says it ran and stays: started by the shortcut it has no console, and goes on
+          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'printf ''#!/bin/sh\npwd > /tmp/ran; whoami >> /tmp/ran; exec sleep 100\n'' > scripts/launch.sh'
+          Start-Process "$([Environment]::GetFolderPath('Desktop'))\iDows.lnk"
+          Start-Sleep 45
+          $r = wsl.exe -d iDows -u idows -e sh -c 'cat /tmp/ran; pgrep -x sleep >/dev/null && echo stays'
+          $r
+          if (($r -join ' ') -ne '/home/idows/iDows idows stays') { exit 1 }

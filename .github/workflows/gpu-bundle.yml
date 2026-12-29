@@ -3,7 +3,7 @@
 # Builds reims-graphics.bundle, the Metal driver that iOS loads (gpu/README.md): the one part of
 # the GPU path that needs a Mac, for the iOS SDK. It is made of reims-vgpu's sources, gpu/patches
 # and gpu/bundle alone, and holds nothing of the firmware or the SDK.
-# A tag v* also makes a draft release with it, which someone has to publish: scripts/setup-gpu.sh
+# A tag v* also makes a draft release with it and the Windows setup, which someone has to publish: scripts/setup-gpu.sh
 # downloads it from the latest release.
 name: GPU bundle
 
@@ -61,6 +61,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: reims-graphics-macos-26
@@ -69,5 +70,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" reims-graphics.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "iDows $TAG" --notes "README.md says how to install it. reims-graphics.tar.gz is the Metal driver, which scripts/setup-gpu.sh downloads; its source is reims-vgpu at the commit in gpu/sources.lock with gpu/patches/reims-vgpu and gpu/bundle of this tag."
+          gh release create "$TAG" windows/iDows-Setup.cmd reims-graphics.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "iDows $TAG" --notes "Download iDows-Setup.cmd and double-click it; README.md has the rest. reims-graphics.tar.gz is the Metal driver, which scripts/setup-gpu.sh downloads; its source is reims-vgpu at the commit in gpu/sources.lock with gpu/patches/reims-vgpu and gpu/bundle of this tag."

@@ -8,17 +8,19 @@
 #   scripts/boot.sh --sw [ikernel options]   drawn by the processor, also where there is a GPU host
 #   scripts/boot.sh --3x [ikernel options]   (after the two above) with Vulkan, every pixel of an iPhone's screen
 #   scripts/boot.sh stop
+#   scripts/boot.sh watch               waits until the window is closed for good, then ends iOS
 #   scripts/boot.sh status              what runs, and the last of the log
 # The log is boot.log beside root/ (scripts/device.sh). IDROID_PANEL_PORT and IDROID_WEB_PORT
 # are the ports of the panel link and the browser's page.
 #
 # With build/gpu/bundle (the Metal driver: gpu/README.md) iOS draws with Vulkan, through gpu-host,
 # whose log is gpu-host.log beside root/: on Windows' driver with build/gpu/windows
-# (scripts/build-gpu.sh windows), whose memory needs the password once each time WSL starts, else
+# (scripts/build-gpu.sh windows), whose memory root mounts once each time WSL starts (scripts/root.sh), else
 # on this system's with build/gpu/host. HOST_FLAGS are its options.
 set -e
 cd "$(dirname "$0")/.."
 . scripts/device.sh
+. scripts/root.sh
 PANEL=${IDROID_PANEL_PORT:-27042}
 WEB=${IDROID_WEB_PORT:-8080}
 LOG=$D/boot.log
@@ -32,13 +34,13 @@ stop() {
   dkill
   if [ -f "$HOST" ]; then
     pid=$(cat "$HOST")
+    rm -f "$HOST"  # first: `watch` takes the end of one that is still named here for the window's
     if grep -q gpu-host "/proc/$pid/cmdline" 2>/dev/null; then
       kill "$pid"  # it writes its pipelines first, 2.5 s at most
       i=0
       while [ -d "/proc/$pid" ] && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done
       kill -9 "$pid" 2>/dev/null || true
     fi
-    rm -f "$HOST"
   fi
   if [ -f "$VIEWER" ]; then
     pid=$(cat "$VIEWER")
@@ -50,6 +52,12 @@ stop() {
 
 case "$1" in
   stop) stop; exit ;;
+  watch)
+    pid=$(cat "$HOST" 2>/dev/null) || exit 0
+    while [ -d "/proc/$pid" ]; do sleep 1; done
+    # (another boot may have begun since)
+    if [ "$(cat "$HOST" 2>/dev/null)" = "$pid" ]; then stop; fi
+    exit ;;
   status)
     n=$(for p in $(ps -o pid= -u "$(id -u)"); do readlink "/proc/$p/exe" 2>/dev/null; done | grep -c "^$IK" || true)
     echo "$n iOS processes; memory available: $(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo) MB"
@@ -94,8 +102,8 @@ if [ -x $GPU/gpu-host ] && [ -f $BUNDLE/reims-graphics ]; then
     if [ -z "${IDOWS_SHARED:-}" ]; then
       export IDOWS_SHARED=/mnt/idows
       if ! mountpoint -q $IDOWS_SHARED; then
-        sudo mkdir -p $IDOWS_SHARED
-        sudo mount -t virtiofs wslg $IDOWS_SHARED -o dax
+        as_root mkdir -p $IDOWS_SHARED
+        as_root mount -t virtiofs wslg $IDOWS_SHARED -o dax
       fi
     fi
   fi
@@ -140,6 +148,7 @@ find "$D/root/private/var/mobile" -path '*/SplashBoard/Snapshots/*' -name '*.ktx
   done
 setsid "$IK" --root "$D/root" --panel-port "$PANEL" --translations "$D/translations" "$@" /sbin/launchd >"$LOG" 2>&1 </dev/null &
 if [ -n "$WINDOW" ]; then
+  setsid scripts/boot.sh watch >/dev/null 2>&1 </dev/null &
   echo "iOS is starting, in the window named iDows (the first boot takes some minutes)"
   echo "log: $LOG; to end it: scripts/boot.sh stop; in a browser instead: scripts/boot.sh --web"
   exit

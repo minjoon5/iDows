@@ -1,6 +1,7 @@
 # Files that are executed or applied as they are checked out keep LF, whatever a
 # Windows checkout's core.autocrlf says: a CR breaks a shebang line and a patch hunk.
 *.sh text eol=lf
+*.cmd text eol=crlf
 *.py text eol=lf
 *.patch text eol=lf
 *.diff text eol=lf

@@ -30,7 +30,9 @@ build_windows() {
         cargo build --release --target $T -p reims-vgpu-c -p reims-vgpu-vulkan --no-default-features --bin reims-vgpu-compile)
     mkdir -p "$H"
     # shellcheck disable=SC2086
-    $X-g++-posix -std=c++20 -O2 -Wall -Wextra -s -static $INC "$REPO/gpu/host/gpu-device.cpp" "$REPO/gpu/host/window.cpp" -o "$H/gpu-device.exe" \
+    $X-windres -I "$REPO/windows" "$REPO/windows/iDows.rc" "$H/icon.o"
+    # shellcheck disable=SC2086
+    $X-g++-posix -std=c++20 -O2 -Wall -Wextra -s -static $INC "$REPO/gpu/host/gpu-device.cpp" "$REPO/gpu/host/window.cpp" "$H/icon.o" -o "$H/gpu-device.exe" \
         "$R/libreims_vgpu_c.a" -Wl,--gc-sections -lws2_32 -luserenv -lole32 -loleaut32 -limm32 -lversion -lsetupapi \
         -lwinmm -lgdi32 -luser32 -ladvapi32 -lshell32 -luuid -lcfgmgr32 -lbcrypt -lavrt -lruntimeobject \
         -lsynchronization -lntdll -ld3d11 -ldxgi -ld3dcompiler_47 -ldwmapi -lhid

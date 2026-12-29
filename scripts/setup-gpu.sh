@@ -8,12 +8,14 @@
 # The archive is the Metal driver that iOS loads, which only a Mac can build: the artifact
 # "reims-graphics-..." of a run of the GitHub workflow "GPU bundle", or reims-graphics.tar.gz of a
 # release. Without the argument it is looked for among Windows' downloads, the newest one there, if
-# it is newer than the last used; where there is none yet, the latest release's is downloaded. The
+# it is newer than the last used; else the latest release's is downloaded. The
 # rest is built here: some minutes the first time, and about 8 GB of disk. scripts/boot.sh then uses it (and --sw goes without).
 set -e
 cd "$(dirname "$0")/.."
+. scripts/root.sh
 B=build/gpu/bundle/reims-graphics.bundle
 RELEASE=https://github.com/minjoon5/iDows/releases/latest/download/reims-graphics.tar.gz
+GOT=build/gpu/reims-graphics.tar.gz # downloaded from there
 USED=build/gpu/bundle.used # as old as the archive that $B is from
 ZIP=${1:-}
 if [ -z "$ZIP" ]; then
@@ -34,24 +36,23 @@ if [ -z "$ZIP" ]; then
     NEWEST=${ONE%%.*}
     ZIP=${ONE#* }
   done
-  if [ -f $B/reims-graphics ]; then
-    if [ -n "$ZIP" ] && [ -f $USED ] && [ ! "$ZIP" -nt $USED ]; then ZIP=; fi
-  elif [ -z "$ZIP" ]; then
-    echo "== downloading the Metal driver"
+  if [ -f $B/reims-graphics ] && [ -n "$ZIP" ] && [ -f $USED ] && [ ! "$ZIP" -nt $USED ]; then ZIP=; fi
+  if [ -z "$ZIP" ] && { [ ! -f $B/reims-graphics ] || [ -f $GOT ]; }; then
+    echo "== the Metal driver of the latest release"
     mkdir -p build/gpu
-    ZIP=build/gpu/reims-graphics.tar.gz
-    if ! python3 -I - "$RELEASE" $ZIP <<'PY'
-import os, sys, urllib.request
-part = sys.argv[2] + ".part"
+    if python3 -I - "$RELEASE" $GOT.new <<'PY'
+import sys, urllib.request
 try:
-    with urllib.request.urlopen(sys.argv[1], timeout=60) as r, open(part, "wb") as f:
-        while data := r.read(1 << 16):
-            f.write(data)
+    with urllib.request.urlopen(sys.argv[1], timeout=60) as r:
+        data = r.read()
 except OSError as e:
     sys.exit("%s: %s" % (sys.argv[1], e))
-os.replace(part, sys.argv[2])
+open(sys.argv[2], "wb").write(data)
 PY
     then
+      if [ ! -f $B/reims-graphics ] || ! cmp -s $GOT.new $GOT; then ZIP=$GOT; fi
+      mv $GOT.new $GOT
+    elif [ ! -f $B/reims-graphics ]; then
       echo "download reims-graphics.tar.gz from the project's releases, and give its path" >&2
       exit 1
     fi
@@ -60,8 +61,8 @@ fi
 
 PACKAGES="git cmake g++ g++-mingw-w64-x86-64-posix rustup python3"
 if ! dpkg -s $PACKAGES >/dev/null 2>&1; then
-  sudo apt-get update
-  sudo apt-get install -y $PACKAGES
+  as_root apt-get update
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y $PACKAGES
 fi
 
 if [ -n "$ZIP" ]; then

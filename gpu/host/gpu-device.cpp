@@ -150,7 +150,15 @@ uint32_t answer(RvgGraphicsDevice* device, const Entry& e) {
 }
 }  // namespace
 
+void end_device() {
+  rvg_quiesce_for_exit(2000);
+  TerminateProcess(GetCurrentProcess(), 0);
+  for (;;) Sleep(INFINITE);
+}
+
 int main(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "--show")) return show_running();
+  if (argc == 2 && !strcmp(argv[1], "--error")) return show_error();
   setvbuf(stderr, nullptr, _IONBF, 0);
   if (argc != 5 && argc != 6) {
     fprintf(stderr, "usage: gpu-device CONTROL REGION RAM PORT [PANEL] (gpu-host starts it)\n");
@@ -215,8 +223,7 @@ int main(int argc, char** argv) {
         char wake[64];
         if (recv(g_link, wake, sizeof wake, 0) <= 0) {
           fprintf(stderr, "gpu-device: gpu-host ended\n");
-          rvg_quiesce_for_exit(2000);
-          TerminateProcess(GetCurrentProcess(), 0);
+          end_device();
         }
       }
       g->device_sleeps.store(0, std::memory_order_seq_cst);

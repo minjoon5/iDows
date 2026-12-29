@@ -752,9 +752,19 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       return 0;
     }
     case WM_KILLFOCUS: keys_up(); return 0;
-    case WM_CLOSE:  // the GPU's device is this program: iOS goes on, and scripts/boot.sh stop ends both
-      ShowWindow(w, SW_MINIMIZE);
+    case WM_CLOSE: {
+      keys_up();
+      const int answer = MessageBoxW(w,
+          L"iOS를 끌까요?\n\n예: iOS를 끕니다. 바탕 화면이나 시작 메뉴의 iDows로 다시 켤 수 있습니다.\n"
+          L"아니요: 창만 최소화하고 iOS는 켜 둡니다.",
+          L"iDows", MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
+      if (answer == IDNO) ShowWindow(w, SW_MINIMIZE);
+      if (answer != IDYES) return 0;
+      ShowWindow(w, SW_HIDE);
+      // The GPU's device is this program: with it gpu-host ends, and with that iOS (boot.sh watch).
+      std::thread(end_device).detach();
       return 0;
+    }
     case WM_DESTROY: PostQuitMessage(0); return 0;
   }
   return DefWindowProcW(w, m, a, b);
@@ -767,7 +777,7 @@ void window_main() {
   c.cbSize = sizeof c;
   c.hInstance = self;
   c.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
-  c.hIcon = LoadIconW(nullptr, reinterpret_cast<LPCWSTR>(IDI_APPLICATION));
+  c.hIcon = LoadIconW(self, MAKEINTRESOURCEW(1));  // (windows/iDows.rc)
   c.lpfnWndProc = window_proc;
   c.hbrBackground = CreateSolidBrush(RGB(17, 17, 17));
   c.lpszClassName = L"iDows";
@@ -820,6 +830,25 @@ void window_main() {
   for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;) DispatchMessageW(&m);
 }
 }  // namespace
+
+int show_running() {
+  HWND w = FindWindowW(L"iDows", nullptr);
+  if (!w) return 1;
+  if (IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);
+  SetForegroundWindow(w);
+  return 0;
+}
+
+int show_error() {
+  std::string text;
+  char part[4096];
+  for (size_t n; (n = fread(part, 1, sizeof part, stdin)) > 0;) text.append(part, n);
+  std::wstring wide(text.size(), 0);  // (UTF-16 has no more units than UTF-8 bytes)
+  wide.resize(MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(),
+                                  static_cast<int>(wide.size())));
+  MessageBoxW(nullptr, wide.c_str(), L"iDows", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+  return 0;
+}
 
 void show_window(const void* ram, uint64_t ram_length, int port) {
   g_ram = static_cast<const uint8_t*>(ram);
