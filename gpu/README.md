@@ -38,14 +38,15 @@ iOS process                       ikernel              gpu-host (WSL)       gpu-
 ## Building
 
 ```sh
-scripts/setup-gpu.sh              # all of the below but the bundle, which it takes from Windows' downloads
+scripts/setup-gpu.sh              # all of the below but the bundle, which it takes from Windows' downloads or the latest release
 scripts/gpu-sources.sh            # the sources into work/src, with the patches
 scripts/build-gpu.sh windows      # gpu-device.exe and the gpu-host that uses it -> build/gpu/windows
 scripts/build-gpu.sh bundle       # reims-graphics.bundle: a Mac with the iOS SDK
 ```
 
 Without a Mac, the "GPU bundle" workflow (`.github/workflows/gpu-bundle.yml`) builds the bundle:
-download the `reims-graphics-macos-*` artifact from its run's page (`setup-gpu.sh` finds it there).
+download the `reims-graphics-macos-*` artifact from its run's page (`setup-gpu.sh` finds it among
+Windows' downloads). Pushing a tag `v*` makes a draft release with it.
 
 ## Finding out what happens
 

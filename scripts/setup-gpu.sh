@@ -6,12 +6,14 @@
 #   scripts/setup-gpu.sh [reims-graphics.zip]
 #
 # The archive is the Metal driver that iOS loads, which only a Mac can build: the artifact
-# "reims-graphics-..." of a run of the GitHub workflow "GPU bundle". Without the argument it is
-# looked for among Windows' downloads, the newest one there, if it is newer than the last used. The rest is built here: some minutes the first time, and
-# about 8 GB of disk. scripts/boot.sh then uses it (and --sw goes without).
+# "reims-graphics-..." of a run of the GitHub workflow "GPU bundle", or reims-graphics.tar.gz of a
+# release. Without the argument it is looked for among Windows' downloads, the newest one there, if
+# it is newer than the last used; where there is none yet, the latest release's is downloaded. The
+# rest is built here: some minutes the first time, and about 8 GB of disk. scripts/boot.sh then uses it (and --sw goes without).
 set -e
 cd "$(dirname "$0")/.."
 B=build/gpu/bundle/reims-graphics.bundle
+RELEASE=https://github.com/minjoon5/iDows/releases/latest/download/reims-graphics.tar.gz
 USED=build/gpu/bundle.used # as old as the archive that $B is from
 ZIP=${1:-}
 if [ -z "$ZIP" ]; then
@@ -35,8 +37,24 @@ if [ -z "$ZIP" ]; then
   if [ -f $B/reims-graphics ]; then
     if [ -n "$ZIP" ] && [ -f $USED ] && [ ! "$ZIP" -nt $USED ]; then ZIP=; fi
   elif [ -z "$ZIP" ]; then
-    echo "no reims-graphics*.zip in ${DOWN:-/mnt/c/Users/*/Downloads}: download it, or give its path" >&2
-    exit 1
+    echo "== downloading the Metal driver"
+    mkdir -p build/gpu
+    ZIP=build/gpu/reims-graphics.tar.gz
+    if ! python3 -I - "$RELEASE" $ZIP <<'PY'
+import os, sys, urllib.request
+part = sys.argv[2] + ".part"
+try:
+    with urllib.request.urlopen(sys.argv[1], timeout=60) as r, open(part, "wb") as f:
+        while data := r.read(1 << 16):
+            f.write(data)
+except OSError as e:
+    sys.exit("%s: %s" % (sys.argv[1], e))
+os.replace(part, sys.argv[2])
+PY
+    then
+      echo "download reims-graphics.tar.gz from the project's releases, and give its path" >&2
+      exit 1
+    fi
   fi
 fi
 

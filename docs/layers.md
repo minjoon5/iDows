@@ -1,7 +1,7 @@
 # Layered architecture
 
 > Written for iDroid. In iDows the substrate is x86-64 Linux in WSL2, the translator is part of
-> `ikernel`, and the host will be a Windows program. The arm64 and Android rows are iDroid's.
+> `ikernel`, and the GPU device and the window are a Windows program. The arm64 and Android rows are iDroid's.
 
 iDroid began as "iOS on Android", but the design underneath, an XNU personality in user
 space, does not depend on Android. Community forks already run it in other places:

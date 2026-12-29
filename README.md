@@ -6,29 +6,71 @@ processor, inside WSL2. A just-in-time translator turns iOS's arm64 code into x8
 draws with Metal, Liquid Glass included, is drawn by the PC's graphics processor through Vulkan,
 in a window of Windows.
 
-> **Work in progress.** iOS boots to the Home Screen and its apps open, at 20 to 40 frames a second
-> on the one PC it is tried on (Intel Lunar Lake, Arc 140V). There is no sound yet. This repository
-> contains no Apple software.
+iOS boots to the Home Screen and its apps open, at about 20 to 40 frames a second on the PC it has
+been tried on, a Galaxy Book 5 Pro 360 (Intel Core Ultra, Arc 140V). Other PCs have not been tried:
+[reports](https://github.com/minjoon5/iDows/issues) are welcome. This repository contains no Apple
+software.
 
-| Stage | What | State |
-| --- | --- | --- |
-| 0 | Measure whether translating the code is feasible ([spikes/jit](spikes/jit/README.md)) | done |
-| 1 | `ikernel` as an x86-64 Linux program with the translator inside | done |
-| 2 | The first iOS programs run | done |
-| 3 | iOS boots to the Home Screen, drawn by the processor | done, in WSL2 too |
-| 4 | Translated code kept on disk, speed | kept on disk; speed goes on |
-| 5 | A Windows program: screen, touch, pen, keyboard, sound | screen, touch, mouse and touchpad; no sound yet |
-| 6 | Drawing by the graphics processor | done, through Windows' Vulkan driver; speed goes on |
+## What works
 
-## Quick start
+| | |
+| --- | --- |
+| iOS 27.2.1 (`24B156`, as an iPhone 14) to the Home Screen | works |
+| The apps that come with iOS | they open; not every part of each has been tried |
+| Liquid Glass, blurs and animations, drawn by the graphics processor | work |
+| Mouse, touchpad and keyboard, in a window | work |
+| Touch screen and pen | supported, little tried |
+| Sound | not yet |
+| Internet access inside iOS | incomplete |
+| Camera, Bluetooth, phone calls and mobile data | not supported |
+| Apps from the App Store, an Apple Account | not supported |
 
-On Ubuntu 24.04 in WSL2, with about 45 GB of free disk ([docs/building.md](docs/building.md)):
+## Requirements
 
-```sh
-scripts/setup.sh        # builds everything and fetches the firmware from Apple
-scripts/setup-gpu.sh    # drawing by the graphics processor
-scripts/boot.sh         # iOS in a window; scripts/boot.sh stop
-```
+- Windows 11 on a PC with an x86-64 processor that has AVX2, and a graphics processor whose Windows
+  driver has Vulkan 1.3. Update the driver first.
+- WSL 2, up to date (`wsl --update`), with Ubuntu 24.04.
+- 32 GB of memory is what it has been tried with.
+- About 55 GB of free disk for the installation, of which some 35 GB stay in use.
+
+## Installation
+
+1. In PowerShell as administrator, then restart Windows if it says so:
+
+   ```powershell
+   wsl --update
+   wsl --install -d Ubuntu-24.04
+   ```
+
+2. In Ubuntu:
+
+   ```sh
+   git clone https://github.com/minjoon5/iDows ~/iDows
+   cd ~/iDows
+   scripts/setup.sh        # builds iDows, downloads the firmware from Apple (11 GB) and unpacks it
+   scripts/setup-gpu.sh    # drawing by the graphics processor
+   scripts/boot.sh         # starts iOS, in a window
+   ```
+
+The first start takes some minutes, and the first use of each app is slower than the next: what has
+been translated is kept.
+
+## Use
+
+| | |
+| --- | --- |
+| Touch | mouse, touch screen or pen; scroll with the wheel or two fingers on the touchpad |
+| Home | <kbd>F1</kbd>, or swipe up from the bottom edge |
+| Control Center | <kbd>F2</kbd>, or swipe down from the top right |
+| Side button | <kbd>F3</kbd> |
+| Full screen | <kbd>F11</kbd> |
+| End iOS | `scripts/boot.sh stop` |
+| Without the graphics processor, in a browser | `scripts/boot.sh --sw` |
+
+To update: `scripts/boot.sh stop`, `git pull`, `scripts/setup-gpu.sh`, `scripts/boot.sh`.
+
+If something goes wrong, open an [issue](https://github.com/minjoon5/iDows/issues) with what
+`scripts/diag.sh` prints, after reading it through for anything private.
 
 ## Documentation
 
@@ -43,10 +85,13 @@ scripts/boot.sh         # iOS in a window; scripts/boot.sh stop
 
 ## Legal
 
-iDows is an independent project, not affiliated with or endorsed by Apple
-or Microsoft.
-iOS, iPhone, iPad, iPadOS, Mac, macOS, Apple Watch, watchOS, Apple TV and tvOS are trademarks
+iDows is an independent project, not affiliated with or endorsed by Apple or
+Microsoft. iOS, iPhone, iPad, iPadOS, Mac, macOS, Apple Watch, watchOS, Apple TV and tvOS are trademarks
 of Apple Inc.; Windows is a trademark of Microsoft Corporation.
+
+`scripts/setup.sh` downloads the firmware from Apple's own servers to your PC. It is Apple's, under
+Apple's software license, not this project's: whether you may use it this way is for you to check.
+Do not pass it on.
 
 This repository contains no firmware and no code of Apple's. `kernel/gen/` holds names of
 system calls and MIG routines taken from the tables in Apple's open-source XNU;
@@ -55,7 +100,7 @@ one class of the firmware's IOGPU framework, for the link.
 
 ## License
 
-Copyright (C) 2026 김민준
+Copyright (C) 2026. 김민준.
 
 iDows is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3

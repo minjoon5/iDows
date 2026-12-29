@@ -3,10 +3,15 @@
 # Builds reims-graphics.bundle, the Metal driver that iOS loads (gpu/README.md): the one part of
 # the GPU path that needs a Mac, for the iOS SDK. It is made of reims-vgpu's sources, gpu/patches
 # and gpu/bundle alone, and holds nothing of the firmware or the SDK.
+# A tag v* also makes a draft release with it, which someone has to publish: scripts/setup-gpu.sh
+# downloads it from the latest release.
 name: GPU bundle
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
+    # (not looked at for a tag)
     paths: ['.github/workflows/gpu-bundle.yml', 'gpu/sources.lock', 'gpu/env.sh', 'gpu/bundle/**', 'gpu/patches/reims-vgpu/**', 'scripts/build-gpu.sh', 'scripts/gpu-sources.sh']
   workflow_dispatch:
 
@@ -23,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, xcode-27]
+        os: ${{ fromJSON(github.ref_type == 'tag' && '["macos-26"]' || '["macos-26", "xcode-27"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -48,3 +53,21 @@ jobs:
           name: reims-graphics-${{ matrix.os }}
           path: reims-graphics.tar.gz
           if-no-files-found: error
+
+  release:
+    needs: bundle
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: reims-graphics-macos-26
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" reims-graphics.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "iDows $TAG" --notes "README.md says how to install it. reims-graphics.tar.gz is the Metal driver, which scripts/setup-gpu.sh downloads; its source is reims-vgpu at the commit in gpu/sources.lock with gpu/patches/reims-vgpu and gpu/bundle of this tag."
