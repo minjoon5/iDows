@@ -154,7 +154,8 @@ if ($Distro -and $Distro -ne $Name) {
     }
 }
 
-# --- the shortcuts. wslg.exe is wsl.exe without a console's window.
+# --- the shortcuts. wslg.exe is wsl.exe without a console's window
+# (and does not take -e).
 $Linux = "$(Read-Wsl (@('-d', $Distro) + $As + @('-e', 'sh', '-c', 'cd ~/iDows && pwd')) | Select-Object -Last 1)"
 if (-not $Linux.StartsWith('/')) { Stop-Setup '설치한 폴더를 찾지 못했습니다.' 'The installed folder was not found.' }
 $Icon = Join-Path $Dir 'iDows.ico'
@@ -174,7 +175,7 @@ function New-Shortcut($Folder, $Title, $Target, $Words) {
 $Menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'iDows'
 New-Item -ItemType Directory -Force $Menu | Out-Null
 foreach ($folder in [Environment]::GetFolderPath('Desktop'), $Menu) {
-    New-Shortcut $folder 'iDows' $Wslg "$Where -e scripts/launch.sh"
+    New-Shortcut $folder 'iDows' $Wslg "$Where -- scripts/launch.sh"
 }
 New-Shortcut $Menu $(if ($Korean) { 'iDows 업데이트' } else { 'Update iDows' }) "$env:SystemRoot\System32\cmd.exe" `
     "/c wsl.exe $Where -e bash -lc scripts/update.sh & pause"

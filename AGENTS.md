@@ -76,6 +76,7 @@ dynarmic (`kernel/cpu.cpp`; what it costs: [spikes/jit/README.md](spikes/jit/REA
 | `third_party/dynarmic/` | The patch to dynarmic (`scripts/build-dynarmic.sh save` writes it) |
 | `spikes/jit/` | Translator measurements and checks |
 | `spikes/winshare/` | Whether Windows' GPU driver can use WSL2's memory in place (`run.sh`, on the PC) |
+| `windows/` | `iDows-Setup.cmd`, which installs iDows from Windows and makes the shortcuts (`scripts/launch.sh`, `scripts/update.sh`); the icon |
 | `docker/` | Firmware download and browser viewer, which `scripts/` use |
 | `tools/fwprep/` | Firmware preparation tool (Go + cgo LZFSE) |
 | `tools/` | `panel.py` (panel/audio client), `gen_*_names.py` |

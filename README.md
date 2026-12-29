@@ -29,31 +29,37 @@ software.
 
 - Windows 11 on a PC with an x86-64 processor that has AVX2, and a graphics processor whose Windows
   driver has Vulkan 1.3. Update the driver first.
-- WSL 2, up to date (`wsl --update`), with Ubuntu 24.04.
+- Virtualization on in the BIOS, which it is on most PCs.
 - 32 GB of memory is what it has been tried with.
-- About 55 GB of free disk for the installation, of which some 35 GB stay in use.
+- 60 GB of free disk for the installation, of which some 35 GB stay in use.
 
 ## Installation
 
-1. In PowerShell as administrator, then restart Windows if it says so:
+Download `iDows-Setup.cmd` from the [latest release](https://github.com/minjoon5/iDows/releases/latest)
+and double-click it. Where Windows warns of an unknown program, choose *More info*, then
+*Run anyway*: the file is plain text, and you can read what it does.
 
-   ```powershell
-   wsl --update
-   wsl --install -d Ubuntu-24.04
-   ```
+It installs WSL if the PC has none (Windows then wants a restart, after which it goes on by itself),
+makes a Linux of iDows' own in it, builds iDows and downloads the firmware from Apple (11 GB). That
+takes long. If it stops, run it again: it goes on with what is missing.
 
-2. In Ubuntu:
+Then **iDows on the desktop or in the Start menu** starts iOS, now and at any later time. The first
+start takes some minutes, and the first use of each app is slower than the next: what has been
+translated is kept.
 
-   ```sh
-   git clone https://github.com/minjoon5/iDows ~/iDows
-   cd ~/iDows
-   scripts/setup.sh        # builds iDows, downloads the firmware from Apple (11 GB) and unpacks it
-   scripts/setup-gpu.sh    # drawing by the graphics processor
-   scripts/boot.sh         # starts iOS, in a window
-   ```
+<details>
+<summary>By hand, in an Ubuntu 24.04 of yours</summary>
 
-The first start takes some minutes, and the first use of each app is slower than the next: what has
-been translated is kept.
+```sh
+git clone https://github.com/minjoon5/iDows ~/iDows
+cd ~/iDows
+scripts/setup.sh        # builds iDows, downloads the firmware and unpacks it
+scripts/setup-gpu.sh    # drawing by the graphics processor
+scripts/boot.sh         # starts iOS, in a window
+```
+
+`windows/iDows-Setup.cmd` then finds it and makes the shortcuts.
+</details>
 
 ## Use
 
@@ -64,13 +70,18 @@ been translated is kept.
 | Control Center | <kbd>F2</kbd>, or swipe down from the top right |
 | Side button | <kbd>F3</kbd> |
 | Full screen | <kbd>F11</kbd> |
-| End iOS | `scripts/boot.sh stop` |
-| Without the graphics processor, in a browser | `scripts/boot.sh --sw` |
+| End iOS | close the window, and choose *Yes*; *No* minimizes it and leaves iOS on |
+| Update | *Update iDows* in the Start menu |
 
-To update: `scripts/boot.sh stop`, `git pull`, `scripts/setup-gpu.sh`, `scripts/boot.sh`.
+To remove iDows with everything in its iOS: `wsl --unregister iDows` in a terminal, then delete the
+shortcuts and `%LOCALAPPDATA%\iDows`.
 
 If something goes wrong, open an [issue](https://github.com/minjoon5/iDows/issues) with what
-`scripts/diag.sh` prints, after reading it through for anything private.
+this prints in a terminal, after reading it through for anything private:
+
+```sh
+wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/diag.sh
+```
 
 ## Documentation
 
