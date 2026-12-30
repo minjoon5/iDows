@@ -21,8 +21,9 @@ software.
 | Mouse, touchpad and keyboard, in a window | work |
 | Touch screen and pen | supported, little tried |
 | Sound | not yet |
-| Internet access inside iOS | incomplete |
-| Camera, Bluetooth, phone calls and mobile data | not supported |
+| Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi |
+| Bluetooth | new, little tried: apps find Bluetooth LE devices and exchange data with them (GATT). No pairing in Settings, no headphones, keyboards or mice: Windows does not let programs have those |
+| Camera, phone calls and mobile data | not supported |
 | Apps from the App Store, an Apple Account | not supported |
 
 ## Requirements
@@ -72,6 +73,10 @@ scripts/boot.sh         # starts iOS, in a window
 | Full screen | <kbd>F11</kbd> |
 | End iOS | close the window, and choose *Yes*; *No* minimizes it and leaves iOS on |
 | Update | *Update iDows* in the Start menu |
+
+iOS gets the names of the Wi-Fi networks from Windows only while *Settings > Privacy & security >
+Location* is on there, also for desktop apps. `IDROID_RADIO=0` before `scripts/boot.sh` starts iOS
+without the PC's Wi-Fi and Bluetooth.
 
 To remove iDows with everything in its iOS: `wsl --unregister iDows` in a terminal, then delete the
 shortcuts and `%LOCALAPPDATA%\iDows`.

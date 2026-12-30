@@ -69,6 +69,18 @@ void touch(uint32_t finger, uint32_t phase, float x, float y) {
   put(tag("IDTC"), finger, phase, bits[0], bits[1]);
 }
 
+// A picture wider than high is a Mac's (scripts/mac.sh), which has a pointer in place of fingers.
+bool mac() {
+  const uint32_t picture = g_picture_size;
+  return (picture & 0xffff) > picture >> 16;
+}
+void pointer(uint32_t buttons, float x, float y) {
+  const float at[2] = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f)};
+  uint32_t bits[2];
+  memcpy(bits, at, sizeof bits);
+  put(tag("IDPT"), buttons, 1 /* of the whole screen */, bits[0], bits[1]);
+}
+
 bool take(SOCKET s, void* to, size_t size) {
   for (char* p = static_cast<char*>(to); size;) {
     const int n = recv(s, p, static_cast<int>(std::min<size_t>(size, 1 << 20)), 0);
@@ -583,6 +595,7 @@ void full_screen() {
 
 // The window's own keys. True if `key` is one.
 bool own_key(WPARAM key, bool down, bool again) {
+  if (mac() && key != VK_F11) return false;
   switch (key) {
     case VK_F1: if (down && !again) swipe({0.5f, 0.995f}, {0.5f, 0.4f}); return true;
     case VK_F2: if (down && !again) swipe({0.9f, 0.001f}, {0.9f, 0.45f}); return true;
@@ -593,6 +606,23 @@ bool own_key(WPARAM key, bool down, bool again) {
 }
 
 int status_height() { return MulDiv(26, static_cast<int>(GetDpiForWindow(g_window)), 96); }
+
+// A window of the picture's shape, as high as nine tenths of the desktop where it has the width
+void shape() {
+  MONITORINFO m = {};
+  m.cbSize = sizeof m;
+  GetMonitorInfoW(MonitorFromWindow(g_window, MONITOR_DEFAULTTONEAREST), &m);
+  const RECT& work = m.rcWork;
+  const uint32_t picture = g_picture_size;
+  int h = (work.bottom - work.top) * 9 / 10 - status_height(), w = MulDiv(h, picture & 0xffff, picture >> 16);
+  const int most = (work.right - work.left) * 9 / 10;
+  if (w > most) w = most, h = MulDiv(w, picture >> 16, picture & 0xffff);
+  RECT r = {0, 0, w, h + status_height()};
+  AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, GetDpiForWindow(g_window));
+  const int fw = r.right - r.left, fh = r.bottom - r.top;
+  SetWindowPos(g_window, nullptr, work.left + (work.right - work.left - fw) / 2,
+               work.top + std::max(0L, (work.bottom - work.top - fh) / 2), fw, fh, SWP_NOZORDER | SWP_NOACTIVATE);
+}
 
 // The picture in the middle, as large as its shape allows, and the line of text under it.
 void lay_out() {
@@ -636,6 +666,9 @@ void say_status() {
   wchar_t text[200];
   if (!g_linked || !g_pictured)
     wcscpy(text, g_linked ? L"iOS의 첫 화면을 기다리는 중" : L"iOS를 시작하는 중");
+  else if (mac())
+    swprintf(text, 200, L"%.0f fps  |  macOS %.0f fps  |  10초 최고 %.0f%ls  |  F11 전체 화면", here, ios,
+             *std::max_element(best, best + 10), g_on ? L"" : L"  |  화면 꺼짐");
   else
     swprintf(text, 200, L"%.0f fps  |  iOS %.0f fps  |  10초 최고 %.0f%ls  |  F1 홈  F2 제어 센터  F3 잠금  F11 전체 화면", here, ios,
              *std::max_element(best, best + 10), g_on ? L"" : L"  |  화면 꺼짐");
@@ -646,6 +679,20 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   static bool down = false;
   static std::map<uint32_t, uint32_t> fingers;  // a pointer's id: the finger iOS has it as
   POINT p = {GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+  if (mac() && (m == WM_CAPTURECHANGED || (m >= WM_MOUSEFIRST && m <= WM_MBUTTONDBLCLK))) {
+    static uint32_t held = 0;
+    const uint32_t now = m == WM_CAPTURECHANGED ? 0
+                         : (a & MK_LBUTTON ? 1 : 0) | (a & MK_RBUTTON ? 2 : 0) | (a & MK_MBUTTON ? 4 : 0);
+    static At at = {};
+    if (m != WM_CAPTURECHANGED) at = in_view(p);
+    else if (!held) return 0;
+    const uint32_t before = held;
+    held = now;
+    pointer(now, at.x, at.y);
+    if (now && !before) SetFocus(g_window), SetCapture(w);
+    if (!now && before && m != WM_CAPTURECHANGED) ReleaseCapture();
+    return 0;
+  }
   switch (m) {
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: ValidateRect(w, nullptr); return 0;
@@ -716,7 +763,12 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_SIZE:
       if (a != SIZE_MINIMIZED && g_view) lay_out();
       return 0;
-    case WM_APP: lay_out(); return 0;
+    case WM_APP: {
+      static bool wide = false;
+      if (wide != mac() && !IsZoomed(w)) wide = mac(), shape();
+      lay_out();
+      return 0;
+    }
     case WM_APP + 1: DestroyWindow(w); return 0;
     case WM_DPICHANGED: {
       const RECT& r = *reinterpret_cast<RECT*>(b);
@@ -739,6 +791,14 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL: {
       POINT p = {GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+      if (mac()) {
+        const float turns = static_cast<float>(GET_WHEEL_DELTA_WPARAM(a)) / WHEEL_DELTA * 2;
+        const float by[2] = {m == WM_MOUSEWHEEL ? turns : 0, m == WM_MOUSEHWHEEL ? -turns : 0};
+        uint32_t bits[2];
+        memcpy(bits, by, sizeof bits);
+        put(tag("IDCR"), bits[0], bits[1]);
+        return 0;
+      }
       ScreenToClient(g_view, &p);
       const float turn = static_cast<float>(GET_WHEEL_DELTA_WPARAM(a)) / WHEEL_DELTA * 0.09f;
       const At at = in_view(p);

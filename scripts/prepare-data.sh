@@ -20,4 +20,8 @@ esac
 if [ ! -x build/host/fwprep ] || [ -n "$(find tools/fwprep scripts/build-fwprep.sh -newer build/host/fwprep -print -quit)" ]; then
   scripts/build-fwprep.sh
 fi
+# (macOS has its own of this: its jobs and settings, and the patches to its shared cache)
+if grep -q '<string>macOS</string>' "$D/root/System/Library/CoreServices/SystemVersion.plist" 2>/dev/null; then
+  exec build/host/fwprep job -root "$D/root"
+fi
 exec build/host/fwprep data -root "$D/root" -ikernel "$IK" ${IDROID_LOCKSCREEN:+-lockscreen} $island_arg

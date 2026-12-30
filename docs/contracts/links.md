@@ -113,6 +113,7 @@ These are facts about the present, and the reason for the planned work below.
 `tests/host`: `test_panel_*.py`, `panelreadtest.cpp`, `audiolinktest.cpp`,
 `batterytest.cpp`, `test_location_link.py`, `test_wifi_link.py`, `wifitest.cpp`,
 `torchtest.cpp`, `TorchLinkTest.java`, `PanelOutputTest.java`, `PanelOutboxTest.java`.
+`test_radio.py` runs `scripts/radio.py`, the PC's end of the Wi-Fi and Bluetooth links.
 `tools/panel.py` is a complete client of the panel and audio links and serves as the
 reference host for them.
 

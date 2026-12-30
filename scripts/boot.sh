@@ -78,10 +78,20 @@ esac
 [ -e "$D/root/sbin/launchd" ] || { echo "no firmware in $D/root: scripts/setup.sh" >&2; exit 1; }
 stop
 dput build/x86_64/ikernel "$IK"
+# macOS (scripts/mac.sh) has another driver, needs it, and is prepared otherwise
+MAC=
+if grep -q '<string>macOS</string>' "$D/root/System/Library/CoreServices/SystemVersion.plist" 2>/dev/null; then
+  MAC=1
+  BUNDLE=build/gpu/bundle/mac/reims-graphics.bundle
+  if [ ! -x $GPU/gpu-host ] || [ ! -d $BUNDLE ] || [ "$1" = --sw ]; then
+    echo "macOS draws nothing without the GPU: scripts/setup-gpu.sh, with an archive that has mac/reims-graphics.bundle" >&2
+    exit 1
+  fi
+fi
 # iOS runs from these from its first moment on: read them while the rest gets ready
 if [ -f "$D/translations" ]; then cat "$D/translations" >/dev/null & fi
 # The name server for programs that ask for one (guest/dns), which comes with the Metal driver
-DNS=build/gpu/bundle/guest/idroid-dns
+DNS=build/gpu/bundle/guest/idroid-dns${MAC:+-mac}
 if [ -f $DNS ] && ! cmp -s $DNS "$D/root/usr/libexec/idroid-dns"; then
   cp $DNS "$D/root/usr/libexec/idroid-dns.new"
   chmod 755 "$D/root/usr/libexec/idroid-dns.new"
@@ -90,14 +100,15 @@ fi
 # (what a root made by an older version lacks: its settings, daemons of hardware that is not there)
 {
   scripts/prepare-data.sh >/dev/null || echo "the Data volume was not brought up to date (above): starting with it as it is" >&2
-  build/host/fwprep wifi -root "$D/root" >/dev/null || echo "iOS's network settings were not brought up to date (above)" >&2
+  [ -n "$MAC" ] || build/host/fwprep wifi -root "$D/root" >/dev/null || echo "iOS's network settings were not brought up to date (above)" >&2
 } &
 PREPARING=$!
 if [ "${IDROID_RADIO:-1}" != 0 ]; then
   rm -f "$D/wifi.sock" "$D/bluetooth.sock"
   setsid scripts/radio.sh >"$D/radio.log" 2>&1 </dev/null &
   echo $! >"$RADIO"
-  set -- "$@" --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock"
+  # (a Mac's network is a cable to it, with no radios: tools/fwprep/macnet.go)
+  [ -n "$MAC" ] || set -- "$@" --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock"
 fi
 WINDOW=
 if [ "$1" = --web ]; then
@@ -113,13 +124,16 @@ fi
 # The same 390 x 844 points in 780 x 1688 pixels where Vulkan draws, 2.25 times fewer than the
 # phone's own: about as many as the window has on a laptop's screen.
 MODE=1170x2532@3
-if [ "$1" = --3x ]; then
+if [ -n "$MAC" ]; then
+  MODE=1440x900
+  set -- --panel $MODE "$@"
+elif [ "$1" = --3x ]; then
   shift
-elif [ -x $GPU/gpu-host ] && [ -f $BUNDLE/reims-graphics ]; then
+elif [ -x $GPU/gpu-host ] && [ -d $BUNDLE ]; then
   MODE=780x1688@2
   set -- --phone-display $MODE "$@"
 fi
-if [ -x $GPU/gpu-host ] && [ -f $BUNDLE/reims-graphics ]; then
+if [ -x $GPU/gpu-host ] && [ -d $BUNDLE ]; then
   IN=$D/root/System/Library/Extensions/reims-graphics.bundle
   if ! diff -rq $BUNDLE "$IN" >/dev/null 2>&1; then
     rm -rf "$IN"

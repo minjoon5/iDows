@@ -39,7 +39,7 @@ iDroid's:
 | `--probe ADDR[:HITS[:REG:OFF[:OFF2]]]` | Log registers (and optional memory dereference) when execution hits a guest address |
 | `--probe-after N` | Delay `--probe` activation until `N` traps have elapsed |
 | `--poke ADDR=INSN` | Patch a 32-bit instruction at a guest address |
-| `--translations FILE` | Keeps the translations that processes share (about 1 GB) in `FILE` from one boot to the next. It is written half a minute after much is new, then every five minutes at most. `scripts/boot.sh` passes `translations` beside `root/`; deleting it is safe |
+| `--translations FILE` | Keeps the translations that processes share (about 1 GB) in `FILE` from one boot to the next. It is written half a minute after a fifth of it or more is new, for less than that every ten minutes at most, and in pieces, so that iOS's own writes to the disk do not wait for it. `scripts/boot.sh` passes `translations` beside `root/`; deleting it is safe |
 | `--panel-port N` | TCP port on `127.0.0.1` for the panel link, and `N + 1` for the audio link (default `27042`; `0` disables both; the app passes `0`) |
 | `--panel-socket PATH`, `--audio-socket PATH` | Unix sockets for the panel and audio links, beside TCP if both are given; clients must be ikernel's user. The app passes `files/panel.sock` and `files/audio.sock` (the watch's under `files/watch/`); overriding them in `ikernel.args` moves only ikernel's end, not the app's |
 | `--bluetooth-socket PATH` | Bluetooth discovery, pairing and GATT on iPhone14,7 (24B156). The panel supplies its private socket on Android 12+ with BLE. Use the iOS Bluetooth switch. A command-line kernel needs a separate socket server. |
