@@ -5400,12 +5400,36 @@ void panel_key(uint32_t key, bool down) {
   }
 }
 
+void key_from_host(const hostlink::Input& in) {
+  const uint32_t page = in.a >> 16, usage = in.a & 0xffff;
+  // Track the keyboard and consumer ranges sent by panel clients. Keep repeated
+  // downs, but don't release a key still held on another connection.
+  if ((page == kUsagePageKeyboard && usage <= 0xff) ||
+      (page == kUsagePageConsumer && usage <= 0x3ff)) {
+    if (in.b) {
+      g_key_sources[in.a].insert(in.source);
+    } else if (auto it = g_key_sources.find(in.a); it != g_key_sources.end()) {
+      it->second.erase(in.source);
+      if (!it->second.empty()) return;
+      g_key_sources.erase(it);
+    }
+  }
+  panel_key(in.a, in.b != 0);
+}
+
 void input_from_host(const hostlink::Input& in) {
   std::lock_guard<std::mutex> hold(g_hid_lock);
   if (in.kind == hostlink::Input::kKeyboard) return hotplug_device(g_keyboards[in.slot], in.source, in.device);
   if (in.kind == hostlink::Input::kKeyboardKey) {
-    if (valid_key(in.a)) submit_report(g_keyboards[in.slot], in);
-    return;
+    if (!valid_key(in.a)) return;
+    if (g_keyboards[in.slot].node >= 0) return submit_report(g_keyboards[in.slot], in);
+    // A Mac has no slots for keyboards (add_devices): its built-in one types what the host's does,
+    // and macOS makes the repeats, as of any keyboard.
+    if (const auto it = g_key_sources.find(in.a); in.b && it != g_key_sources.end() && it->second.count(in.source))
+      return;
+    hostlink::Input key = in;
+    key.kind = hostlink::Input::kKey;
+    return key_from_host(key);
   }
   if (in.kind == hostlink::Input::kMouseDevice) return hotplug_device(g_mice[in.slot], in.source, in.device);
   if (in.kind == hostlink::Input::kGamepadDevice) return hotplug_device(g_gamepads[in.slot], in.source, in.device, in.a);
@@ -5664,20 +5688,7 @@ void input_from_host(const hostlink::Input& in) {
         enqueue_key(*d, kUsagePageTelephony, kUsageRinger, g_ringer_on);
     }
   } else if (in.kind == hostlink::Input::kKey) {
-    const uint32_t page = in.a >> 16, usage = in.a & 0xffff;
-    // Track the keyboard and consumer ranges sent by panel clients. Keep repeated
-    // downs, but don't release a key still held on another connection.
-    if ((page == kUsagePageKeyboard && usage <= 0xff) ||
-        (page == kUsagePageConsumer && usage <= 0x3ff)) {
-      if (in.b) {
-        g_key_sources[in.a].insert(in.source);
-      } else if (auto it = g_key_sources.find(in.a); it != g_key_sources.end()) {
-        it->second.erase(in.source);
-        if (!it->second.empty()) return;
-        g_key_sources.erase(it);
-      }
-    }
-    panel_key(in.a, in.b != 0);
+    key_from_host(in);
   } else if (in.kind == hostlink::Input::kPointer) {
     if (HidService* p = pointer_service()) {
       // A mouse slot (an iPhone's or an iPad's, a pen's own included) takes the report once its

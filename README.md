@@ -83,6 +83,21 @@ without the PC's Wi-Fi and Bluetooth.
 To remove iDows with everything in its iOS: `wsl --unregister iDows` in a terminal, then delete the
 shortcuts and `%LOCALAPPDATA%\iDows`.
 
+### macOS, as an experiment
+
+macOS 27.2.1 can take iOS's place, one of the two at a time. It gets to the desktop, and Finder,
+Calculator and System Settings open, with the mouse and the keyboard; more has not been tried, and not
+yet on a graphics processor. It needs 48 GB more of free disk while it is set up (14 GB to download),
+and a Metal driver archive with `mac/` in it, which `scripts/setup-gpu.sh` installs. In a terminal:
+
+```sh
+wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/mac.sh setup
+wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/mac.sh
+```
+
+The login window says the password: `darwin`. Apple's license allows macOS on computers of Apple's
+make: whether you may use it here is yours to find out.
+
 If something goes wrong, open an [issue](https://github.com/minjoon5/iDows/issues) with what
 this prints in a terminal, after reading it through for anything private:
 
