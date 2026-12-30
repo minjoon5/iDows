@@ -6,7 +6,9 @@
 #   IK      ikernel there
 #   dput LOCAL REMOTE   puts a program in place whole, only where the one there differs (a
 #                       process running the old one keeps it)
-#   dkill               ends every process that runs this directory's ikernel
+#   dkill               ends every process that runs this directory's ikernel, but for one that writes
+#                       what was translated to a file (kernel/cpu.cpp), which ends by itself
+#   dwritten            waits for that one, a minute at most
 D="${IDROID_LOCAL_DIR:-$(pwd)/work/local}"
 mkdir -p "$D"
 D="$(cd "$D" && pwd)"
@@ -26,11 +28,25 @@ dkill() {
     for p in $(ps -o pid= -u "$(id -u)"); do
       for t in /proc/"$p"/task/*; do
         case "$(readlink "$t/exe" 2>/dev/null)" in
-          "$IK"|"$IK (deleted)") kill -9 "$p" 2>/dev/null || true; n=$((n + 1)); break ;;
+          "$IK"|"$IK (deleted)")
+            [ "$(cat "$t/comm" 2>/dev/null)" != translations ] || break
+            kill -9 "$p" 2>/dev/null || true; n=$((n + 1)); break ;;
         esac
       done
     done
   done
+}
+
+dwritten() {
+  i=0
+  while [ $i -lt 120 ]; do
+    p=$(pgrep -u "$(id -u)" -x translations) || return 0
+    for w in $p; do
+      case "$(readlink "/proc/$w/exe" 2>/dev/null)" in "$IK"|"$IK (deleted)") i=$((i + 1)); sleep 0.5; continue 2 ;; esac
+    done
+    return 0
+  done
+  for w in $p; do kill -9 "$w" 2>/dev/null || true; done
 }
 
 # Scans ikernel CLI options up to the guest executable and sets:

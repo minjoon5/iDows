@@ -58,6 +58,7 @@ stop() {
   fi
   end_python "$VIEWER" web-panel.py
   end_python "$RADIO" scripts/radio
+  dwritten
 }
 
 case "$1" in

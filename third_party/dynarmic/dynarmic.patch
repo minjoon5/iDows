@@ -40,7 +40,7 @@ index b234cd26..a01dc3a2 100644
      target_sources(dynarmic PRIVATE backend/exception_handler_generic.cpp)
  endif()
 diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
-index cec78138..46f157e1 100644
+index cec78138..6c55aa79 100644
 --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
 +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
 @@ -5,6 +5,10 @@
@@ -100,7 +100,7 @@ index cec78138..46f157e1 100644
  
      ASSERT(block.GetCondition() == IR::Cond::AL);
  
-@@ -138,32 +149,74 @@ A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block) {
+@@ -138,32 +149,101 @@ A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block) {
      }
      code.int3();
  
@@ -115,21 +115,38 @@ index cec78138..46f157e1 100644
 +            EmitLinkStub(stub.site, stub.target);
 +        }
 +    }
-+
-+    return {entrypoint, static_cast<size_t>(code.getCurr() - entrypoint)};
-+}
  
 -    const A64::LocationDescriptor descriptor{block.Location()};
 -    const A64::LocationDescriptor end_location{block.EndLocation()};
++    return {entrypoint, static_cast<size_t>(code.getCurr() - entrypoint)};
++}
+ 
+-    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), end_location.PC() - 1);
+-    block_ranges.AddRange(range, descriptor);
++bool A64EmitX64::Reaches(const u8* site, const void* target) {
++    const s64 distance = reinterpret_cast<s64>(target) - reinterpret_cast<s64>(site + 4);
++    return distance == static_cast<s32>(distance);
++}
+ 
+-    return RegisterBlock(descriptor, entrypoint, size);
++void A64EmitX64::SetFar(const Link* link) const {
++    SetSite(reinterpret_cast<u8*>(const_cast<Link*>(link)) - 4, far_handler);
+ }
+ 
+-void A64EmitX64::ClearCache() {
+-    EmitX64::ClearCache();
+-    block_ranges.ClearCache();
+-    ClearFastDispatchTable();
+-    fastmem_patch_info.clear();
 +void A64EmitX64::SetSite(u8* site, const void* target) {
 +    const s64 distance = reinterpret_cast<s64>(target) - reinterpret_cast<s64>(site + 4);
 +    ASSERT(distance == static_cast<s32>(distance));
 +    // Another thread may be running it. It is within a cache line: see EmitSite and Emit's align.
 +    std::atomic_ref<s32>{*reinterpret_cast<s32*>(site)}.store(static_cast<s32>(distance), std::memory_order_release);
-+}
+ }
  
--    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), end_location.PC() - 1);
--    block_ranges.AddRange(range, descriptor);
+-void A64EmitX64::InvalidateCacheRanges(const boost::icl::interval_set<u64>& ranges) {
+-    InvalidateBasicBlocks(block_ranges.InvalidateRanges(ranges));
 +void A64EmitX64::EmitSite(SiteKind kind, const IR::LocationDescriptor& target) {
 +    using namespace std::string_view_literals;
 +    const std::string_view opcode = kind == SiteKind::Jz ? "\x0F\x84"sv : kind == SiteKind::Jmp ? "\xE9"sv : "\x48\x8D\x0D"sv;
@@ -142,30 +159,29 @@ index cec78138..46f157e1 100644
 +    }
 +    u8* const site = const_cast<u8*>(code.getCurr());
 +    code.dd(0);
- 
--    return RegisterBlock(descriptor, entrypoint, size);
++
 +    const Target found = find_target(target);
-+    if (found.code) {
++    if (found.code && Reaches(site, found.code)) {
 +        SetSite(site, found.code);
 +    } else {
-+        stubs.push_back({site, target, found.never});
++        stubs.push_back({site, target, found.never || found.code});
 +    }
  }
  
--void A64EmitX64::ClearCache() {
--    EmitX64::ClearCache();
--    block_ranges.ClearCache();
--    ClearFastDispatchTable();
--    fastmem_patch_info.clear();
+-void A64EmitX64::ClearFastDispatchTable() {
+-    if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
+-        fast_dispatch_table.fill({});
 +void A64EmitX64::EmitLinkStub(u8* site, const IR::LocationDescriptor& target) {
++    const size_t misaligned = (reinterpret_cast<u64>(code.getCurr()) + 1) % 4;
++    if (misaligned) {
++        code.nop(4 - misaligned);  // for SetFar
+     }
 +    code.call(link_handler);  // which takes the return address for a Link*
 +    code.dd(CodeSpace::Offset(site));
 +    code.dd(static_cast<u32>(target.Value()));
 +    code.dd(static_cast<u32>(target.Value() >> 32));
- }
- 
--void A64EmitX64::InvalidateCacheRanges(const boost::icl::interval_set<u64>& ranges) {
--    InvalidateBasicBlocks(block_ranges.InvalidateRanges(ranges));
++}
++
 +void A64EmitX64::GenLinkHandler(LinkFunction link) {
 +    code.align();
 +    link_handler = code.getCurr<const void*>();
@@ -174,12 +190,22 @@ index cec78138..46f157e1 100644
 +    code.CallFunction(link);
 +    code.jmp(code.ABI_RETURN);
 +    PerfMapRegister(link_handler, code.getCurr(), "a64_link_handler");
- }
- 
--void A64EmitX64::ClearFastDispatchTable() {
--    if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
--        fast_dispatch_table.fill({});
--    }
++
++    code.align();
++    far_handler = code.getCurr<const void*>();
++    code.pop(rax);
++    code.mov(ebx, dword[rax + offsetof(Link, location_high)]);
++    code.shl(rbx, 32);
++    code.mov(eax, dword[rax + offsetof(Link, location_low)]);
++    code.or_(rbx, rax);
++    code.mov(rax, rbx);
++    code.shl(rax, 64 - A64::LocationDescriptor::pc_bit_count);
++    code.sar(rax, 64 - A64::LocationDescriptor::pc_bit_count);
++    code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
++    code.jmp(dispatch_location ? dispatch_location : code.GetReturnFromRunCodeAddress());
++    PerfMapRegister(far_handler, code.getCurr(), "a64_far_handler");
++}
++
 +void A64EmitX64::ReplaceEntry(u8* entry, IR::LocationDescriptor location) {
 +    const u8* const stub = code.getCurr();
 +    EmitLinkStub(entry + 1, location);
@@ -192,11 +218,12 @@ index cec78138..46f157e1 100644
  }
  
  void A64EmitX64::GenTerminalHandlers() {
-@@ -204,7 +257,10 @@ void A64EmitX64::GenTerminalHandlers() {
+@@ -204,7 +284,11 @@ void A64EmitX64::GenTerminalHandlers() {
          terminal_handler_fast_dispatch_hint = code.getCurr<const void*>();
          calculate_location_descriptor();
          code.L(rsb_cache_miss);
 -        code.mov(r12, reinterpret_cast<u64>(fast_dispatch_table.data()));
++        dispatch_location = code.getCurr<const void*>();
 +        // A loop of nothing but indirect branches is to see it as well
 +        code.cmp(dword[r15 + offsetof(A64JitState, halt_reason)], 0);
 +        code.jne(code.GetForceReturnFromRunCodeAddress());
@@ -204,7 +231,7 @@ index cec78138..46f157e1 100644
          code.mov(rbp, rbx);
          if (code.HasHostFeature(HostFeature::SSE42)) {
              code.crc32(rbp, r12);
-@@ -221,16 +277,6 @@ void A64EmitX64::GenTerminalHandlers() {
+@@ -221,16 +305,6 @@ void A64EmitX64::GenTerminalHandlers() {
          code.jmp(rax);
          PerfMapRegister(terminal_handler_fast_dispatch_hint, code.getCurr(), "a64_terminal_handler_fast_dispatch_hint");
  
@@ -221,7 +248,7 @@ index cec78138..46f157e1 100644
      }
  }
  
-@@ -476,6 +522,29 @@ void A64EmitX64::EmitA64SetPC(A64EmitContext& ctx, IR::Inst* inst) {
+@@ -476,6 +550,29 @@ void A64EmitX64::EmitA64SetPC(A64EmitContext& ctx, IR::Inst* inst) {
      }
  }
  
@@ -251,7 +278,7 @@ index cec78138..46f157e1 100644
  void A64EmitX64::EmitA64CallSupervisor(A64EmitContext& ctx, IR::Inst* inst) {
      ctx.reg_alloc.HostCall(nullptr);
      auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-@@ -558,23 +627,15 @@ void A64EmitX64::EmitA64GetDCZID(A64EmitContext& ctx, IR::Inst* inst) {
+@@ -558,23 +655,15 @@ void A64EmitX64::EmitA64GetDCZID(A64EmitContext& ctx, IR::Inst* inst) {
  
  void A64EmitX64::EmitA64GetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
      const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr();
@@ -279,7 +306,7 @@ index cec78138..46f157e1 100644
      ctx.reg_alloc.DefineValue(inst, result);
  }
  
-@@ -582,10 +643,8 @@ void A64EmitX64::EmitA64SetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
+@@ -582,10 +671,8 @@ void A64EmitX64::EmitA64SetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
      auto args = ctx.reg_alloc.GetArgumentInfo(inst);
      const Xbyak::Reg64 value = ctx.reg_alloc.UseGpr(args[0]);
      const Xbyak::Reg64 addr = ctx.reg_alloc.ScratchGpr();
@@ -292,7 +319,7 @@ index cec78138..46f157e1 100644
  }
  
  std::string A64EmitX64::LocationDescriptorToFriendlyName(const IR::LocationDescriptor& ir_descriptor) const {
-@@ -617,25 +676,9 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlock terminal, IR::LocationDesc
+@@ -617,25 +704,9 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlock terminal, IR::LocationDesc
          return;
      }
  
@@ -321,7 +348,7 @@ index cec78138..46f157e1 100644
  
      code.mov(rax, A64::LocationDescriptor{terminal.next}.PC());
      code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
-@@ -650,12 +693,7 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlockFast terminal, IR::Location
+@@ -650,12 +721,7 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlockFast terminal, IR::Location
          return;
      }
  
@@ -335,7 +362,7 @@ index cec78138..46f157e1 100644
  }
  
  void A64EmitX64::EmitTerminalImpl(IR::Term::PopRSBHint, IR::LocationDescriptor, bool is_single_step) {
-@@ -706,58 +744,8 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDesc
+@@ -706,58 +772,8 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDesc
      EmitTerminal(terminal.else_, initial_location, is_single_step);
  }
  
@@ -397,7 +424,7 @@ index cec78138..46f157e1 100644
  
  }  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
-index ed493155..1ab6c73a 100644
+index ed493155..a35b7e12 100644
 --- a/src/dynarmic/backend/x64/a64_emit_x64.h
 +++ b/src/dynarmic/backend/x64/a64_emit_x64.h
 @@ -6,11 +6,12 @@
@@ -414,7 +441,7 @@ index ed493155..1ab6c73a 100644
  #include "dynarmic/backend/x64/a64_jitstate.h"
  #include "dynarmic/backend/x64/emit_x64.h"
  #include "dynarmic/frontend/A64/a64_location_descriptor.h"
-@@ -38,33 +39,70 @@ struct A64EmitContext final : public EmitContext {
+@@ -38,33 +39,77 @@ struct A64EmitContext final : public EmitContext {
  
  class A64EmitX64 final : public EmitX64 {
  public:
@@ -453,6 +480,11 @@ index ed493155..1ab6c73a 100644
  
 -    void ClearCache() override;
 +    static void SetSite(u8* site, const void* target);
++    /// Whether a jump at `site` can go as far as `target`.
++    static bool Reaches(const u8* site, const void* target);
++    /// Makes the stub of `link` find its target in the table of the last ones, each time: for one that
++    /// a jump does not reach.
++    void SetFar(const Link* link) const;
  
 -    void InvalidateCacheRanges(const boost::icl::interval_set<u64>& ranges);
 +    /// Those of the last block emitted
@@ -480,6 +512,8 @@ index ed493155..1ab6c73a 100644
 +    };
 +    std::vector<Stub> stubs;
 +    const void* link_handler = nullptr;
++    const void* far_handler = nullptr;
++    const void* dispatch_location = nullptr;  // goes to the code of the location in rbx, which is also in the state
 +    void GenLinkHandler(LinkFunction link);
  
      struct FastDispatchEntry {
@@ -496,7 +530,7 @@ index ed493155..1ab6c73a 100644
  
      void (*memory_read_128)();
      void (*memory_write_128)();
-@@ -76,9 +114,13 @@ protected:
+@@ -76,9 +121,13 @@ protected:
      std::map<std::tuple<bool, size_t, int, int>, void (*)()> exclusive_write_fallbacks;
      void GenFastmemFallbacks();
  
@@ -511,7 +545,7 @@ index ed493155..1ab6c73a 100644
      void GenTerminalHandlers();
  
      // Microinstruction emitters
-@@ -96,16 +138,7 @@ protected:
+@@ -96,16 +145,7 @@ protected:
  
      // Fastmem information
      using DoNotFastmemMarker = std::tuple<IR::LocationDescriptor, unsigned>;
@@ -528,7 +562,7 @@ index ed493155..1ab6c73a 100644
  
      // Memory access helpers
      void EmitCheckMemoryAbort(A64EmitContext& ctx, IR::Inst* inst, Xbyak::Label* end = nullptr);
-@@ -133,12 +166,7 @@ protected:
+@@ -133,12 +173,7 @@ protected:
      void EmitTerminalImpl(IR::Term::CheckBit terminal, IR::LocationDescriptor initial_location, bool is_single_step) override;
      void EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) override;
  
@@ -752,7 +786,7 @@ index 00000000..9dce36e4
 +
 +}  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/a64_interface.cpp b/src/dynarmic/backend/x64/a64_interface.cpp
-index b9373f79..c873c665 100644
+index b9373f79..2b052381 100644
 --- a/src/dynarmic/backend/x64/a64_interface.cpp
 +++ b/src/dynarmic/backend/x64/a64_interface.cpp
 @@ -3,22 +3,27 @@
@@ -787,7 +821,7 @@ index b9373f79..c873c665 100644
  #include "dynarmic/frontend/A64/translate/a64_translate.h"
  #include "dynarmic/interface/A64/a64.h"
  #include "dynarmic/ir/basic_block.h"
-@@ -28,107 +33,464 @@ namespace Dynarmic::A64 {
+@@ -28,107 +33,469 @@ namespace Dynarmic::A64 {
  
  using namespace Backend::X64;
  
@@ -934,8 +968,12 @@ index b9373f79..c873c665 100644
 +        state->pc = A64::LocationDescriptor{location}.PC();
 +        const CodePtr target = Lookup(state);
 +        // The code of all processes knows only itself (and is let alone while it is being saved)
-+        if (was == resets && (site >= CodeSpace::half_size || (CodeSpace::Offset(target) < CodeSpace::half_size && !space.Saving()))) {
-+            A64EmitX64::SetSite(CodeSpace::At(site), target);
++        if (was == resets && (CodeSpace::IsPrivate(site) || (!CodeSpace::IsPrivate(CodeSpace::Offset(target)) && !space.Saving()))) {
++            if (A64EmitX64::Reaches(CodeSpace::At(site), target)) {
++                A64EmitX64::SetSite(CodeSpace::At(site), target);
++            } else {
++                emitter.SetFar(link);
++            }
 +        }
 +        return target;
 +    }
@@ -1018,7 +1056,7 @@ index b9373f79..c873c665 100644
 -            return GetCurrentBlock();
 -        }();
 +    bool RestoreShared(const char* path, u64 key) { return space.Restore(path, WholeKey(key)); }
-+    bool SaveShared(const char* path, u64 key) { return space.Save(path, WholeKey(key)); }
++    bool SaveShared(const char* path, u64 key, bool hurry) { return space.Save(path, WholeKey(key), hurry); }
 +
 +    void SetVarying(u64 address) {
 +        const std::unique_lock lock{mutex};
@@ -1036,7 +1074,8 @@ index b9373f79..c873c665 100644
 +        mutex.lock();
 +        states_mutex.lock();
 +    }
-+
+ 
+-        return hr;
 +    void AfterFork(bool child, State* own) {
 +        if (child) {
 +            states.clear();
@@ -1047,17 +1086,19 @@ index b9373f79..c873c665 100644
 +        }
 +        states_mutex.unlock();
 +        mutex.unlock();
-+    }
- 
--        return hr;
-+    CodeStats Stats() const {
-+        return {space.Blocks(CodeSpace::Half::Shared), space.Used(CodeSpace::Half::Shared),
-+                space.Blocks(CodeSpace::Half::Private), space.Used(CodeSpace::Half::Private)};
      }
  
 -    HaltReason Step() {
 -        ASSERT(!is_executing);
 -        PerformRequestedCacheInvalidation(static_cast<HaltReason>(Atomic::Load(&jit_state.halt_reason)));
++    CodeStats Stats() const {
++        return {space.Blocks(CodeSpace::Half::Shared), space.Used(CodeSpace::Half::Shared),
++                space.Blocks(CodeSpace::Half::Private), space.Used(CodeSpace::Half::Private)};
++    }
+ 
+-        is_executing = true;
+-        SCOPE_EXIT {
+-            this->is_executing = false;
 +private:
 +    static constexpr u64 page_size = 0x4000;  // the guest's; no block is of two (A64::Translate)
 +
@@ -1066,10 +1107,7 @@ index b9373f79..c873c665 100644
 +        u64 first, last;  // of its instructions' bytes
 +        u32 entry;
 +    };
- 
--        is_executing = true;
--        SCOPE_EXIT {
--            this->is_executing = false;
++
 +    /// `key` with what is this library's own: where the prelude has what, and the layout of the space.
 +    u64 WholeKey(u64 key) const {
 +        const auto mix = [&key](u64 word) {
@@ -1078,6 +1116,7 @@ index b9373f79..c873c665 100644
          };
 +        mix(CodeSpace::half_size);
 +        mix(CodeSpace::private_size);
++        mix(CodeSpace::further_size);
 +        mix(conf.cntfrq_el0);
 +        mix(conf.ctr_el0);
 +        mix(conf.dczid_el0);
@@ -1089,8 +1128,7 @@ index b9373f79..c873c665 100644
 +        }
 +        return key;
 +    }
- 
--        const HaltReason hr = block_of_code.StepCode(&jit_state, GetCurrentSingleStep());
++
 +    bool IsShared(u64 pc) const {
 +        for (const auto& range : shared) {
 +            if (pc >= range.begin && pc < range.end) {
@@ -1099,11 +1137,9 @@ index b9373f79..c873c665 100644
 +        }
 +        return false;
 +    }
- 
--        PerformRequestedCacheInvalidation(hr);
++
 +    static u64 PC(IR::LocationDescriptor location) { return A64::LocationDescriptor{location}.PC(); }
- 
--        return hr;
++
 +    CodePtr Find(IR::LocationDescriptor location) const {
 +        if (IsShared(PC(location))) {
 +            if (const CodePtr found = space.Find(CodeSpace::Half::Shared, location.Value())) {
@@ -1111,12 +1147,8 @@ index b9373f79..c873c665 100644
 +            }
 +        }
 +        return space.Find(CodeSpace::Half::Private, location.Value());
-     }
- 
--    void ClearCache() {
--        std::unique_lock lock{invalidation_mutex};
--        invalidate_entire_cache = true;
--        HaltExecution(HaltReason::CacheInvalidation);
++    }
++
 +    A64EmitX64::Target FindTarget(IR::LocationDescriptor target) const {
 +        if (emitting == CodeSpace::Half::Private) {
 +            return {Find(target), false};
@@ -1134,7 +1166,8 @@ index b9373f79..c873c665 100644
 +            usleep(50);
 +        }
 +    }
-+
+ 
+-        const HaltReason hr = block_of_code.StepCode(&jit_state, GetCurrentSingleStep());
 +    /// Takes the lock at a point where the private half may go away
 +    std::unique_lock<std::mutex> LockParked(State* state) {
 +        for (;;) {
@@ -1145,25 +1178,18 @@ index b9373f79..c873c665 100644
 +                return lock;
 +            }
 +        }
-     }
++    }
  
--    void InvalidateCacheRange(u64 start_address, size_t length) {
--        std::unique_lock lock{invalidation_mutex};
--        const auto end_address = static_cast<u64>(start_address + length - 1);
--        const auto range = boost::icl::discrete_interval<u64>::closed(start_address, end_address);
--        invalid_cache_ranges.add(range);
--        HaltExecution(HaltReason::CacheInvalidation);
+-        PerformRequestedCacheInvalidation(hr);
 +    void WantReset() {
 +        reset_wanted = true;
 +        const std::unique_lock lock{states_mutex};
 +        for (State* const state : states) {
 +            Atomic::Or(&state->halt_reason, static_cast<u32>(HaltReason::CacheInvalidation));
 +        }
-     }
++    }
  
--    void Reset() {
--        ASSERT(!is_executing);
--        jit_state = {};
+-        return hr;
 +    /// With the lock held, which it lets go of meanwhile. `self` is the calling thread's state.
 +    void Reset(State* self) {
 +        stopping = true;
@@ -1261,8 +1287,12 @@ index b9373f79..c873c665 100644
 +            }
 +            room = std::max<size_t>(room * 4, static_cast<size_t>(limit - at) + 1);
 +        }
-+    }
-+
+     }
+ 
+-    void ClearCache() {
+-        std::unique_lock lock{invalidation_mutex};
+-        invalidate_entire_cache = true;
+-        HaltExecution(HaltReason::CacheInvalidation);
 +    const UserConfig conf;
 +    CodeSpace space;
 +    BlockOfCode code;
@@ -1310,19 +1340,28 @@ index b9373f79..c873c665 100644
 +        jit_state.tpidr_el0 = conf.tpidr_el0;
 +        jit_state.tpidrro_el0 = conf.tpidrro_el0;
 +        engine->Add(&jit_state);
-+    }
-+
+     }
+ 
+-    void InvalidateCacheRange(u64 start_address, size_t length) {
+-        std::unique_lock lock{invalidation_mutex};
+-        const auto end_address = static_cast<u64>(start_address + length - 1);
+-        const auto range = boost::icl::discrete_interval<u64>::closed(start_address, end_address);
+-        invalid_cache_ranges.add(range);
+-        HaltExecution(HaltReason::CacheInvalidation);
 +    ~Impl() {
 +        engine->Remove(&jit_state);
 +        DeleteState(&jit_state);
-+    }
-+
+     }
+ 
+-    void Reset() {
+-        ASSERT(!is_executing);
+-        jit_state = {};
 +    HaltReason Run() {
 +        return engine->Run(&jit_state);
      }
  
      void HaltExecution(HaltReason hr) {
-@@ -225,109 +587,14 @@ public:
+@@ -225,109 +592,14 @@ public:
      }
  
      bool IsExecuting() const {
@@ -1435,7 +1474,7 @@ index b9373f79..c873c665 100644
  
  Jit::~Jit() = default;
  
-@@ -335,22 +602,6 @@ HaltReason Jit::Run() {
+@@ -335,22 +607,6 @@ HaltReason Jit::Run() {
      return impl->Run();
  }
  
@@ -1458,7 +1497,7 @@ index b9373f79..c873c665 100644
  void Jit::HaltExecution(HaltReason hr) {
      impl->HaltExecution(hr);
  }
-@@ -439,12 +690,86 @@ bool Jit::IsExecuting() const {
+@@ -439,12 +695,86 @@ bool Jit::IsExecuting() const {
      return impl->IsExecuting();
  }
  
@@ -1522,8 +1561,8 @@ index b9373f79..c873c665 100644
 +    return engine->RestoreShared(path, key);
 +}
 +
-+bool Jit::SaveShared(const char* path, u64 key) {
-+    return engine->SaveShared(path, key);
++bool Jit::SaveShared(const char* path, u64 key, bool hurry) {
++    return engine->SaveShared(path, key, hurry);
 +}
 +
 +void Jit::SetShared(std::vector<CodeRange> ranges) {
@@ -2008,10 +2047,10 @@ index 716555da..d1ecc577 100644
  }  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/code_space.cpp b/src/dynarmic/backend/x64/code_space.cpp
 new file mode 100644
-index 00000000..6a8a67a7
+index 00000000..bab89878
 --- /dev/null
 +++ b/src/dynarmic/backend/x64/code_space.cpp
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,502 @@
 +/* This file is part of the dynarmic project.
 + * SPDX-License-Identifier: 0BSD
 + */
@@ -2035,7 +2074,7 @@ index 00000000..6a8a67a7
 +namespace {
 +
 +constexpr u64 header_size = 1 << 20;
-+constexpr u64 shared_table_entries = 1 << 23;
++constexpr u64 shared_table_entries = 1 << 24;
 +constexpr u64 private_table_entries = 1 << 20;
 +constexpr u32 requests_when_full = 1 << 14;  // that go by before a full half is searched again
 +
@@ -2077,10 +2116,11 @@ index 00000000..6a8a67a7
 +struct FileHeader {
 +    std::array<char, 8> magic;
 +    u64 key;
-+    u64 end;  // the offset of the last chunk's end
++    u64 end;      // the offset of the last chunk's end
++    u64 further;  // and of the further half's: its chunks follow
 +    u64 sum;  // of all that follows
 +};
-+constexpr std::array<char, 8> file_magic{'t', 'r', 'a', 'n', 's', 'l', '0', '1'};
++constexpr std::array<char, 8> file_magic{'t', 'r', 'a', 'n', 's', 'l', '0', '2'};
 +constexpr size_t piece_size = 1 << 20;
 +
 +u64 Sum(u64 sum, const u8* data, size_t size) {
@@ -2125,6 +2165,8 @@ index 00000000..6a8a67a7
 +    static_assert(sizeof(Header) <= header_size);
 +    Map(0, half_size, MAP_SHARED);
 +    Map(half_size, private_size, MAP_PRIVATE);
++    Map(static_cast<u64>(-static_cast<s64>(further_size)), further_size, MAP_SHARED);
++    static_assert(further_size + prelude_size + constants_size < (u64{1} << 31));
 +
 +    constexpr u64 shared_header = prelude_size + constants_size;
 +    constexpr u64 shared_table = shared_header + header_size;
@@ -2137,6 +2179,7 @@ index 00000000..6a8a67a7
 +                static_cast<u32>(half_size + private_size), nullptr, false};
 +    for (auto& part : parts) {
 +        part.header->next = part.begin;
++        part.header->further = further_begin;
 +    }
 +}
 +
@@ -2192,39 +2235,62 @@ index 00000000..6a8a67a7
 +    return reinterpret_cast<FaultRecord*>(At(chunk->end)) - (index + 1);
 +}
 +
++template<typename F>
++bool CodeSpace::AnyChunk(const Part& part, F f) {
++    const auto range = [&](u32 at, u32 end) {
++        while (at < end) {
++            Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
++            if (part.header->chunk_of[Granule(part, at)].load(std::memory_order_acquire) != at) {
++                at += granule;  // being made, or its process died making it
++                continue;
++            }
++            if (f(chunk)) {
++                return true;
++            }
++            at = chunk->end;
++        }
++        return false;
++    };
++    return range(part.begin, part.header->next.load()) || range(further_begin, part.header->further.load());
++}
++
 +CodeSpace::Chunk* CodeSpace::TakeOver(Part& part, size_t size) {
-+    const u32 end = part.header->next.load();
-+    for (u32 at = part.begin; at < end;) {
-+        Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
-+        if (part.header->chunk_of[(at - part.begin) / granule].load(std::memory_order_acquire) != at) {
-+            at += granule;  // being made, or its process died making it
-+            continue;
-+        }
++    Chunk* found = nullptr;
++    AnyChunk(part, [&](Chunk* chunk) {
 +        u32 owner = chunk->owner.load();
-+        if (chunk->used + size + chunk->records * sizeof(FaultRecord) < chunk->end && owner != Self()
++        if (u64{chunk->used} + size + chunk->records * sizeof(FaultRecord) < chunk->end && owner != Self()
 +            && kill(static_cast<pid_t>(owner), 0) != 0 && errno == ESRCH && chunk->owner.compare_exchange_strong(owner, Self())) {
-+            return chunk;
++            found = chunk;
 +        }
-+        at = chunk->end;
-+    }
-+    return nullptr;
++        return found != nullptr;
++    });
++    return found;
 +}
 +
 +CodeSpace::Chunk* CodeSpace::Allocate(Part& part, size_t size) {
 +    const u32 whole = static_cast<u32>((size + sizeof(Chunk) + granule - 1) / granule * granule);
-+    u32 at = part.header->next.load();
-+    do {
-+        if (u64{at} + whole > part.end) {
-+            return nullptr;
-+        }
-+    } while (!part.header->next.compare_exchange_weak(at, at + whole));
++    u32 at = 0;
++    const auto take = [&](std::atomic<u32>& next, u64 end) {
++        at = next.load();
++        do {
++            if (at + u64{whole} > end) {
++                return false;
++            }
++        } while (!next.compare_exchange_weak(at, at + whole));
++        return true;
++    };
++    // (the last granule before the prelude stays free: a chunk's end is not to be 0)
++    if (!take(part.header->next, part.end)
++        && (&part != &parts[static_cast<size_t>(Half::Shared)] || !take(part.header->further, (u64{1} << 32) - granule))) {
++        return nullptr;
++    }
 +    Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
 +    chunk->owner = Self();
 +    chunk->used = at + static_cast<u32>(sizeof(Chunk));
 +    chunk->records = 0;
 +    chunk->end = at + whole;
 +    for (u32 i = at; i < at + whole; i += granule) {
-+        part.header->chunk_of[(i - part.begin) / granule].store(at, std::memory_order_release);
++        part.header->chunk_of[Granule(part, i)].store(at, std::memory_order_release);
 +    }
 +    return chunk;
 +}
@@ -2243,7 +2309,7 @@ index 00000000..6a8a67a7
 +        return false;
 +    }
 +    Chunk*& chunk = part.current;
-+    if (!chunk || chunk->used + size + chunk->records * sizeof(FaultRecord) >= chunk->end) {
++    if (!chunk || u64{chunk->used} + size + chunk->records * sizeof(FaultRecord) >= chunk->end) {
 +        Chunk* const next = [&]() -> Chunk* {
 +            // A process leaves one chunk, so each takes over one. It is a search through them all.
 +            const auto left = [&] { return half == Half::Shared ? TakeOver(part, size) : nullptr; };
@@ -2277,7 +2343,7 @@ index 00000000..6a8a67a7
 +bool CodeSpace::Commit(const u8* end, const std::vector<FaultRecord>& records) {
 +    Chunk* const chunk = writing->current;
 +    const u32 count = chunk->records.load(std::memory_order_relaxed);
-+    if (Offset(end) + (count + records.size()) * sizeof(FaultRecord) > chunk->end) {
++    if (u64{Offset(end)} + (count + records.size()) * sizeof(FaultRecord) > chunk->end) {
 +        return false;
 +    }
 +    for (size_t i = 0; i < records.size(); i++) {
@@ -2293,11 +2359,11 @@ index 00000000..6a8a67a7
 +        return nullptr;
 +    }
 +    const u32 offset = static_cast<u32>(rip - base);
-+    const Part& part = parts[offset >= half_size];
++    const Part& part = parts[IsPrivate(offset)];
 +    if (offset < part.begin) {
 +        return nullptr;
 +    }
-+    const u32 at = part.header->chunk_of[(offset - part.begin) / granule].load(std::memory_order_acquire);
++    const u32 at = part.header->chunk_of[Granule(part, offset)].load(std::memory_order_acquire);
 +    if (!at) {
 +        return nullptr;
 +    }
@@ -2341,25 +2407,32 @@ index 00000000..6a8a67a7
 +    std::memcpy(constants.data(), At(prelude_size), constants_size);
 +    FileHeader file;
 +    bool good = ReadAll(fd, &file, sizeof(file)) && file.magic == file_magic && file.key == key
-+             && file.end >= part.begin && file.end <= part.end && file.end % granule == 0;
++             && file.end >= part.begin && file.end <= part.end && file.end % granule == 0
++             && file.further >= further_begin && file.further < u64{1} << 32 && file.further % granule == 0;
 +    if (good) {
 +        u64 sum = 0;
-+        for (u64 at = prelude_size; good && at < file.end; at += piece_size) {
-+            const size_t size = std::min<u64>(piece_size, file.end - at);
-+            good = ReadAll(fd, At(static_cast<u32>(at)), size);
-+            sum = Sum(sum, At(static_cast<u32>(at)), size);
-+        }
-+        good = good && sum == file.sum && part.header->next == file.end;
++        const auto read_range = [&](u64 at, u64 end) {
++            for (; good && at < end; at += piece_size) {
++                const size_t size = std::min<u64>(piece_size, end - at);
++                good = ReadAll(fd, At(static_cast<u32>(at)), size);
++                sum = Sum(sum, At(static_cast<u32>(at)), size);
++            }
++        };
++        read_range(prelude_size, file.end);
++        read_range(further_begin, file.further);
++        good = good && sum == file.sum && part.header->next == file.end && part.header->further == file.further;
 +        for (size_t i = 0; good && i < constants_size; i += 16) {
 +            constexpr std::array<u8, 16> none{};
 +            good = std::memcmp(&constants[i], none.data(), 16) == 0 || std::memcmp(&constants[i], At(static_cast<u32>(prelude_size + i)), 16) == 0;
 +        }
 +        if (!good) {
-+            if (madvise(At(prelude_size), half_size - prelude_size, MADV_REMOVE) != 0) {
++            if (madvise(At(prelude_size), half_size - prelude_size, MADV_REMOVE) != 0
++                || madvise(At(further_begin), further_size, MADV_REMOVE) != 0) {
 +                ASSERT_FALSE("dynarmic: cannot give back the code space");
 +            }
 +            std::memcpy(At(prelude_size), constants.data(), constants_size);
 +            part.header->next = part.begin;
++            part.header->further = further_begin;
 +        }
 +    }
 +    close(fd);
@@ -2368,17 +2441,12 @@ index 00000000..6a8a67a7
 +    }
 +    part.header->saving = 0;
 +    // Its writers are gone, and their numbers may be other processes' now
-+    for (u32 at = part.begin; at < file.end;) {
-+        if (part.header->chunk_of[(at - part.begin) / granule] != at) {
-+            at += granule;
-+            continue;
-+        }
-+        Chunk* const chunk = reinterpret_cast<Chunk*>(At(at));
++    AnyChunk(part, [](Chunk* chunk) {
 +        if (chunk->owner != 0) {
 +            chunk->owner = 0x7FFFFFFF;  // more than any process's
 +        }
-+        at = chunk->end;
-+    }
++        return false;
++    });
 +    return true;
 +}
 +
@@ -2386,7 +2454,7 @@ index 00000000..6a8a67a7
 +// was published after it was written. And so is all that such code is linked to: a link that is made
 +// before `saving` is set is to a block published before, and one made as a block is written is to a
 +// block published before that block.
-+bool CodeSpace::Save(const char* path, u64 key) {
++bool CodeSpace::Save(const char* path, u64 key, bool hurry) {
 +    Part& part = parts[static_cast<size_t>(Half::Shared)];
 +    static std::array<char, 4096> temporary;
 +    alignas(64) static std::array<u8, piece_size> piece;
@@ -2398,10 +2466,12 @@ index 00000000..6a8a67a7
 +        return false;
 +    }
 +    part.header->saving.store(1);
-+    FileHeader file{file_magic, key, 0, 0};
++    FileHeader file{file_magic, key, 0, 0, 0};
 +    const u64 table = Offset(part.table), after_table = table + part.entries * sizeof(Entry);
 +    static_assert(piece_size == header_size);
-+    const auto offset_in_file = [](u64 at) { return static_cast<off_t>(sizeof(FileHeader) + at - prelude_size); };
++    const auto offset_in_file = [&file](u64 at) {
++        return static_cast<off_t>(sizeof(FileHeader) + (at >= further_begin ? file.end + at - further_begin : at) - prelude_size);
++    };
 +    // The sum is of the pieces in their order in the file, and the table is to be read first: its
 +    // pieces are written first and read again from the file for the sum.
 +    bool good = true;
@@ -2415,26 +2485,33 @@ index 00000000..6a8a67a7
 +    };
 +    copy(table, after_table);
 +    file.end = part.header->next.load();
++    file.further = part.header->further.load();
 +    copy(prelude_size, table);
 +    copy(after_table, file.end);
++    copy(further_begin, file.further);
 +    part.header->saving.store(0);
 +    // To the disk a piece at a time, and it rests in between: a file system may have every other
 +    // program's fsync wait for all that is on its way, and iOS's databases call that all the time.
 +    constexpr off_t flush_size = 4 << 20;
-+    for (off_t at = 0, end = offset_in_file(file.end); good && at < end; at += flush_size) {
++    for (off_t at = 0, end = offset_in_file(file.further); good && !hurry && at < end; at += flush_size) {
 +        sync_file_range(fd, at, flush_size, SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
 +        usleep(5000);
 +    }
 +    // The header's copy may have room that was given out since
-+    const u32 next = static_cast<u32>(file.end);
-+    good = good && pwrite(fd, &next, sizeof(next), offset_in_file(Offset(&part.header->next))) == sizeof(next);
++    const u32 next = static_cast<u32>(file.end), further = static_cast<u32>(file.further);
++    good = good && pwrite(fd, &next, sizeof(next), offset_in_file(Offset(&part.header->next))) == sizeof(next)
++        && pwrite(fd, &further, sizeof(further), offset_in_file(Offset(&part.header->further))) == sizeof(further);
 +    const int again = good ? open(temporary.data(), O_RDONLY | O_CLOEXEC) : -1;
 +    good = again >= 0 && lseek(again, sizeof(file), SEEK_SET) >= 0;
-+    for (u64 at = prelude_size; good && at < file.end; at += piece_size) {
-+        const size_t size = std::min<u64>(piece_size, file.end - at);
-+        good = ReadAll(again, piece.data(), size);
-+        file.sum = Sum(file.sum, piece.data(), size);
-+    }
++    const auto sum_range = [&](u64 at, u64 end) {
++        for (; good && at < end; at += piece_size) {
++            const size_t size = std::min<u64>(piece_size, end - at);
++            good = ReadAll(again, piece.data(), size);
++            file.sum = Sum(file.sum, piece.data(), size);
++        }
++    };
++    sum_range(prelude_size, file.end);
++    sum_range(further_begin, file.further);
 +    if (again >= 0) {
 +        close(again);
 +    }
@@ -2468,7 +2545,7 @@ index 00000000..6a8a67a7
 +
 +size_t CodeSpace::Used(Half half) const {
 +    const Part& part = parts[static_cast<size_t>(half)];
-+    return part.header->next.load() - part.begin;
++    return part.header->next.load() - part.begin + (part.header->further.load() - further_begin);
 +}
 +
 +size_t CodeSpace::Blocks(Half half) const {
@@ -2478,10 +2555,10 @@ index 00000000..6a8a67a7
 +}  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/code_space.h b/src/dynarmic/backend/x64/code_space.h
 new file mode 100644
-index 00000000..d28022d8
+index 00000000..37f8bf86
 --- /dev/null
 +++ b/src/dynarmic/backend/x64/code_space.h
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,134 @@
 +/* This file is part of the dynarmic project.
 + * SPDX-License-Identifier: 0BSD
 + */
@@ -2504,6 +2581,8 @@ index 00000000..d28022d8
 +///   shared     translations of code that every process has at the same address (A64::Jit::SetShared):
 +///              one memory for all processes, never changed once published but for links
 +///   private    the others, of this process; a forked child has a copy
++///   further    more of the shared half, for when it is full. It lies before the prelude, which all code
++///              has to reach: so code here may be too far from other code for a jump to it
 +///
 +/// Each half has a table of its blocks, which is read without a lock, and is made of chunks. A chunk
 +/// is written by one process, which holds its own lock; nothing shared by processes is locked, so a
@@ -2515,9 +2594,10 @@ index 00000000..d28022d8
 +    static constexpr u64 constants_size = 4 << 20;
 +    static constexpr u64 half_size = u64{1536} << 20;
 +    static constexpr u64 private_size = u64{480} << 20;
++    static constexpr u64 further_size = u64{1536} << 20;
 +    static constexpr u64 granule = 128 << 10;
 +
-+    /// Code at `rip` accessed guest memory. Offsets are from base.
++    /// Code at `rip` accessed guest memory. Offsets are from base, and those of `further` are negative.
 +    struct FaultRecord {
 +        u32 rip;
 +        u32 resume;
@@ -2530,8 +2610,9 @@ index 00000000..d28022d8
 +    CodeSpace();
 +
 +    static u32 Offset(const void* p) { return static_cast<u32>(reinterpret_cast<u64>(p) - base); }
-+    static u8* At(u32 offset) { return reinterpret_cast<u8*>(base + offset); }
-+    static bool Contains(u64 address) { return address - base < half_size + private_size; }
++    static u8* At(u32 offset) { return reinterpret_cast<u8*>(base + static_cast<u64>(static_cast<s64>(static_cast<s32>(offset)))); }
++    static bool Contains(u64 address) { return address - (base - further_size) < further_size + half_size + private_size; }
++    static bool IsPrivate(u32 offset) { return offset >= half_size && offset < half_size + private_size; }
 +
 +    const void* Find(Half half, u64 key) const;
 +    /// Returns the one that is in the table, which may be another process's of the same block.
@@ -2557,7 +2638,8 @@ index 00000000..d28022d8
 +    bool Restore(const char* path, u64 key);
 +    /// Writes the shared half to `path`, whole or not at all, while other processes go on. What they
 +    /// translate meanwhile is put in their private halves. Neither allocates nor takes a lock.
-+    bool Save(const char* path, u64 key);
++    /// `hurry`: as fast as the disk takes it, which other programs that write may notice.
++    bool Save(const char* path, u64 key, bool hurry);
 +    /// The shared half is being written to a file: no code of it is to be linked to other code now.
 +    bool Saving() const { return parts[0].header->saving.load(std::memory_order_acquire) != 0; }
 +
@@ -2579,7 +2661,9 @@ index 00000000..d28022d8
 +        std::atomic<u32> next;  // offset of the first granule not in a chunk
 +        std::atomic<u32> blocks;
 +        std::atomic<u32> saving;
-+        std::array<std::atomic<u32>, half_size / granule> chunk_of;  // by granule: the chunk's offset
++        std::atomic<u32> further;  // as next, for the further half
++        // By granule: the chunk's offset. Those of the further half are behind the others
++        std::array<std::atomic<u32>, (half_size + further_size) / granule> chunk_of;
 +    };
 +    struct Part {
 +        Header* header;
@@ -2590,6 +2674,15 @@ index 00000000..d28022d8
 +        bool looked;  // for a chunk that a process left (Begin)
 +        u32 full = 0;  // there was no room: requests to refuse before looking again
 +    };
++
++    static constexpr u32 further_begin = static_cast<u32>(-static_cast<s64>(further_size));
++    /// Where chunk_of has the granule at `offset`
++    static size_t Granule(const Part& part, u32 offset) {
++        return offset >= further_begin ? (half_size + offset - further_begin) / granule : (offset - part.begin) / granule;
++    }
++    /// Calls `f` for each chunk, until it returns true.
++    template<typename F>
++    static bool AnyChunk(const Part& part, F f);
 +
 +    static FaultRecord* Record(const Chunk* chunk, u32 index);
 +    Chunk* TakeOver(Part& part, size_t size);
@@ -3553,7 +3646,7 @@ index 00000000..7f951b17
 +
 +}  // namespace Dynarmic::A64
 diff --git a/src/dynarmic/interface/A64/a64.h b/src/dynarmic/interface/A64/a64.h
-index a150da84..98b5a05f 100644
+index a150da84..942996cc 100644
 --- a/src/dynarmic/interface/A64/a64.h
 +++ b/src/dynarmic/interface/A64/a64.h
 @@ -18,6 +18,14 @@
@@ -3654,7 +3747,7 @@ index a150da84..98b5a05f 100644
 +     * call at a time.
 +     */
 +    static bool RestoreShared(const char* path, std::uint64_t key);
-+    static bool SaveShared(const char* path, std::uint64_t key);
++    static bool SaveShared(const char* path, std::uint64_t key, bool hurry = false);
 +
 +    static void BeforeFork();
 +    static void AfterFork(bool child, const Jit* own);

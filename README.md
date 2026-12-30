@@ -22,6 +22,7 @@ software.
 | Touch screen and pen | supported, little tried |
 | Sound | not yet |
 | Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi |
+| Battery | the PC's |
 | Bluetooth | new, little tried: apps find Bluetooth LE devices and exchange data with them (GATT). No pairing in Settings, no headphones, keyboards or mice: Windows does not let programs have those |
 | Camera, phone calls and mobile data | not supported |
 | Apps from the App Store, an Apple Account | not supported |
@@ -66,11 +67,12 @@ scripts/boot.sh         # starts iOS, in a window
 
 | | |
 | --- | --- |
-| Touch | mouse, touch screen or pen; scroll with the wheel or two fingers on the touchpad |
+| Touch | mouse, touch screen or pen, also over the edge of the picture; scroll with the wheel or two fingers on the touchpad |
 | Home | <kbd>F1</kbd>, or swipe up from the bottom edge |
 | Control Center | <kbd>F2</kbd>, or swipe down from the top right |
 | Side button | <kbd>F3</kbd> |
 | Full screen | <kbd>F11</kbd> |
+| Language of the window | Windows', Korean or English; another in the menu of the title bar's icon |
 | End iOS | close the window, and choose *Yes*; *No* minimizes it and leaves iOS on |
 | Update | *Update iDows* in the Start menu |
 

@@ -40,6 +40,8 @@ constexpr uint32_t tag(const char (&t)[5]) {
 }
 enum Phase : uint32_t { kDown, kMove, kUp, kCancel };
 constexpr uint32_t kMouseFinger = 1, kWheelFinger[2] = {0, 2}, kFirstTouch = 3;
+constexpr uint32_t kFingers = 5;  // that iOS's screen has (kernel/iokit.cpp)
+bool g_fingers[kFingers];         // which of them are down
 constexpr UINT_PTR kStatusTimer = 1, kWheelTimer = 2, kSwipeTimer = 3;
 
 const uint8_t* g_ram;
@@ -82,9 +84,8 @@ void put(uint32_t magic, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0, uint32_
   put(record, sizeof record);
 }
 void touch(uint32_t finger, uint32_t phase, float x, float y) {
-  // (a finger comes down on the screen, and may then go on beyond it: kernel/iokit.cpp)
-  const float beyond = phase == kDown ? 0.f : 1.f;
-  const float at[2] = {std::clamp(x, -beyond, 1 + beyond), std::clamp(y, -beyond, 1 + beyond)};
+  if (finger < kFingers) g_fingers[finger] = phase < kUp;
+  const float at[2] = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f)};
   uint32_t bits[2];
   memcpy(bits, at, sizeof bits);
   uint64_t none = 0;
@@ -699,38 +700,83 @@ void say_status() {
   SetWindowTextW(g_status, text);
 }
 
-// A finger as iOS has it, of the mouse's or a touch. One that comes down beside the picture (the bars of a
-// full screen, the line of text) is none until it reaches it: it then comes in over the edge, as a finger
-// does from a phone's rim, which is what Home, Control Center and going back begin with.
-struct Finger {
-  bool on = false;     // iOS has it
-  At last = {};
-  void down(uint32_t n, At at) {
-    last = at;
-    on = at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1;
-    if (on) touch(n, kDown, at.x, at.y);
+// A finger as iOS has it, of the mouse's or a touch.
+//
+// One that comes down beside the picture (the bars of a full screen, the line of text) is none until it
+// reaches it: it then comes in over the edge, as a finger does from a phone's rim, which is what Home,
+// Control Center and going back begin with.
+//
+// One that scrolls and leaves the picture scrolls on: iOS has no finger past the edge, so another comes
+// down at the far side before this one lifts, as the wheel's do. Not one that came in over the edge, nor
+// one that rested before it moved: that may carry something, and stays at the edge until it is back.
+class Finger {
+ public:
+  void down(uint32_t finger, At at) {
+    *this = {};
+    finger_ = finger;
+    raw_ = at;
+    since_ = GetTickCount64();
+    if (!inside(at)) return;
+    on_ = true;
+    began_ = at;
+    scrolls_ = at.x > kRim && at.x < 1 - kRim && at.y > kRim && at.y < 1 - kRim;
+    touch(finger_, kDown, at.x, at.y);
   }
-  void move(uint32_t n, At at) {
-    last = at;
-    if (!on && (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1)) {
-      before = at;
-      return;
+  void move(At at) {
+    const At before = raw_;
+    raw_ = at;
+    if (!on_) {
+      if (!inside(at)) return;
+      on_ = true;
+      touch(finger_, kDown, before.x, before.y);  // (touch() has it at the edge it came over)
     }
-    if (!on) touch(n, kDown, before.x, before.y);  // (touch() has it at the edge it came over)
-    on = true;
-    touch(n, kMove, at.x, at.y);
+    lift_other(kUp);
+    if (scrolls_ && !moved_ && fabsf(at.x - began_.x) + fabsf(at.y - began_.y) > 0.015f) {
+      moved_ = true;
+      scrolls_ = GetTickCount64() - since_ < 350;
+    }
+    At to = {at.x + shift_.x, at.y + shift_.y};
+    const bool wide = to.x < 0 ? at.x < before.x : to.x > 1 && at.x > before.x;
+    const bool high = to.y < 0 ? at.y < before.y : to.y > 1 && at.y > before.y;
+    touch(finger_, kMove, to.x, to.y);
+    if (!scrolls_ || !moved_ || (!wide && !high) || std::count(g_fingers, g_fingers + kFingers, true) != 1) return;
+    other_ = finger_;
+    other_at_ = to;
+    if (wide) shift_.x += (to.x < 0 ? 0.85f : 0.15f) - to.x;
+    if (high) shift_.y += (to.y < 0 ? 0.85f : 0.15f) - to.y;
+    finger_ = static_cast<uint32_t>(std::find(g_fingers, g_fingers + kFingers, false) - g_fingers);
+    touch(finger_, kDown, at.x + shift_.x, at.y + shift_.y);
   }
-  void up(uint32_t n, uint32_t phase) {
-    if (on) touch(n, phase, last.x, last.y);
-    on = false;
+  void up(uint32_t phase) {
+    lift_other(phase);
+    if (on_) touch(finger_, phase, raw_.x + shift_.x, raw_.y + shift_.y);
+    on_ = false;
   }
-  At before = {};
+  void up(uint32_t phase, At at) {
+    raw_ = at;
+    up(phase);
+  }
+
+ private:
+  static constexpr float kRim = 0.02f;
+  static constexpr uint32_t kNone = ~0u;
+  static bool inside(At at) { return at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1; }
+  void lift_other(uint32_t phase) {
+    if (other_ != kNone) touch(other_, phase, other_at_.x, other_at_.y);
+    other_ = kNone;
+  }
+  uint32_t finger_ = 0, other_ = kNone;  // other_: the one it was before, still down
+  bool on_ = false;                      // iOS has it
+  bool scrolls_ = false, moved_ = false;
+  At raw_ = {}, began_ = {}, other_at_ = {};
+  At shift_ = {};  // from where it is to where iOS has it
+  uint64_t since_ = 0;
 };
 
 LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   static bool down = false;
   static Finger mouse;
-  static std::map<uint32_t, std::pair<uint32_t, Finger>> fingers;  // a pointer's id: the finger iOS has it as
+  static std::map<uint32_t, std::pair<uint32_t, Finger>> fingers;  // by a pointer's id, with the number it began as
   POINT p = {GET_X_LPARAM(b), GET_Y_LPARAM(b)};
   if (mac() && (m == WM_CAPTURECHANGED || (m >= WM_MOUSEFIRST && m <= WM_MBUTTONDBLCLK))) {
     static uint32_t held = 0;
@@ -753,23 +799,20 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       SetFocus(g_window);
       SetCapture(w);
       down = true;
-      mouse = {};
-      mouse.before = in_view(p);
       mouse.down(kMouseFinger, in_view(p));
       return 0;
     case WM_MOUSEMOVE:
-      if (down) mouse.move(kMouseFinger, in_view(p));
+      if (down) mouse.move(in_view(p));
       return 0;
     case WM_LBUTTONUP:
       if (down) {
         down = false;
-        mouse.last = in_view(p);
-        mouse.up(kMouseFinger, kUp);
+        mouse.up(kUp, in_view(p));
         ReleaseCapture();
       }
       return 0;
     case WM_CAPTURECHANGED:
-      if (down) mouse.up(kMouseFinger, kCancel);
+      if (down) mouse.up(kCancel);
       down = false;
       return 0;
     case WM_POINTERDOWN:
@@ -784,9 +827,11 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       if (m == WM_POINTERDOWN && it == fingers.end()) {
         SetFocus(g_window);
         uint32_t finger = kFirstTouch;
-        while (std::any_of(fingers.begin(), fingers.end(), [&](auto& f) { return f.second.first == finger; })) finger++;
+        const auto taken = [&](uint32_t n) {
+          return g_fingers[n] || std::any_of(fingers.begin(), fingers.end(), [&](auto& f) { return f.second.first == n; });
+        };
+        for (uint32_t k = 0; k < kFingers && taken(finger); k++) finger = (finger + 1) % kFingers;
         it = fingers.emplace(id, std::pair<uint32_t, Finger>{finger, {}}).first;
-        it->second.second.before = at;
         POINTER_INPUT_TYPE type = PT_POINTER;
         // (a finger means the screen is in use as one: iOS's own keyboard comes back)
         if (GetPointerType(id, &type) && type == PT_TOUCH) keyboard(false);
@@ -794,13 +839,13 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
         return 0;
       }
       if (it == fingers.end()) return 0;
-      auto& [finger, f] = it->second;
+      Finger& f = it->second.second;
       if (m == WM_POINTERUPDATE) {
-        f.move(finger, at);
+        f.move(at);
         return 0;
       }
-      if (!lost) f.last = at;
-      f.up(finger, lost || HIWORD(a) & POINTER_MESSAGE_FLAG_CANCELED ? kCancel : kUp);
+      if (lost) f.up(kCancel);
+      else f.up(HIWORD(a) & POINTER_MESSAGE_FLAG_CANCELED ? kCancel : kUp, at);
       fingers.erase(it);
       return 0;
     }

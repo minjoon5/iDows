@@ -47,8 +47,20 @@ jobs:
           MAC_MIN="${MAC%%.*}.0" scripts/build-dns.sh
           mkdir -p build/gpu/bundle/guest
           cp build/guest-dns/idroid-dns build/guest-dns/idroid-dns-mac build/gpu/bundle/guest/
+          # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile. An experiment: iOS's
+          # goes out without it
+          mkdir -p build/gpu/bundle/mac
+          if (cd work/src/reims-vgpu/guest/bundle && make -j "$(sysctl -n hw.ncpu)" bundle ARCH=arm64e) >mac.log 2>&1; then
+            B=$(find work/src/reims-vgpu/guest/bundle -type d -name reims-graphics.bundle | head -1)
+            codesign --force --sign - "$B"
+            cp -R "$B" build/gpu/bundle/mac/
+            find build/gpu/bundle/mac -type f
+          else
+            grep -B2 -A8 -E 'error:|Error ' mac.log | head -80
+            echo "::warning::the driver for macOS was not built"
+          fi
           # (one archive: an artifact's files lose their modes)
-          tar -czf reims-graphics.tar.gz -C build/gpu/bundle reims-graphics.bundle guest
+          tar -czf reims-graphics.tar.gz -C build/gpu/bundle reims-graphics.bundle guest mac
           ls -l reims-graphics.tar.gz
       - name: Logs
         if: failure()
@@ -57,32 +69,6 @@ jobs:
         with:
           name: reims-graphics-${{ matrix.os }}
           path: reims-graphics.tar.gz
-          if-no-files-found: error
-
-  # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build
-        run: |
-          DEVELOPER_DIR=$(ls -d /Applications/Xcode_2[67]*.app | sort -V | tail -1)/Contents/Developer
-          export DEVELOPER_DIR
-          scripts/gpu-sources.sh reims-vgpu
-          make -C work/src/reims-vgpu/guest/bundle -j "$(sysctl -n hw.ncpu)" bundle ARCH=arm64e
-          B=$(find work/src/reims-vgpu/guest/bundle/build -type d -name reims-graphics.bundle | head -1)
-          find "$B" -type f -exec ls -l {} +
-          codesign --force --sign - "$B"
-          MAC=$(xcrun --sdk macosx --show-sdk-version)
-          MAC_MIN="${MAC%%.*}.0" scripts/build-dns.sh
-          mkdir out
-          cp -R "$B" build/guest-dns/idroid-dns-mac out/
-          tar -czf mac-graphics.tar.gz -C out .
-      - uses: actions/upload-artifact@v7
-        with:
-          name: mac-graphics
-          path: mac-graphics.tar.gz
           if-no-files-found: error
 
   release:

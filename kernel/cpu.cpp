@@ -4,6 +4,7 @@
 
 #include <cpuid.h>
 #include <fcntl.h>
+#include <sys/prctl.h>
 #include <sys/random.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -490,21 +491,26 @@ uint64_t program_and_processor(uint64_t h) {
   return h ? h : 1;
 }
 
-// Writes a file of a gigabyte, so not for every few blocks: soon where much is new, else seldom.
+// Writes a file of some gigabytes, so not for every few blocks: soon where much is new, else seldom, and
+// once more when iOS has ended. scripts/device.sh lets the process of this name finish that.
 [[noreturn]] void write_translations(uint64_t key, uint64_t kept, pid_t parent) {
   constexpr int kLook = 30, kSeldom = 600;
+  prctl(PR_SET_NAME, "translations");
   for (int since = 0;; since += kLook) {
-    for (int i = 0; i < kLook; ++i) {
+    bool last = false;
+    for (int i = 0; i < kLook && !last; ++i) {
       sleep(1);
-      if (getppid() != parent) _exit(0);
+      last = getppid() != parent;
     }
     const uint64_t now = A64::Jit::Stats().shared_blocks;
     const uint64_t added = now - kept;
-    if (added < 10000 || (added < now / 5 && since < kSeldom)) continue;
-    if (!A64::Jit::SaveShared(g_translations, key)) {
+    if (last && added < 1000) _exit(0);
+    if (!last && (added < 10000 || (added < now / 5 && since < kSeldom))) continue;
+    if (!A64::Jit::SaveShared(g_translations, key, last)) {
       logf("ikernel: translations not written to %s: errno %d", g_translations, errno);
       _exit(1);
     }
+    if (last) _exit(0);
     kept = now;
     since = 0;
   }

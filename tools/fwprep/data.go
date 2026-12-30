@@ -605,16 +605,23 @@ func makeDisk(root, ikernel string) error {
 	if scratch, err = filepath.Abs(scratch); err != nil {
 		return err
 	}
-	cmd := exec.Command(ikernel, "--root", root, "--scratch", scratch, "--panel-port", "0",
-		"/sbin/newfs_apfs", "-C", "-v", "System", "/dev/disk0s1")
-	cmd.Dir = filepath.Dir(root)
-	out, err := cmd.CombinedOutput()
-	os.RemoveAll(scratch)
-	if checkDiskHeader(image) != nil {
-		os.Remove(image)
-		return fmt.Errorf("newfs_apfs did not format disk0s1 (%v): %s", err, lastLines(out, 10))
+	// (A crash of it was seen once, in the first run after an installation, and not again in 30.)
+	for try := 1; ; try++ {
+		cmd := exec.Command(ikernel, "--root", root, "--scratch", scratch, "--panel-port", "0",
+			"/sbin/newfs_apfs", "-C", "-v", "System", "/dev/disk0s1")
+		cmd.Dir = filepath.Dir(root)
+		out, err := cmd.CombinedOutput()
+		os.RemoveAll(scratch)
+		if checkDiskHeader(image) == nil {
+			return nil
+		}
+		err = fmt.Errorf("newfs_apfs did not format disk0s1 (%v): %s", err, lastLines(out, 40))
+		if try == 2 {
+			os.Remove(image)
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "fwprep: %v\nfwprep: once more\n", err)
 	}
-	return nil
 }
 
 func checkDiskHeader(image string) error {
