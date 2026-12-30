@@ -14,6 +14,10 @@ L=$D/gpu-host.log
   ps -u "$(id -un)" -o pcpu,etimes,pid,comm --sort=-pcpu | head -n 20
   echo "== newest crashes"
   ls -lt "$D/root/private/var/mobile/Library/Logs/CrashReporter" | head -n 8
+  echo "== stalls"
+  tail -n 60 "$D/stalls.log" | cut -c1-300
+  echo "== radio.log"
+  tail -n 8 "$D/radio.log" | cut -c1-200
   echo "== boot.log"
   tail -n 15 "$D/boot.log" | cut -c1-250
   echo "== programs that ended, and what the kernel could not do"

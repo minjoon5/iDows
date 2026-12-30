@@ -48,6 +48,7 @@ std::atomic<uint32_t> g_view_size{0};           // width | height << 16
 std::atomic<uint32_t> g_picture_size{1170 | 2532u << 16};
 std::atomic<uint32_t> g_shown{0}, g_drawn{0};   // frames the window showed, and iOS drew
 std::atomic<bool> g_linked{false}, g_pictured{false}, g_on{true};
+std::atomic<uint64_t> g_asked{0};               // when a finger went down that no frame has followed yet
 std::mutex g_send;
 SOCKET g_link = INVALID_SOCKET;                 // under g_send
 
@@ -63,6 +64,8 @@ void touch(uint32_t finger, uint32_t phase, float x, float y) {
   const float at[2] = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f)};
   uint32_t bits[2];
   memcpy(bits, at, sizeof bits);
+  uint64_t none = 0;
+  if (phase == kDown && g_pictured) g_asked.compare_exchange_strong(none, GetTickCount64());
   put(tag("IDTC"), finger, phase, bits[0], bits[1]);
 }
 
@@ -249,6 +252,7 @@ struct Link {
     last = sequence;
     g_shown++;
     g_pictured = true;
+    g_asked = 0;
     if (g_picture_size.exchange(w | h << 16) != (w | h << 16)) PostMessageW(g_window, WM_APP, 0, 0);
   }
 
@@ -620,6 +624,15 @@ void say_status() {
   const float here = static_cast<float>(s - shown) / seconds, ios = static_cast<float>(d - drawn) / seconds;
   before = now, shown = s, drawn = d;
   best[turn++ % 10] = here;
+  // A touch that nothing on the screen follows: often one of nothing, else iOS is stuck. The line is
+  // what scripts/stalls.py waits for, which then notes what iOS's processes wait for.
+  static uint64_t told = 0;
+  const uint64_t asked = g_asked;
+  const uint64_t still = asked && asked < now ? (now - asked) / 1000 : 0;
+  if (still >= 4 && told != asked) {
+    fprintf(stderr, "window: no frame for %llu s after a touch\n", static_cast<unsigned long long>(still));
+    told = asked;
+  }
   wchar_t text[200];
   if (!g_linked || !g_pictured)
     wcscpy(text, g_linked ? L"iOS의 첫 화면을 기다리는 중" : L"iOS를 시작하는 중");
@@ -794,6 +807,13 @@ void window_main() {
   if (!g_window) return;
   const BOOL dark = TRUE;
   DwmSetWindowAttribute(g_window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
+  // The title bar as Windows blurs it: what is behind shows through while the window is the active one,
+  // one colour while it is not. Before Windows 11 22H2 there is no such setting, but its forerunner, or neither.
+  const int acrylic = 3 /* DWMSBT_TRANSIENTWINDOW */;
+  if (FAILED(DwmSetWindowAttribute(g_window, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &acrylic, sizeof acrylic))) {
+    const BOOL mica = TRUE;
+    DwmSetWindowAttribute(g_window, 1029 /* Windows 11 21H2's */, &mica, sizeof mica);
+  }
   g_view = CreateWindowExW(0, L"iDowsScreen", L"", WS_CHILD | WS_VISIBLE, 0, 0, 100, 100, g_window, nullptr, self, nullptr);
   g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, 0, 10,
                              10, g_window, nullptr, self, nullptr);

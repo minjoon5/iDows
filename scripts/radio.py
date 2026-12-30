@@ -131,6 +131,7 @@ class Attributes:
         # (Windows need not list the descriptor by which one asks for notices)
         if self.last_char is not None and self.properties[self.last_char] & 0x30 and not self.has_cccd:
             self.subscribed[self.add(b"\x02\x29", None)] = [self.last_char, b"\0\0"]
+            self.group_ends[self.service] = len(self.table)
         self.last_char = None
 
     def listed(self, words):
@@ -155,8 +156,6 @@ class Attributes:
 
     def ready(self):
         self.finish_characteristic()
-        if self.service:
-            self.group_ends[self.service] = len(self.table)
 
     def error(self, op, handle, why):
         self.send(struct.pack("<BBHB", 1, op, handle, why))

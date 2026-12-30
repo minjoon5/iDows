@@ -17,6 +17,10 @@
 # whose log is gpu-host.log beside root/: on Windows' driver with build/gpu/windows
 # (scripts/build-gpu.sh windows), whose memory root mounts once each time WSL starts (scripts/root.sh), else
 # on this system's with build/gpu/host. HOST_FLAGS are its options.
+#
+# iOS is on the PC's network, and finds the Wi-Fi and Bluetooth devices that Windows does, through
+# scripts/radio.py, whose log is radio.log beside root/. IDROID_RADIO=0 goes without. When a touch in the
+# window is followed by nothing, scripts/stalls.py notes why in stalls.log there.
 set -e
 cd "$(dirname "$0")/.."
 . scripts/device.sh
@@ -29,6 +33,16 @@ GPU=build/gpu/windows
 [ -f $GPU/gpu-device.exe ] || GPU=build/gpu/host
 BUNDLE=build/gpu/bundle/reims-graphics.bundle
 HOST=$D/gpu-host.pid
+RADIO=$D/radio.pid
+
+# end_python FILE PROGRAM: ends what scripts/PROGRAM's process in FILE is
+end_python() {
+  [ -f "$1" ] || return 0
+  pid=$(cat "$1")
+  # (the number may be another program's by now)
+  if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q "$2"; then kill "$pid"; fi
+  rm -f "$1"
+}
 
 stop() {
   dkill
@@ -42,12 +56,8 @@ stop() {
       kill -9 "$pid" 2>/dev/null || true
     fi
   fi
-  if [ -f "$VIEWER" ]; then
-    pid=$(cat "$VIEWER")
-    # (the number may be another program's by now)
-    if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q web-panel.py; then kill "$pid"; fi
-    rm -f "$VIEWER"
-  fi
+  end_python "$VIEWER" web-panel.py
+  end_python "$RADIO" scripts/radio
 }
 
 case "$1" in
@@ -68,8 +78,27 @@ esac
 [ -e "$D/root/sbin/launchd" ] || { echo "no firmware in $D/root: scripts/setup.sh" >&2; exit 1; }
 stop
 dput build/x86_64/ikernel "$IK"
+# iOS runs from these from its first moment on: read them while the rest gets ready
+if [ -f "$D/translations" ]; then cat "$D/translations" >/dev/null & fi
+# The name server for programs that ask for one (guest/dns), which comes with the Metal driver
+DNS=build/gpu/bundle/guest/idroid-dns
+if [ -f $DNS ] && ! cmp -s $DNS "$D/root/usr/libexec/idroid-dns"; then
+  cp $DNS "$D/root/usr/libexec/idroid-dns.new"
+  chmod 755 "$D/root/usr/libexec/idroid-dns.new"
+  mv "$D/root/usr/libexec/idroid-dns.new" "$D/root/usr/libexec/idroid-dns"
+fi
 # (what a root made by an older version lacks: its settings, daemons of hardware that is not there)
-scripts/prepare-data.sh >/dev/null || echo "the Data volume was not brought up to date (above): starting with it as it is" >&2
+{
+  scripts/prepare-data.sh >/dev/null || echo "the Data volume was not brought up to date (above): starting with it as it is" >&2
+  build/host/fwprep wifi -root "$D/root" >/dev/null || echo "iOS's network settings were not brought up to date (above)" >&2
+} &
+PREPARING=$!
+if [ "${IDROID_RADIO:-1}" != 0 ]; then
+  rm -f "$D/wifi.sock" "$D/bluetooth.sock"
+  setsid scripts/radio.sh >"$D/radio.log" 2>&1 </dev/null &
+  echo $! >"$RADIO"
+  set -- "$@" --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock"
+fi
 WINDOW=
 if [ "$1" = --web ]; then
   shift
@@ -146,9 +175,11 @@ find "$D/root/private/var/mobile" -path '*/SplashBoard/Snapshots/*' -name '*.ktx
   while IFS= read -r image; do
     [ "$(tail -c +77 "$image" | head -c 8 | tr -d '\0')" = "$MARK" ] || rm -f "$image"
   done
+wait $PREPARING
 setsid "$IK" --root "$D/root" --panel-port "$PANEL" --translations "$D/translations" "$@" /sbin/launchd >"$LOG" 2>&1 </dev/null &
 if [ -n "$WINDOW" ]; then
   setsid scripts/boot.sh watch >/dev/null 2>&1 </dev/null &
+  setsid scripts/stalls.py "$D" "$(cat "$HOST")" >/dev/null 2>&1 </dev/null &
   echo "iOS is starting, in the window named iDows (the first boot takes some minutes)"
   echo "log: $LOG; to end it: scripts/boot.sh stop; in a browser instead: scripts/boot.sh --web"
   exit

@@ -16,5 +16,8 @@ case "${IDROID_ISLAND_FILL:-}" in
   keep)  island_arg="-island-fill keep" ;;
   no)    island_arg="-island-fill no" ;;
 esac
-scripts/build-fwprep.sh
+# (every boot comes here, and even a build that changes nothing takes a second or more)
+if [ ! -x build/host/fwprep ] || [ -n "$(find tools/fwprep scripts/build-fwprep.sh -newer build/host/fwprep -print -quit)" ]; then
+  scripts/build-fwprep.sh
+fi
 exec build/host/fwprep data -root "$D/root" -ikernel "$IK" ${IDROID_LOCKSCREEN:+-lockscreen} $island_arg
