@@ -3878,8 +3878,12 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   if ((phase == 0) == f.down) return;  // a second down, or a move or up with no contact
   if (!car && !finger && phase == 0) home_cores::begin();
   if (!car && !finger && phase >= 2) home_cores::end();
-  f.x = x < 0 ? 0 : x > 1 ? 1 : x;
-  f.y = y < 0 ? 0 : y > 1 ? 1 : y;
+  // A contact begins on the glass. The host may follow it beyond: a pointer has no rim to stop at, and
+  // what it drags or scrolls goes on as far as it does.
+  const float beyond = phase && !car && !touchpad ? 1.0f : 0.0f;
+  if (!(fabsf(x) < 100 && fabsf(y) < 100)) x = f.x, y = f.y;
+  f.x = std::clamp(x, -beyond, 1 + beyond);
+  f.y = std::clamp(y, -beyond, 1 + beyond);
   f.down = phase < 2;
   enum : uint32_t { kRange = 1, kTouch = 2, kPosition = 4, kCancel = 1u << 7, kFromEdgeTip = 1u << 11 };  // kIOHIDDigitizerEvent*
   constexpr uint32_t kOptRange = 1u << 16, kOptTouch = 1u << 17, kOptDisplayIntegrated = 1u << 19;

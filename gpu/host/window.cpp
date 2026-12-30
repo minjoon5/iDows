@@ -12,6 +12,8 @@
 #include <d3dcompiler.h>
 #include <dwmapi.h>
 #include <dxgi1_4.h>
+#include <propsys.h>
+#include <shellapi.h>
 extern "C" {  // (MinGW-w64's does not say so itself)
 #include <hidsdi.h>
 }
@@ -52,6 +54,25 @@ std::atomic<uint64_t> g_asked{0};               // when a finger went down that 
 std::mutex g_send;
 SOCKET g_link = INVALID_SOCKET;                 // under g_send
 
+// The app speaks Windows' language, Korean or else English, or the one chosen in the window's menu (the
+// icon in the title bar). iOS has its own.
+constexpr wchar_t kSettings[] = L"Software\\iDows";
+int g_korean = -1;  // -1: not looked up yet
+bool korean() {
+  DWORD kept = 0, size = sizeof kept;
+  if (g_korean < 0)
+    g_korean = RegGetValueW(HKEY_CURRENT_USER, kSettings, L"Korean", RRF_RT_REG_DWORD, nullptr, &kept, &size) == ERROR_SUCCESS
+                 ? kept != 0
+                 : PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_KOREAN;
+  return g_korean != 0;
+}
+void choose_language(bool ko) {
+  const DWORD kept = ko;
+  g_korean = ko;
+  RegSetKeyValueW(HKEY_CURRENT_USER, kSettings, L"Korean", REG_DWORD, &kept, sizeof kept);
+}
+const wchar_t* say(const wchar_t* ko, const wchar_t* en) { return korean() ? ko : en; }
+
 void put(const void* data, int size) {
   std::lock_guard<std::mutex> hold(g_send);
   if (g_link != INVALID_SOCKET) send(g_link, static_cast<const char*>(data), size, 0);
@@ -61,7 +82,9 @@ void put(uint32_t magic, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0, uint32_
   put(record, sizeof record);
 }
 void touch(uint32_t finger, uint32_t phase, float x, float y) {
-  const float at[2] = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f)};
+  // (a finger comes down on the screen, and may then go on beyond it: kernel/iokit.cpp)
+  const float beyond = phase == kDown ? 0.f : 1.f;
+  const float at[2] = {std::clamp(x, -beyond, 1 + beyond), std::clamp(y, -beyond, 1 + beyond)};
   uint32_t bits[2];
   memcpy(bits, at, sizeof bits);
   uint64_t none = 0;
@@ -628,8 +651,7 @@ void shape() {
 void lay_out() {
   RECT r;
   GetClientRect(g_window, &r);
-  const bool whole = !(GetWindowLongPtrW(g_window, GWL_STYLE) & WS_CAPTION);
-  const int line = whole ? 0 : status_height();
+  const int line = status_height();
   const int w = r.right, h = std::max(0L, r.bottom - line);
   const uint32_t picture = g_picture_size;
   const int pw = picture & 0xffff, ph = picture >> 16;
@@ -639,7 +661,6 @@ void lay_out() {
     g_view_size = static_cast<uint32_t>(vw) | static_cast<uint32_t>(vh) << 16;
     MoveWindow(g_view, (w - vw) / 2, (h - vh) / 2, vw, vh, TRUE);
   }
-  ShowWindow(g_status, whole ? SW_HIDE : SW_SHOWNA);
   MoveWindow(g_status, 0, h, w, line, TRUE);
 }
 
@@ -664,20 +685,52 @@ void say_status() {
     told = asked;
   }
   wchar_t text[200];
+  const wchar_t* off = g_on ? L"" : say(L"  |  화면 꺼짐", L"  |  screen off");
+  const float top = *std::max_element(best, best + 10);
   if (!g_linked || !g_pictured)
-    wcscpy(text, g_linked ? L"iOS의 첫 화면을 기다리는 중" : L"iOS를 시작하는 중");
+    wcscpy(text, g_linked ? say(L"첫 화면을 기다리는 중", L"Waiting for the first picture") : say(L"시작하는 중", L"Starting"));
   else if (mac())
-    swprintf(text, 200, L"%.0f fps  |  macOS %.0f fps  |  10초 최고 %.0f%ls  |  F11 전체 화면", here, ios,
-             *std::max_element(best, best + 10), g_on ? L"" : L"  |  화면 꺼짐");
+    swprintf(text, 200, say(L"%.0f fps  |  macOS %.0f fps  |  10초 최고 %.0f%ls  |  F11 전체 화면",
+                            L"%.0f fps  |  macOS %.0f fps  |  best of 10 s %.0f%ls  |  F11 Full screen"), here, ios, top, off);
   else
-    swprintf(text, 200, L"%.0f fps  |  iOS %.0f fps  |  10초 최고 %.0f%ls  |  F1 홈  F2 제어 센터  F3 잠금  F11 전체 화면", here, ios,
-             *std::max_element(best, best + 10), g_on ? L"" : L"  |  화면 꺼짐");
+    swprintf(text, 200, say(L"%.0f fps  |  iOS %.0f fps  |  10초 최고 %.0f%ls  |  F1 홈  F2 제어 센터  F3 잠금  F11 전체 화면",
+                            L"%.0f fps  |  iOS %.0f fps  |  best of 10 s %.0f%ls  |  F1 Home  F2 Control Center  F3 Lock  F11 Full screen"),
+             here, ios, top, off);
   SetWindowTextW(g_status, text);
 }
 
+// A finger as iOS has it, of the mouse's or a touch. One that comes down beside the picture (the bars of a
+// full screen, the line of text) is none until it reaches it: it then comes in over the edge, as a finger
+// does from a phone's rim, which is what Home, Control Center and going back begin with.
+struct Finger {
+  bool on = false;     // iOS has it
+  At last = {};
+  void down(uint32_t n, At at) {
+    last = at;
+    on = at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1;
+    if (on) touch(n, kDown, at.x, at.y);
+  }
+  void move(uint32_t n, At at) {
+    last = at;
+    if (!on && (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1)) {
+      before = at;
+      return;
+    }
+    if (!on) touch(n, kDown, before.x, before.y);  // (touch() has it at the edge it came over)
+    on = true;
+    touch(n, kMove, at.x, at.y);
+  }
+  void up(uint32_t n, uint32_t phase) {
+    if (on) touch(n, phase, last.x, last.y);
+    on = false;
+  }
+  At before = {};
+};
+
 LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   static bool down = false;
-  static std::map<uint32_t, uint32_t> fingers;  // a pointer's id: the finger iOS has it as
+  static Finger mouse;
+  static std::map<uint32_t, std::pair<uint32_t, Finger>> fingers;  // a pointer's id: the finger iOS has it as
   POINT p = {GET_X_LPARAM(b), GET_Y_LPARAM(b)};
   if (mac() && (m == WM_CAPTURECHANGED || (m >= WM_MOUSEFIRST && m <= WM_MBUTTONDBLCLK))) {
     static uint32_t held = 0;
@@ -696,30 +749,27 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   switch (m) {
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: ValidateRect(w, nullptr); return 0;
-    case WM_LBUTTONDOWN: {
+    case WM_LBUTTONDOWN:
       SetFocus(g_window);
       SetCapture(w);
       down = true;
-      const At at = in_view(p);
-      touch(kMouseFinger, kDown, at.x, at.y);
+      mouse = {};
+      mouse.before = in_view(p);
+      mouse.down(kMouseFinger, in_view(p));
       return 0;
-    }
     case WM_MOUSEMOVE:
-      if (down) {
-        const At at = in_view(p);
-        touch(kMouseFinger, kMove, at.x, at.y);
-      }
+      if (down) mouse.move(kMouseFinger, in_view(p));
       return 0;
     case WM_LBUTTONUP:
       if (down) {
-        const At at = in_view(p);
         down = false;
-        touch(kMouseFinger, kUp, at.x, at.y);
+        mouse.last = in_view(p);
+        mouse.up(kMouseFinger, kUp);
         ReleaseCapture();
       }
       return 0;
     case WM_CAPTURECHANGED:
-      if (down) touch(kMouseFinger, kCancel, 0.5f, 0.5f);
+      if (down) mouse.up(kMouseFinger, kCancel);
       down = false;
       return 0;
     case WM_POINTERDOWN:
@@ -729,25 +779,29 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       const uint32_t id = GET_POINTERID_WPARAM(a);
       auto it = fingers.find(id);
       const bool lost = m == WM_POINTERCAPTURECHANGED;
+      ScreenToClient(w, &p);
+      const At at = in_view(p);
       if (m == WM_POINTERDOWN && it == fingers.end()) {
         SetFocus(g_window);
         uint32_t finger = kFirstTouch;
-        while (std::any_of(fingers.begin(), fingers.end(), [&](auto& f) { return f.second == finger; })) finger++;
-        it = fingers.emplace(id, finger).first;
+        while (std::any_of(fingers.begin(), fingers.end(), [&](auto& f) { return f.second.first == finger; })) finger++;
+        it = fingers.emplace(id, std::pair<uint32_t, Finger>{finger, {}}).first;
+        it->second.second.before = at;
         POINTER_INPUT_TYPE type = PT_POINTER;
         // (a finger means the screen is in use as one: iOS's own keyboard comes back)
         if (GetPointerType(id, &type) && type == PT_TOUCH) keyboard(false);
+        it->second.second.down(finger, at);
+        return 0;
       }
       if (it == fingers.end()) return 0;
-      if (lost) {
-        touch(it->second, kCancel, 0.5f, 0.5f);
-      } else {
-        ScreenToClient(w, &p);
-        const At at = in_view(p);
-        const bool canceled = HIWORD(a) & POINTER_MESSAGE_FLAG_CANCELED;
-        touch(it->second, m == WM_POINTERDOWN ? kDown : m == WM_POINTERUPDATE ? kMove : canceled ? kCancel : kUp, at.x, at.y);
+      auto& [finger, f] = it->second;
+      if (m == WM_POINTERUPDATE) {
+        f.move(finger, at);
+        return 0;
       }
-      if (lost || m == WM_POINTERUP) fingers.erase(it);
+      if (!lost) f.last = at;
+      f.up(finger, lost || HIWORD(a) & POINTER_MESSAGE_FLAG_CANCELED ? kCancel : kUp);
+      fingers.erase(it);
       return 0;
     }
     case WM_TIMER:
@@ -757,6 +811,8 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   }
   return DefWindowProcW(w, m, a, b);
 }
+
+constexpr UINT kKorean = 0x1000, kEnglish = 0x1010;  // in the window's menu
 
 LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   switch (m) {
@@ -776,6 +832,27 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       return 0;
     }
     case WM_TIMER: say_status(); return 0;
+    case WM_INITMENUPOPUP:
+      if (HIWORD(b)) CheckMenuRadioItem(GetSystemMenu(w, FALSE), kKorean, kEnglish, korean() ? kKorean : kEnglish, MF_BYCOMMAND);
+      break;
+    case WM_SYSCOMMAND:
+      if ((a & 0xfff0) != kKorean && (a & 0xfff0) != kEnglish) break;
+      choose_language((a & 0xfff0) == kKorean);
+      say_status();
+      return 0;
+    // Beside the picture: the view's, which gets a mouse's further ones itself (its capture)
+    case WM_LBUTTONDOWN: {
+      POINT p = {GET_X_LPARAM(b), GET_Y_LPARAM(b)};
+      MapWindowPoints(w, g_view, &p, 1);
+      if (!mac()) SendMessageW(g_view, m, a, MAKELPARAM(p.x, p.y));
+      return 0;
+    }
+    case WM_POINTERDOWN:
+    case WM_POINTERUPDATE:
+    case WM_POINTERUP:
+    case WM_POINTERCAPTURECHANGED:
+      if (mac()) break;
+      return SendMessageW(g_view, m, a, b);
     case WM_CTLCOLORSTATIC:
       SetTextColor(reinterpret_cast<HDC>(a), RGB(200, 200, 200));
       SetBkColor(reinterpret_cast<HDC>(a), RGB(17, 17, 17));
@@ -802,7 +879,7 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       ScreenToClient(g_view, &p);
       const float turn = static_cast<float>(GET_WHEEL_DELTA_WPARAM(a)) / WHEEL_DELTA * 0.09f;
       const At at = in_view(p);
-      if (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) return 0;
+      if (!g_wheel.down && (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1)) return 0;
       wheel_turned(p, m == WM_MOUSEHWHEEL ? -turn : 0, m == WM_MOUSEWHEEL ? turn : 0);
       return 0;
     }
@@ -828,8 +905,12 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_CLOSE: {
       keys_up();
       const int answer = MessageBoxW(w,
-          L"iOS를 끌까요?\n\n예: iOS를 끕니다. 바탕 화면이나 시작 메뉴의 iDows로 다시 켤 수 있습니다.\n"
-          L"아니요: 창만 최소화하고 iOS는 켜 둡니다.",
+          mac() ? say(L"macOS를 끌까요?\n\n예: macOS를 끕니다.\n아니요: 창만 최소화하고 macOS는 켜 둡니다.",
+                      L"End macOS?\n\nYes: ends it.\nNo: minimizes the window and leaves macOS on.")
+                : say(L"iOS를 끌까요?\n\n예: iOS를 끕니다. 바탕 화면이나 시작 메뉴의 iDows로 다시 켤 수 있습니다.\n"
+                      L"아니요: 창만 최소화하고 iOS는 켜 둡니다.",
+                      L"End iOS?\n\nYes: ends it. iDows on the desktop or in the Start menu starts it again.\n"
+                      L"No: minimizes the window and leaves iOS on."),
           L"iDows", MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
       if (answer == IDNO) ShowWindow(w, SW_MINIMIZE);
       if (answer != IDYES) return 0;
@@ -874,6 +955,21 @@ void window_main() {
     const BOOL mica = TRUE;
     DwmSetWindowAttribute(g_window, 1029 /* Windows 11 21H2's */, &mica, sizeof mica);
   }
+  // A swipe over the edge of a full screen is iOS's, not Windows' (its notifications, its widgets)
+  IPropertyStore* store = nullptr;
+  if (SUCCEEDED(SHGetPropertyStoreForWindow(g_window, IID_PPV_ARGS(&store)))) {
+    const PROPERTYKEY edges = {{0x32ce38b2, 0x2c9a, 0x41b1, {0x9b, 0xc5, 0xb3, 0x78, 0x43, 0x94, 0xaa, 0x44}}, 2};
+    PROPVARIANT yes = {};
+    yes.vt = VT_BOOL;
+    yes.boolVal = VARIANT_TRUE;
+    store->SetValue(edges, yes);  // System.EdgeGesture.DisableTouchWhenFullscreen
+    store->Commit();
+    store->Release();
+  }
+  HMENU menu = GetSystemMenu(g_window, FALSE);
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kKorean, L"한국어");
+  AppendMenuW(menu, MF_STRING, kEnglish, L"English");
   g_view = CreateWindowExW(0, L"iDowsScreen", L"", WS_CHILD | WS_VISIBLE, 0, 0, 100, 100, g_window, nullptr, self, nullptr);
   g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, 0, 10,
                              10, g_window, nullptr, self, nullptr);
@@ -923,9 +1019,14 @@ int show_error() {
   std::string text;
   char part[4096];
   for (size_t n; (n = fread(part, 1, sizeof part, stdin)) > 0;) text.append(part, n);
+  // (what scripts/launch.sh cannot say in the app's language)
+  const std::string mark = "@start\n";
+  const bool start = text.rfind(mark, 0) == 0;
+  if (start) text.erase(0, mark.size());
   std::wstring wide(text.size(), 0);  // (UTF-16 has no more units than UTF-8 bytes)
   wide.resize(MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(),
                                   static_cast<int>(wide.size())));
+  if (start) wide = std::wstring(say(L"시작하지 못했습니다.", L"It could not be started.")) + L"\n" + wide;
   MessageBoxW(nullptr, wide.c_str(), L"iDows", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
   return 0;
 }

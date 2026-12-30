@@ -19,6 +19,6 @@ if [ -f "$D/gpu-host.pid" ] && grep -q gpu-host "/proc/$(cat "$D/gpu-host.pid")/
   $DEVICE --show
 else
   # (without the lock: iOS would keep it)
-  scripts/boot.sh >"$D/launch.log" 2>&1 </dev/null 9>&- || fail "iOS를 시작하지 못했습니다."
+  scripts/boot.sh >"$D/launch.log" 2>&1 </dev/null 9>&- || fail @start
 fi
 exec scripts/boot.sh watch

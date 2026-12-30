@@ -7,6 +7,7 @@
 //   out  wifi POWERED ASSOCIATED RSSI MHZ MBPS SECURITY BSSID SSID     at the start and when it changes
 //        ap RSSI MHZ CAPABILITY SECURITY BSSID SSID ELEMENTS ... scanned SEQUENCE
 //        bluetooth 0|1
+//        battery PRESENT PERCENT CHARGING PLUGGED                       the PC's; when it changes
 //        le ADDRESS RANDOM CONNECTABLE RSSI DATA         an advertisement
 //        service N UUID / characteristic N PROPERTIES UUID / descriptor N UUID ... ready    of a link L,
 //        value|wrote N STATUS [DATA], notify N DATA, closed                                 `gatt L` first
@@ -438,7 +439,23 @@ static class Blue {
 }
 
 static class Radio {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Power { public byte line, flag, percent, saver; public int left, full; }  // SYSTEM_POWER_STATUS
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out Power p);
+    static void Battery() {
+        for (string said = null;; Thread.Sleep(5000)) {
+            Power p;
+            if (!GetSystemPowerStatus(out p)) continue;
+            // (flag 128: no battery, 8: charging; 255: not known, as is line's and percent's)
+            bool there = p.flag == 255 || (p.flag & 128) == 0, known = p.percent <= 100;
+            string now = "battery " + (there && known ? 1 : 0) + " " + (there && known ? p.percent : 100) + " " +
+                         (p.flag != 255 && (p.flag & 8) != 0 ? 1 : 0) + " " + (p.line == 1 || !there ? 1 : 0);
+            if (now != said) Out.Line(said = now);
+        }
+    }
+
     static void Main() {
+        new Thread(Battery) { IsBackground = true }.Start();
         new Thread(Wifi.Watch) { IsBackground = true }.Start();
         Task.Run(() => Blue.Watch());
         var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));

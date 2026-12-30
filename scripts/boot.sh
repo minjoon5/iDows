@@ -103,13 +103,9 @@ fi
   [ -n "$MAC" ] || build/host/fwprep wifi -root "$D/root" >/dev/null || echo "iOS's network settings were not brought up to date (above)" >&2
 } &
 PREPARING=$!
-if [ "${IDROID_RADIO:-1}" != 0 ]; then
-  rm -f "$D/wifi.sock" "$D/bluetooth.sock"
-  setsid scripts/radio.sh >"$D/radio.log" 2>&1 </dev/null &
-  echo $! >"$RADIO"
-  # (a Mac's network is a cable to it, with no radios: tools/fwprep/macnet.go)
-  [ -n "$MAC" ] || set -- "$@" --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock"
-fi
+rm -f "$D/wifi.sock" "$D/bluetooth.sock" "$D/battery.sock"
+setsid scripts/radio.sh >"$D/radio.log" 2>&1 </dev/null &
+echo $! >"$RADIO"
 WINDOW=
 if [ "$1" = --web ]; then
   shift
@@ -190,6 +186,11 @@ find "$D/root/private/var/mobile" -path '*/SplashBoard/Snapshots/*' -name '*.ktx
     [ "$(tail -c +77 "$image" | head -c 8 | tr -d '\0')" = "$MARK" ] || rm -f "$image"
   done
 wait $PREPARING
+set -- --battery-socket "$D/battery.sock" "$@"
+# (a Mac's network is a cable to it, with no radios: tools/fwprep/macnet.go)
+if [ "${IDROID_RADIO:-1}" != 0 ] && [ -z "$MAC" ]; then
+  set -- --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock" "$@"
+fi
 setsid "$IK" --root "$D/root" --panel-port "$PANEL" --translations "$D/translations" "$@" /sbin/launchd >"$LOG" 2>&1 </dev/null &
 if [ -n "$WINDOW" ]; then
   setsid scripts/boot.sh watch >/dev/null 2>&1 </dev/null &

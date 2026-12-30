@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from radio import Attributes
+from radio import Attributes, battery_record
 
 BATTERY, LEVEL = "0000180f" + "00001000800000805f9b34fb", "00002a19" + "00001000800000805f9b34fb"
 OWN = "6e400001b5a3f393e0a9e50e24dcca9e"
@@ -23,7 +23,7 @@ WINDOWS = """#!%s
 import sys
 def out(*lines):
     for line in lines: print(line, flush=True)
-out("wifi 1 1 -52 5180 850 3 A1A2A3A4A5A6 686F6D65", "bluetooth 1")
+out("wifi 1 1 -52 5180 850 3 A1A2A3A4A5A6 686F6D65", "bluetooth 1", "battery 1 73 1 1")
 for line in sys.stdin:
     w = line.split()
     if w[0] == "scan":
@@ -46,6 +46,10 @@ class AttributesTest(unittest.TestCase):
                      "characteristic 4 32 " + OWN_IN, "descriptor 5 " + CCCD):       # 8, 9, 10
             self.a.listed(line.split())
         self.a.ready()
+
+    def test_battery(self):
+        self.assertEqual(struct.unpack("<4s9i", battery_record(1, 40, 0, 0))[:4], (b"IDBT", 40, 3, 0))
+        self.assertEqual(struct.unpack("<4s9i", battery_record(0, 100, 0, 1))[:5], (b"IDBT", 100, 5, 1, 1))
 
     def ask(self, request):
         self.sent.clear()

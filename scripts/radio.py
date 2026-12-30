@@ -38,6 +38,13 @@ def say(*what):
     print("radio:", *what, flush=True)
 
 
+def battery_record(present, percent, charging, plugged):
+    """kernel/battery.h's Report, its magic first. A PC without a battery is a full phone on its cable."""
+    status = 2 if charging else 5 if plugged and percent >= 99 else 4 if plugged else 3  # BatteryManager's
+    current = 1500 if charging else 0 if plugged else -500
+    return b"IDBT" + struct.pack("<9i", percent, status, int(bool(plugged)), 1, 300, 3500 + percent * 8, current, -1, -1)
+
+
 def unhex(s):
     return b"" if s == "-" else bytes.fromhex(s)
 
@@ -345,6 +352,8 @@ class Radio:
         self.next_link = 0
         self.bluetooth_on = False
         self.lines = b""
+        self.battery, self.battery_at = None, 0
+        self.battery_words = None if a.windows else (0, 100, 0, 1)
 
     # Windows
     def start_windows(self):
@@ -353,6 +362,7 @@ class Radio:
         try:
             self.windows = subprocess.Popen([self.a.windows], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         except OSError as e:
+            self.battery_words = (0, 100, 0, 1)
             return say(e)
         os.set_blocking(self.windows.stdout.fileno(), False)
         self.select.register(self.windows.stdout, selectors.EVENT_READ, self.from_windows)
@@ -371,6 +381,7 @@ class Radio:
             return
         if not data:
             say("radio.exe ended")
+            self.battery_words = self.battery_words or (0, 100, 0, 1)
             self.select.unregister(pipe)
             self.windows = None
             if self.scanning:
@@ -396,6 +407,10 @@ class Radio:
             self.stations.append(rest)
         elif what == "scanned":
             self.send_scans()
+        elif what == "battery":
+            self.battery_words = tuple(map(int, rest[:4]))
+            say("battery: %d %%%s" % (self.battery_words[1], ", charging" if self.battery_words[2] else ""))
+            self.send_battery()
         elif what == "bluetooth":
             self.bluetooth_on = rest[0] == "1"
             say("Bluetooth:", "on" if self.bluetooth_on else "off")
@@ -407,6 +422,20 @@ class Radio:
             for s, link in list(self.links.items()):
                 if link["name"] == rest[0]:
                     self.from_device(s, link, rest[1:])
+
+    # The battery
+    def send_battery(self):
+        if not self.a.battery or not self.battery_words:
+            return
+        try:
+            if not self.battery:
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.settimeout(1)
+                s.connect(self.a.battery)
+                self.battery = s
+            self.battery.sendall(battery_record(*self.battery_words))
+        except OSError:
+            self.battery, self.battery_at = None, time.monotonic() + 0.1
 
     # Wi-Fi
     def connect_wifi(self):
@@ -581,14 +610,17 @@ class Radio:
             link["att"].said(words)
 
     def run(self):
-        self.listen_bluetooth()
+        if self.a.bluetooth:
+            self.listen_bluetooth()
         self.start_windows()
         parent_checks = 0
         while True:
             now = time.monotonic()
-            if not self.wifi and now >= self.connect_at:
+            if self.a.wifi and not self.wifi and now >= self.connect_at:
                 self.connect_wifi()
-            soon = not self.wifi and not self.connect_at
+            if not self.battery and now >= self.battery_at:
+                self.send_battery()
+            soon = (self.a.wifi and not self.wifi and not self.connect_at) or (self.a.battery and not self.battery)
             for key, _ in self.select.select(0.05 if soon else 2):
                 # (one before it may have closed it)
                 if key.fileobj.fileno() >= 0:
@@ -602,8 +634,9 @@ class Radio:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--home", required=True)
-    p.add_argument("--wifi", required=True)
-    p.add_argument("--bluetooth", required=True)
+    p.add_argument("--wifi")
+    p.add_argument("--bluetooth")
+    p.add_argument("--battery")
     p.add_argument("--windows")
     try:
         Radio(p.parse_args()).run()
