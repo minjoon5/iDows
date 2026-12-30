@@ -341,7 +341,7 @@ class Radio:
         self.wifi_words = "1 1 -48 5180 866 0 02D27A000002 69446F7773".split()  # without Windows
         self.last_report, self.wifi_in, self.connect_at = None, b"", 0
         self.stations, self.scanning = [], False
-        self.scanners, self.inquirers, self.links = set(), set(), {}
+        self.scanners, self.links = set(), {}
         self.next_link = 0
         self.bluetooth_on = False
         self.lines = b""
@@ -375,7 +375,7 @@ class Radio:
             self.windows = None
             if self.scanning:
                 self.send_scans()
-            for s in [*self.links, *self.scanners, *self.inquirers]:
+            for s in [*self.links, *self.scanners]:
                 self.drop(s)
             return
         *lines, self.lines = (self.lines + data).split(b"\n")
@@ -403,20 +403,10 @@ class Radio:
             record = bytes.fromhex(rest[0]) + struct.pack("BBb", int(rest[1]), int(rest[2]), int(rest[3])) + unhex(rest[4])
             for s in list(self.scanners):
                 self.give(s, record)
-        elif what == "classic":
-            # (a device's own class has its last two bits clear)
-            record = bytes.fromhex(rest[0]) + self.device_class(rest[1]) + struct.pack("b", int(rest[2])) + unhex(rest[3])
-            for s in list(self.inquirers):
-                self.give(s, record)
         elif what == "gatt":
             for s, link in list(self.links.items()):
                 if link["name"] == rest[0]:
                     self.from_device(s, link, rest[1:])
-
-    @staticmethod
-    def device_class(text):
-        """The least byte first, as HCI has it."""
-        return (int(text, 16) & 0xfffffc).to_bytes(3, "little")
 
     # Wi-Fi
     def connect_wifi(self):
@@ -487,7 +477,10 @@ class Radio:
         # The network that iOS is on is always there, also where Windows tells of none
         w = self.wifi_words
         if w[1] == "1" and not any(w[6].lower() == s[4].lower() for s in self.stations):
-            entries.append(self.entry(int(w[2]), int(w[3]), 1, int(w[5]), unhex(w[7])[:32], unhex(w[6]), b""))
+            # (with the element that tells WPA2's and WPA3's personal kind, else iOS finds its security weak)
+            kind = {3: 2, 4: 8}.get(int(w[5]))
+            rsn = bytes.fromhex("30140100000fac040100000fac040100000fac%02x0000" % kind) if kind else b""
+            entries.append(self.entry(int(w[2]), int(w[3]), 0x11 if rsn else 1, int(w[5]), unhex(w[7])[:32], unhex(w[6]), rsn))
         self.scanning = False
         if self.wifi:
             self.send_wifi(WIFI_SCANS + struct.pack("<II", self.sequence, len(entries)) + b"".join(entries))
@@ -525,10 +518,6 @@ class Radio:
             self.scanners.discard(s)
             if not self.scanners:
                 self.ask("le 0")
-        elif s in self.inquirers:
-            self.inquirers.discard(s)
-            if not self.inquirers:
-                self.ask("classic 0")
         elif s in self.links:
             self.ask("gatt %s close" % self.links.pop(s)["name"])
         self.select.unregister(s)
@@ -567,11 +556,6 @@ class Radio:
                 link = self.links[s]
                 if link["ready"]:
                     link["att"].request(data)
-            elif s in self.scanners and data[:1] == b"I" and self.windows:
-                self.scanners.discard(s)
-                self.inquirers.add(s)
-                if len(self.inquirers) == 1:
-                    self.ask("classic 1")
             elif s in self.scanners and data[:1] == b"G" and len(data) == 8 and self.windows:
                 self.scanners.discard(s)
                 self.next_link += 1
@@ -580,8 +564,8 @@ class Radio:
                     lambda line, name=name: self.ask("gatt %s %s" % (name, line)), lambda pdu, s=s: self.answer(s, pdu))}
                 self.ask("gatt %s open %s %d" % (name, data[1:7].hex(), data[7]))
             else:
-                # Neither a phone's visibility nor its audio connections: Windows gives programs no
-                # such part of Bluetooth
+                # A search for classic devices, a phone's visibility, a connection for audio: Windows
+                # gives programs no such part of Bluetooth, and a device listed could not be connected
                 return self.drop(s)
 
     def from_device(self, s, link, words):

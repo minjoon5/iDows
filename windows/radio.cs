@@ -8,10 +8,9 @@
 //        ap RSSI MHZ CAPABILITY SECURITY BSSID SSID ELEMENTS ... scanned SEQUENCE
 //        bluetooth 0|1
 //        le ADDRESS RANDOM CONNECTABLE RSSI DATA         an advertisement
-//        classic ADDRESS CLASS RSSI NAME                 a device in range
 //        service N UUID / characteristic N PROPERTIES UUID / descriptor N UUID ... ready    of a link L,
 //        value|wrote N STATUS [DATA], notify N DATA, closed                                 `gatt L` first
-//   in   scan SEQUENCE; le 0|1; classic 0|1; gatt L open ADDRESS RANDOM; gatt L read N;
+//   in   scan SEQUENCE; le 0|1; gatt L open ADDRESS RANDOM; gatt L read N;
 //        gatt L write N RESPONSE DATA; gatt L subscribe N 0|1|2; gatt L close
 //
 // SECURITY is kernel/wifi.h's. N counts what was listed, from 0; STATUS is ATT's error, 0 for none.
@@ -28,7 +27,6 @@ using System.Threading.Tasks;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
-using Windows.Devices.Enumeration;
 using Windows.Devices.Radios;
 using Windows.Foundation;
 using Windows.Networking.Connectivity;
@@ -272,7 +270,6 @@ static class Bridge {
 
 static class Blue {
     static BluetoothLEAdvertisementWatcher watcher;
-    static DeviceWatcher classic;
     static readonly Dictionary<string, Link> links = new Dictionary<string, Link>();
 
     public static async Task Watch() {
@@ -327,25 +324,6 @@ static class Blue {
                      Out.Hex(data.ToArray()));
         };
         watcher.Start();
-    }
-
-    static void Tell(string id) {
-        BluetoothDevice.FromIdAsync(id).Done().ContinueWith(t => {
-            if (t.Status != TaskStatus.RanToCompletion || t.Result == null) return;
-            using (var d = t.Result)
-                Out.Line("classic", d.BluetoothAddress.ToString("X12"), d.ClassOfDevice.RawValue.ToString("X6"), -60, Out.Hex(Out.Name(d.Name, 248)));
-        });
-    }
-    public static void Inquiry(bool on) {
-        if (classic != null) {
-            if (classic.Status == DeviceWatcherStatus.Started || classic.Status == DeviceWatcherStatus.EnumerationCompleted) classic.Stop();
-            classic = null;
-        }
-        if (!on) return;
-        classic = DeviceInformation.CreateWatcher(BluetoothDevice.GetDeviceSelectorFromPairingState(false));
-        classic.Added += (w, d) => Tell(d.Id);
-        classic.Updated += (w, d) => { };  // (without one there is no enumeration)
-        classic.Start();
     }
 
     class Link {
@@ -470,7 +448,6 @@ static class Radio {
                 switch (w[0]) {
                     case "scan": Task.Run(() => Wifi.Scan(w[1])); break;
                     case "le": Blue.Advertisements(w[1] == "1"); break;
-                    case "classic": Blue.Inquiry(w[1] == "1"); break;
                     case "gatt": Blue.Gatt(w); break;
                 }
             } catch (Exception e) { Out.Problem(w[0], e); }

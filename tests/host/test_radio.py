@@ -29,7 +29,6 @@ for line in sys.stdin:
     if w[0] == "scan":
         out("ap -52 5180 17 3 A1A2A3A4A5A6 686F6D65 0004686F6D65", "ap -70 2437 1 1 B1B2B3B4B5B6 636166C3A9 -", "scanned " + w[1])
     elif w == ["le", "1"]: out("le C0FFEE000001 1 1 -40 020106")
-    elif w == ["classic", "1"]: out("classic 001122334455 240404 -60 45617273")
     elif w[0] == "gatt" and w[2] == "open":
         out(*("gatt %%s %%s" %% (w[1], x) for x in ("service 0 %s", "characteristic 1 18 %s", "ready")))
     elif w[0] == "gatt" and w[2] == "read": out("gatt %%s value %%s 0 64" %% (w[1], w[3]))
@@ -166,7 +165,7 @@ class RadioTest(unittest.TestCase):
     def test_bluetooth(self):
         self.report(b"home")  # Windows' side is up
         self.assertEqual(self.blue().recv(100).hex(), "c0ffee000001" "0101d8" "020106")
-        self.assertEqual(self.blue(b"I").recv(100), bytes.fromhex("001122334455" "040424" "c4") + b"Ears")
+        self.assertEqual(self.blue(b"I").recv(100), b"")
         self.assertEqual(self.blue(b"V").recv(100), b"")
         device = self.blue(b"G" + bytes.fromhex("c0ffee000001") + b"\1")
         self.assertEqual(device.recv(100), b"Y")
