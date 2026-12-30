@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds windows/radio.cs with the C# compiler that Windows has, as scripts/boot.sh does on a PC, and
+# hears its first lines (the runner has no radios).
+name: Radio
+
+on:
+  push:
+    paths: ['.github/workflows/radio.yml', 'windows/radio.cs', 'windows/radio.rsp']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  radio:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: cmd
+        run: C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /noconfig /out:radio.exe @windows\radio.rsp windows\radio.cs
+      - name: Run
+        shell: python
+        run: |
+          import subprocess, threading, time
+          p = subprocess.Popen(["radio.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+          def later():
+              time.sleep(5)
+              for line in ("scan 5", "le 1", "le 0", "classic 1", "classic 0", "gatt 1 open C0FFEE000001 1"):
+                  p.stdin.write(line + "\n"); p.stdin.flush(); time.sleep(1)
+              time.sleep(8)
+              p.stdin.close()
+          threading.Thread(target=later).start()
+          out = p.stdout.read()
+          print(out)
+          assert p.wait() == 0
+          words = [line.split()[0] for line in out.splitlines()]
+          assert {"wifi", "bluetooth", "scanned"} <= set(words), words
