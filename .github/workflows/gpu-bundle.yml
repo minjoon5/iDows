@@ -59,6 +59,32 @@ jobs:
           path: reims-graphics.tar.gz
           if-no-files-found: error
 
+  # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          DEVELOPER_DIR=$(ls -d /Applications/Xcode_2[67]*.app | sort -V | tail -1)/Contents/Developer
+          export DEVELOPER_DIR
+          scripts/gpu-sources.sh reims-vgpu
+          make -C work/src/reims-vgpu/guest/bundle -j "$(sysctl -n hw.ncpu)" bundle ARCH=arm64e
+          B=$(find work/src/reims-vgpu/guest/bundle/build -type d -name reims-graphics.bundle | head -1)
+          find "$B" -type f -exec ls -l {} +
+          codesign --force --sign - "$B"
+          MAC=$(xcrun --sdk macosx --show-sdk-version)
+          MAC_MIN="${MAC%%.*}.0" scripts/build-dns.sh
+          mkdir out
+          cp -R "$B" build/guest-dns/idroid-dns-mac out/
+          tar -czf mac-graphics.tar.gz -C out .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-graphics
+          path: mac-graphics.tar.gz
+          if-no-files-found: error
+
   release:
     needs: bundle
     if: github.event_name == 'push' && github.ref_type == 'tag'
