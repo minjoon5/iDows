@@ -22,10 +22,10 @@
 #include "vm.h"
 #include "gen/trap_names.inc"
 
-namespace idroid::trap {
+namespace idows::trap {
 namespace {
 
-using namespace idroid::gen;
+using namespace idows::gen;
 
 constexpr uint64_t KERN_SUCCESS = 0;
 constexpr uint64_t KERN_INVALID_ARGUMENT = 4;
@@ -35,12 +35,12 @@ constexpr uint64_t KERN_NOT_SUPPORTED = 46;
 constexpr uint64_t MACH_RCV_INVALID_ARGUMENTS = 0x10004013;
 
 }  // namespace
-}  // namespace idroid::trap
-namespace idroid::mach {
+}  // namespace idows::trap
+namespace idows::mach {
 // Thread ports and reply ports are allocated by the IPC layer.
 uint32_t new_port_name() { return ipc::port_allocate(1); }
-}  // namespace idroid::mach
-namespace idroid::trap {
+}  // namespace idows::mach
+namespace idows::trap {
 namespace {
 
 template <typename T>
@@ -449,4 +449,4 @@ uint64_t mach(Ctx& c, int n, const uint64_t* a) {
   }
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

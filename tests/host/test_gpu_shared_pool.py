@@ -80,7 +80,7 @@ class GpuSharedPoolLifecycleTest(unittest.TestCase):
 
 #include "kernel/gpu_link.h"
 
-namespace idroid {
+namespace idows {
 namespace gpulink {
 inline constexpr uint32_t kShmRpcVersion = 1;
 inline constexpr uint32_t kShmRpcWatchVersion = 2;
@@ -181,10 +181,10 @@ ShmUpgrade attach_shm_rpc(int, bool, bool, gpulink::ShmRpc**, gpulink::ShmRpcWat
 void pool_watch_set_rpc_locked(gpulink::ShmRpcWatch*) {}
 ''' + "\n" + pool_watch_host_step + "\n" + pool_watch_drain_inflight + "\n" + pool_watch_unprotect + "\n" + pool_watch_reset + "\n" + close_pending_locked + "\n" + close_pending + "\n" + send_only + "\n" + exchange + "\n" + take_connection + "\n" + take_ordered + "\n" + before_fork + "\n" + after_fork + "\n" + reset_after_fork + r'''
 }  // namespace gpu
-}  // namespace idroid
+}  // namespace idows
 
 int main() {
-  using namespace idroid::gpu;
+  using namespace idows::gpu;
   // 1. Generation/owner guard: a close + reopen between unmap and send must not reuse
   // the reopened client's socket or dial a new one.
   int pipe_a[2], pipe_b[2];
@@ -197,7 +197,7 @@ int main() {
 
   uint32_t out_gen = 0;
   uint64_t out_owner = 0;
-  idroid::gpulink::ShmRpc* out_rpc = nullptr;
+  idows::gpulink::ShmRpc* out_rpc = nullptr;
   uint32_t stale_gen = 6;
   uint64_t stale_owner = 99;
   assert(take_ordered(&out_gen, &out_owner, &out_rpc, true, &stale_gen, &stale_owner) == -3);
@@ -222,7 +222,7 @@ int main() {
   // 2. Fork lifecycle: child drops inherited writable pool mappings and clears g_pool_blocks
   // without touching parent's mapping or sending PoolGive.
   const size_t kLen = 64 * 1024;
-  char tmpl[] = "/tmp/idroid-pool-fork-XXXXXX";
+  char tmpl[] = "/tmp/idows-pool-fork-XXXXXX";
   int backing = mkstemp(tmpl);
   assert(backing >= 0);
   unlink(tmpl);
@@ -244,15 +244,15 @@ int main() {
   assert(pid >= 0);
   after_fork(pid == 0);
   if (pid == 0) {
-    idroid::vm::g_releases.clear();
+    idows::vm::g_releases.clear();
     reset_after_fork();
     assert(g_watch_fault_inflight.load() == 0);
     assert(g_pool_textures.empty());
     assert(g_watch_page_state[32].load() == kPoolPageNone);
     assert(g_pool_blocks.empty());
-    assert(idroid::vm::g_releases.size() == 1);
-    assert(idroid::vm::g_releases[0].va == reinterpret_cast<uint64_t>(va));
-    assert(idroid::vm::g_releases[0].size == kLen);
+    assert(idows::vm::g_releases.size() == 1);
+    assert(idows::vm::g_releases[0].va == reinterpret_cast<uint64_t>(va));
+    assert(idows::vm::g_releases[0].size == kLen);
     assert(g_dial_calls == 0);
     // Verify the inherited mapping is now PROT_NONE (a probe write via pipe/mincore or mprotect check).
     // Calling msync or checking write via child-of-child SIGSEGV proves it is unmapped/PROT_NONE.
@@ -284,7 +284,7 @@ int main() {
   assert(pipe(send_pipe) == 0);
   // Pre-queue reply with SCM_RIGHTS on sp[1] so exchange() receives it on sp[0].
   {
-    idroid::gpulink::Reply srp{};
+    idows::gpulink::Reply srp{};
     srp.result = 0;
     srp.map_size = kLen;
     srp.scalars_out = 3;
@@ -304,10 +304,10 @@ int main() {
     memcpy(CMSG_DATA(cm), &send_pipe[0], sizeof(int));
     assert(sendmsg(sp[1], &msg, 0) == static_cast<ssize_t>(sizeof srp));
   }
-  idroid::gpulink::Request trq{};
-  trq.magic = idroid::gpulink::kMagic;
-  trq.op = idroid::gpulink::kMethod;
-  idroid::gpulink::Reply trp{};
+  idows::gpulink::Request trq{};
+  trq.magic = idows::gpulink::kMagic;
+  trq.op = idows::gpulink::kMethod;
+  idows::gpulink::Reply trp{};
   std::vector<uint8_t> tbytes;
   int recv_fd = -1;
   assert(exchange(sp[0], trq, nullptr, trp, tbytes, &recv_fd, nullptr, true));
@@ -437,7 +437,7 @@ static int test_mprotect(void* addr, size_t len, int prot) {
 }
 #define mprotect test_mprotect
 
-namespace idroid {
+namespace idows {
 namespace gpulink {
 inline constexpr uint64_t kPoolWatchMaxBytes = 1024ull << 20;
 inline constexpr uint32_t kPoolWatchPages = static_cast<uint32_t>(kPoolWatchMaxBytes >> 12);
@@ -502,7 +502,7 @@ std::map<uint64_t, PoolTextureWatch> g_pool_textures;
 std::vector<uint64_t> g_pool_pending_protect;
 ''' + "\n" + funcs + r'''
 }  // namespace gpu
-}  // namespace idroid
+}  // namespace idows
 #undef mprotect
 
 static void segv_handler(int sig, siginfo_t* si, void*) {
@@ -513,21 +513,21 @@ static void segv_handler(int sig, siginfo_t* si, void*) {
   int pass_sig = sig;
   int pass_code = si->si_code;
 #endif
-  if (idroid::gpu::handle_pool_write_fault(pass_sig, pass_code, 0,
+  if (idows::gpu::handle_pool_write_fault(pass_sig, pass_code, 0,
                                            reinterpret_cast<uint64_t>(si->si_addr)))
     return;
   _exit(99);
 }
 
 int main() {
-  using namespace idroid::gpu;
+  using namespace idows::gpu;
   // On macOS arm64 host pages are 16 KiB (4 x 4 KiB pages); align all test ranges to host page size.
   const size_t hp = static_cast<size_t>(sysconf(_SC_PAGESIZE));
   const size_t blk_size = std::max<size_t>(64 * 1024, hp * 4);
   void* mem = mmap(nullptr, blk_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   assert(mem != MAP_FAILED);
-  auto* rpc = static_cast<idroid::gpulink::ShmRpcWatch*>(
-      mmap(nullptr, sizeof(idroid::gpulink::ShmRpcWatch), PROT_READ | PROT_WRITE,
+  auto* rpc = static_cast<idows::gpulink::ShmRpcWatch*>(
+      mmap(nullptr, sizeof(idows::gpulink::ShmRpcWatch), PROT_READ | PROT_WRITE,
            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
   assert(rpc != MAP_FAILED);
 
@@ -646,8 +646,8 @@ int main() {
         *reinterpret_cast<volatile uint32_t*>(post_fault_addr) = 0x55AA55AAu;
         post_fault_done.store(true, std::memory_order_release);
       });
-      while (idroid::gpu::g_watch_page_state[16].load(std::memory_order_acquire) !=
-             idroid::gpu::kPoolPageCancel) {}
+      while (idows::gpu::g_watch_page_state[16].load(std::memory_order_acquire) !=
+             idows::gpu::kPoolPageCancel) {}
       assert(!post_fault_done.load(std::memory_order_acquire));
     };
     pool_watch_flush_pending_locked();
@@ -677,11 +677,11 @@ int main() {
     delay_done.store(false);
     g_before_mprotect_ro_hook = [](void*, size_t) {
       delay_thread = std::thread([] {
-        assert(idroid::gpu::handle_pool_write_fault(SIGSEGV, SEGV_ACCERR, 0, delay_va));
+        assert(idows::gpu::handle_pool_write_fault(SIGSEGV, SEGV_ACCERR, 0, delay_va));
         delay_done.store(true, std::memory_order_release);
       });
-      while (idroid::gpu::g_watch_page_state[16].load(std::memory_order_acquire) !=
-             idroid::gpu::kPoolPageCancel) {}
+      while (idows::gpu::g_watch_page_state[16].load(std::memory_order_acquire) !=
+             idows::gpu::kPoolPageCancel) {}
       assert(!delay_done.load(std::memory_order_acquire));
     };
     g_pool_watch_need_reprotect.store(true);
@@ -719,16 +719,16 @@ int main() {
     w2_done.store(false);
     g_before_mprotect_ro_hook = [](void*, size_t) {
       race_w1 = std::thread([] {
-        assert(idroid::gpu::prepare_write(race_va, race_len));
+        assert(idows::gpu::prepare_write(race_va, race_len));
         w1_done.store(true, std::memory_order_release);
       });
-      while (idroid::gpu::g_watch_page_state[16].load(std::memory_order_acquire) !=
-             idroid::gpu::kPoolPageCancel) {}
+      while (idows::gpu::g_watch_page_state[16].load(std::memory_order_acquire) !=
+             idows::gpu::kPoolPageCancel) {}
       // Start second prepare_write while page is already in kPoolPageCancel and wait until w2
       // deterministically executes shm_rpc_pause() inside the Cancel wait loop.
       race_w2 = std::thread([] {
         g_tls_pause_counter = &w2_pauses;
-        assert(idroid::gpu::prepare_write(race_va + 64, 64));
+        assert(idows::gpu::prepare_write(race_va + 64, 64));
         g_tls_pause_counter = nullptr;
         w2_done.store(true, std::memory_order_release);
       });
@@ -793,7 +793,7 @@ int main() {
     g_before_mprotect_rw_hook = [](void*, size_t) {
       rw_waiter = std::thread([] {
         g_tls_pause_counter = &rw_waiter_pauses;
-        assert(idroid::gpu::prepare_write(rw_va + 64, 64));
+        assert(idows::gpu::prepare_write(rw_va + 64, 64));
         g_tls_pause_counter = nullptr;
         rw_waiter_done.store(true, std::memory_order_release);
       });
@@ -905,7 +905,7 @@ int main() {
   }
 
   pool_watch_reset_locked(false);
-  munmap(rpc, sizeof(idroid::gpulink::ShmRpcWatch));
+  munmap(rpc, sizeof(idows::gpulink::ShmRpcWatch));
   munmap(mem, blk_size);
   printf("pool watch ok\n");
   return 0;
@@ -940,7 +940,7 @@ int main() {
 #include <cstdio>
 #include <mutex>
 
-namespace idroid::gpulink {
+namespace idows::gpulink {
 inline constexpr uint64_t kPoolWatchMaxBytes = 1024ull << 20;
 inline constexpr uint32_t kPoolWatchPages = static_cast<uint32_t>(kPoolWatchMaxBytes >> 12);
 inline constexpr uint32_t kPoolWatchWords = kPoolWatchPages / 64;
@@ -948,9 +948,9 @@ struct ShmRpcWatch {
   std::atomic<uint64_t> pool_prot[kPoolWatchWords];
   std::atomic<uint64_t> pool_dirty[kPoolWatchWords];
 };
-}  // namespace idroid::gpulink
+}  // namespace idows::gpulink
 
-namespace gpulink = idroid::gpulink;
+namespace gpulink = idows::gpulink;
 
 struct Client {
   gpulink::ShmRpcWatch* watch_rpc = nullptr;

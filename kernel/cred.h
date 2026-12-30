@@ -8,7 +8,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::cred {
+namespace idows::cred {
 
 // (uid_t)-1 and (gid_t)-1: this id of setreuid/setregid is not changed.
 inline constexpr uint32_t kNone = 0xffffffffu;
@@ -86,4 +86,4 @@ inline void change_egid_groups(uint32_t groups[kMaxGroups], uint32_t n, uint32_t
   groups[0] = new_egid;
 }
 
-}  // namespace idroid::cred
+}  // namespace idows::cred

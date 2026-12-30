@@ -6,7 +6,7 @@
 #include <condition_variable>
 #include <mutex>
 
-namespace idroid {
+namespace idows {
 
 // The waiter belongs to the caller. The service thread sets done and detach
 // sets closed under the same mutex. Other replies can signal progress for a
@@ -27,4 +27,4 @@ bool wait_for_control_reply(std::unique_lock<std::mutex>& hold, std::condition_v
   return done;
 }
 
-}  // namespace idroid
+}  // namespace idows

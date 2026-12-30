@@ -3,7 +3,7 @@
 
 #include "hostlink.h"
 
-namespace idroid::hostlink {
+namespace idows::hostlink {
 
 // The panel may report hundreds of absolute positions per refresh. A Mac
 // hover wakes WindowServer and often two applications. Keep the newest
@@ -127,4 +127,4 @@ class PointerPacer {
   Input samples_[kCapacity]{};
 };
 
-}  // namespace idroid::hostlink
+}  // namespace idows::hostlink

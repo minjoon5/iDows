@@ -19,9 +19,9 @@
 #include "proc.h"
 #include "vm.h"
 
-namespace idroid { extern char g_exe_path[1024]; }
+namespace idows { extern char g_exe_path[1024]; }
 
-namespace idroid::trap {
+namespace idows::trap {
 namespace {
 
 // The guest's return addresses: lr, then the frame-pointer chain (frames are in guest
@@ -252,4 +252,4 @@ void guest_crashed(int sig) {
   _exit(128 + sig);
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

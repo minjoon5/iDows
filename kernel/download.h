@@ -9,7 +9,7 @@
 #include <cerrno>
 #include <string_view>
 
-namespace idroid::download {
+namespace idows::download {
 
 // On 24B156 the Downloads service can start and even finish importing a
 // Safari download before WebKit's last write. A clone (even a real reflink)
@@ -53,4 +53,4 @@ inline int snapshot(int fd, struct stat& st) {
   return fstat(fd, &st) == 0 ? 0 : errno;
 }
 
-}  // namespace idroid::download
+}  // namespace idows::download

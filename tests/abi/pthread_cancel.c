@@ -727,7 +727,7 @@ int main(void) {
   // 7h. Blocked in open(..., O_EXLOCK) while another descriptor holds the lock.
   {
     char path[128];
-    snprintf(path, sizeof path, "/tmp/idroid_abi_pc_exlock_%d", (int)getpid());
+    snprintf(path, sizeof path, "/tmp/idows_abi_pc_exlock_%d", (int)getpid());
     unlink(path);
     int holder = open(path, O_RDWR | O_CREAT | O_TRUNC | O_EXLOCK, 0600);
     struct OpenCancelCtx ctx = { path, O_RDONLY | O_EXLOCK, 0 };
@@ -746,7 +746,7 @@ int main(void) {
   // 7i. Blocked in open(fifo, O_RDONLY) on a FIFO with no writer.
   {
     char path[128];
-    snprintf(path, sizeof path, "/tmp/idroid_abi_pc_fifo_%d", (int)getpid());
+    snprintf(path, sizeof path, "/tmp/idows_abi_pc_fifo_%d", (int)getpid());
     unlink(path);
     int mf = mkfifo(path, 0600);
     struct OpenCancelCtx ctx = { path, O_RDONLY, 0 };

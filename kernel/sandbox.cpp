@@ -18,10 +18,10 @@
 #include "shm.h"
 #include "trap.h"
 
-namespace idroid::sandbox {
+namespace idows::sandbox {
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 struct SharedKey {
   uint8_t key[kKeyLen];
@@ -352,4 +352,4 @@ int release_extension(int64_t handle) {
   return g_exts.release(handle) ? 0 : d::ENOENT_;
 }
 
-}  // namespace idroid::sandbox
+}  // namespace idows::sandbox

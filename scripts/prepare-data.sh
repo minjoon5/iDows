@@ -6,12 +6,12 @@
 # Assistant, no lock screen, the daemons of missing hardware off. That is `fwprep data`
 # (tools/fwprep/data.go, which says why each is there), run on the root of scripts/device.sh.
 # It keeps what a boot has made since, and runs before every boot (run.sh).
-# IDROID_LOCKSCREEN=1 leaves the phone's lock screen.
+# IDOWS_LOCKSCREEN=1 leaves the phone's lock screen.
 set -e
 cd "$(dirname "$0")/.."
 . scripts/device.sh
 island_arg=""
-case "${IDROID_ISLAND_FILL:-}" in
+case "${IDOWS_ISLAND_FILL:-}" in
   1|yes) island_arg="-island-fill yes" ;;
   keep)  island_arg="-island-fill keep" ;;
   no)    island_arg="-island-fill no" ;;
@@ -24,4 +24,4 @@ fi
 if grep -q '<string>macOS</string>' "$D/root/System/Library/CoreServices/SystemVersion.plist" 2>/dev/null; then
   exec build/host/fwprep job -root "$D/root"
 fi
-exec build/host/fwprep data -root "$D/root" -ikernel "$IK" ${IDROID_LOCKSCREEN:+-lockscreen} $island_arg
+exec build/host/fwprep data -root "$D/root" -ikernel "$IK" ${IDOWS_LOCKSCREEN:+-lockscreen} $island_arg

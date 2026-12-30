@@ -20,18 +20,18 @@ if [ -z "$*" ]; then TESTS="$TESTS spawncred"; fi
 if [ -z "$*" ]; then TESTS="$TESTS spawnsetsid"; fi
 if [ -z "$*" ]; then TESTS="$TESTS socknosigpipe"; fi
 if [ -z "$*" ]; then TESTS="$TESTS localpeer"; fi
-if [ "${IDROID_PREPARE:-}" != skip ]; then
+if [ "${IDOWS_PREPARE:-}" != skip ]; then
   # The isolated HID tests stage themselves. Only prepare the shared system
   # (which stops a running shell guest) if a test actually needs it.
   for t in $TESTS; do
     case "$t" in hidkeyboard|hidmouse|hidgamepad) continue ;; esac
-    IDROID_PREPARE=only scripts/run.sh || exit 1
+    IDOWS_PREPARE=only scripts/run.sh || exit 1
     break
   done
 fi
 failed=0
 for t in $TESTS; do
-  if guest_out=$(IDROID_PREPARE=skip scripts/run.sh "/usr/local/bin/$t" 2>&1) &&
+  if guest_out=$(IDOWS_PREPARE=skip scripts/run.sh "/usr/local/bin/$t" 2>&1) &&
      printf '%s\n' "$guest_out" | grep -q '^done$'; then
     echo "ok      $t"
   else

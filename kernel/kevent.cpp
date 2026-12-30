@@ -42,10 +42,10 @@
 #include "threads.h"
 #include "vm.h"
 
-namespace idroid::kevent {
+namespace idows::kevent {
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 enum : int16_t {
   EVFILT_READ = -1, EVFILT_WRITE = -2, EVFILT_VNODE = -4, EVFILT_PROC = -5, EVFILT_SIGNAL = -6,
@@ -3386,4 +3386,4 @@ void dump_recent() {
   }
 }
 
-}  // namespace idroid::kevent
+}  // namespace idows::kevent

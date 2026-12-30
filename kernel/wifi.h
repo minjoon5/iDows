@@ -13,7 +13,7 @@
 
 #include "trap.h"
 
-namespace idroid::wifi {
+namespace idows::wifi {
 
 inline constexpr uint32_t kReportMagic = 0x46574449;   // 'IDWF'
 inline constexpr uint32_t kScanMagic = 0x53574449;     // 'IDWS'
@@ -147,4 +147,4 @@ bool is_internal_fd(int fd);
 // Returns true if handled.
 bool handle_ioctl(int fd, uint32_t cmd, uint64_t arg, trap::Sys* out);
 
-}  // namespace idroid::wifi
+}  // namespace idows::wifi

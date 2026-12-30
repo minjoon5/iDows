@@ -68,7 +68,7 @@ void operator delete(void* p, size_t) noexcept { operator delete(p); }
 // The rest of the kernel is not part of this unit: the host hooks iokit.cpp links against
 // are stubbed here; the shared arena and its lock are the real ones (kernel/shm.cpp), and
 // so is path resolution (kernel/path.cpp), which finds the registry.
-namespace idroid {
+namespace idows {
 
 char g_exe_path[1024] = {};
 
@@ -464,9 +464,9 @@ uint32_t io_object_port(uint64_t node) {
 uint64_t kernel_send(uint32_t, uint32_t, const uint8_t*, uint32_t, uint64_t) { return 0; }
 }  // namespace ipc
 
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 // ---- a small OSSerializeBinary writer, for the registry file ------------------------------
 // The format kernel/iokit.cpp reads (tools/fwprep/registry.go writes it): a 0xd3
@@ -2093,7 +2093,7 @@ static void test_package_service(const char* root) {
   snprintf(un.sun_path, sizeof un.sun_path, "%s", sock.c_str());
   if (listener < 0 || bind(listener, reinterpret_cast<sockaddr*>(&un), sizeof un) != 0 || listen(listener, 8) != 0) {
     // Android's shell user may not make a socket in /data/local/tmp. The app's user may
-    // (as it is run with IDROID_TARGET=app), and so may a Linux machine's.
+    // (as it is run with IDOWS_TARGET=app), and so may a Linux machine's.
     if (errno == EACCES || errno == EPERM) {
       printf("skip a package's daemon: no socket may be bound in %s\n", root);
       if (listener >= 0) close(listener);
@@ -3019,7 +3019,7 @@ int main() {
     return 2;
   }
   char dir[path::kMax], file[path::kMax];
-  snprintf(dir, sizeof dir, "%s/System/Library/Caches/idroid", root);
+  snprintf(dir, sizeof dir, "%s/System/Library/Caches/idows", root);
   std::string mk = std::string("mkdir -p ") + dir;
   if (system(mk.c_str()) != 0) {
     fprintf(stderr, "mkdir -p failed\n");
@@ -3054,7 +3054,7 @@ int main() {
       {"children", Val::arrOf({})},
   });
   Val camera = Val::dictOf({
-      {"name", Val("iDroidCamera")}, {"class", Val("AppleCamera")}, {"id", Val(5)},
+      {"name", Val("iDowsCamera")}, {"class", Val("AppleCamera")}, {"id", Val(5)},
       {"planes", Val(1)},
       {"chain", Val::arrOf({Val("AppleCamera"), Val("IOService")})},
   });
@@ -4561,7 +4561,7 @@ int main() {
                  b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
         return std::string("<string>") + buf + "</string>";
       };
-      const std::string idPath = std::string(root) + "/private/var/db/idroid/device-identity";
+      const std::string idPath = std::string(root) + "/private/var/db/idows/device-identity";
       expect("chmod 0000 device-identity", chmod(idPath.c_str(), 0000), 0);
       device_id::init();
       expect("unreadable device-identity sets read_failed and inactive",

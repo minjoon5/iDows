@@ -15,7 +15,7 @@
 #include "../../kernel/codesign_der.h"
 #include "../../kernel/codesign_parse.h"
 
-namespace cp = idroid::trap::codesign_parse;
+namespace cp = idows::trap::codesign_parse;
 
 static int failures;
 
@@ -446,21 +446,21 @@ int main() {
           "RootHide bootstrap binary stays platform binary like rootless /var/jb");
     cp::free_parsed_sig(&no_team);
 
-    // Sideloaded app signed by idroid-installd (team IDROIDAPPS + CS_ADHOC -> Development = 3).
-    auto cd_side = build_codedir(0x20400, 2, "com.sideload.app", true, "IDROIDAPPS", true, cp::kCsAdhocFlag);
+    // Sideloaded app signed by idows-installd (team IDOWSAPPS0 + CS_ADHOC -> Development = 3).
+    auto cd_side = build_codedir(0x20400, 2, "com.sideload.app", true, "IDOWSAPPS0", true, cp::kCsAdhocFlag);
     fd = make_memfd(build_thin_macho(build_superblob({{0, cd_side}})));
     cp::ParsedSig side_sig{};
-    check(fd >= 0 && cp::parse_macho_signature(fd, &side_sig), "IDROIDAPPS sideload signature parses");
+    check(fd >= 0 && cp::parse_macho_signature(fd, &side_sig), "IDOWSAPPS0 sideload signature parses");
     if (fd >= 0) close(fd);
     check(side_sig.cd_flags == cp::kCsAdhocFlag && !cp::is_platform_binary(app_ios, side_sig),
-          "IDROIDAPPS sideloaded app is not platform binary");
+          "IDOWSAPPS0 sideloaded app is not platform binary");
     const uint32_t side_flags = cp::status_flags_for(app_ios, side_sig);
     check((side_flags & 0x02000000u) != 0 &&
               (side_flags & 0x04000000u) == 0 &&
               (side_flags & cp::kCsAdhocFlag) == 0,
-          "IDROIDAPPS app keeps CS_DYLD_PLATFORM and clears CS_PLATFORM_BINARY without CS_ADHOC");
+          "IDOWSAPPS0 app keeps CS_DYLD_PLATFORM and clears CS_PLATFORM_BINARY without CS_ADHOC");
     check(cp::validation_category_for(app_ios, side_sig) == 3u,
-          "IDROIDAPPS app reports XNU DEVELOPMENT validation category (3)");
+          "IDOWSAPPS0 app reports XNU DEVELOPMENT validation category (3)");
     cp::free_parsed_sig(&side_sig);
   }
 

@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <sched.h>
 
-namespace idroid::pthread_cancel {
+namespace idows::pthread_cancel {
 
 // Per-thread cancellation flags (XNU bsd/sys/user.h uthread.uu_flag).
 inline constexpr uint32_t kNotCancelPt = 0x00000004u;    // UT_NOTCANCELPT
@@ -24,7 +24,7 @@ inline constexpr uint32_t kCancelDisable = 0x00000020u;  // UT_CANCELDISABLE
 inline constexpr uint32_t kWakeSent = 0x00000040u;
 inline constexpr uint32_t kWakeInFlightUnit = 0x00000100u;
 inline constexpr uint32_t kWakeInFlightMask = 0xffffff00u;
-// entry.S idroid_cancel_syscall tests `(flags & 0x3c) == 0x08` directly.
+// entry.S idows_cancel_syscall tests `(flags & 0x3c) == 0x08` directly.
 static_assert((kNotCancelPt | kCancel | kCanceled | kCancelDisable) == 0x3cu && kCancel == 0x08u);
 static_assert((kWakeSent & 0x3cu) == 0 && (kWakeInFlightMask & 0x7fu) == 0);
 
@@ -40,7 +40,7 @@ inline constexpr uint32_t kUlfWaitCancelPoint = 0x00020000u;
 // not canceled, and outside any cancellation point.
 inline constexpr uint32_t kInitialFlags = kNotCancelPt;
 
-// Installed by install_signal_handlers() (signals.cpp -> entry.S idroid_cancel_syscall).
+// Installed by install_signal_handlers() (signals.cpp -> entry.S idows_cancel_syscall).
 // Null in standalone host unit tests that do not link entry.S / signals.cpp.
 inline long (*g_cancel_syscall)(const uint32_t* cancel_flags, long num,
                                 long a0, long a1, long a2, long a3, long a4, long a5) = nullptr;
@@ -183,12 +183,12 @@ struct CancelPointGuard {
   CancelPointGuard& operator=(const CancelPointGuard&) = delete;
 };
 
-// True when inside an active CancelPointGuard and entry.S idroid_cancel_syscall is installed.
+// True when inside an active CancelPointGuard and entry.S idows_cancel_syscall is installed.
 inline bool use_cancel_syscall() {
   return __builtin_expect(t_active_cancel_flags != nullptr && g_cancel_syscall != nullptr, 0);
 }
 
-// Issues a raw Linux syscall via entry.S idroid_cancel_syscall with zero lost-wakeup
+// Issues a raw Linux syscall via entry.S idows_cancel_syscall with zero lost-wakeup
 // window before `svc #0`. Translates Linux -errno returns into -1 + errno like libc.
 // `num` must be a call Android's app seccomp filter allows, which is what bionic itself
 // uses (its SYSCALLS.TXT and allowlists): any other kills the process with SIGSYS. On arm64
@@ -204,4 +204,4 @@ inline long raw_or_cancel(long num, long a0 = 0, long a1 = 0, long a2 = 0,
   return r;
 }
 
-}  // namespace idroid::pthread_cancel
+}  // namespace idows::pthread_cancel

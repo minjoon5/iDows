@@ -231,7 +231,7 @@ int main(int argc, char** argv) {
 
   // 2. chflags / fchflags / stat / fstat / getattrlist(ATTR_CMN_FLAGS) + Sandbox 0x105.
   {
-    char tmpl[] = "/tmp/idroid_bootfixes_XXXXXX";
+    char tmpl[] = "/tmp/idows_bootfixes_XXXXXX";
     int fd = mkstemp(tmpl);
     int ok = 0;
     if (fd >= 0) {
@@ -366,7 +366,7 @@ int main(int argc, char** argv) {
 
   // 9. fsync validates fd (no-op on open fd, EBADF on invalid fd) and sync returns cleanly.
   {
-    char tmpl[] = "/tmp/idroid_fsync_XXXXXX";
+    char tmpl[] = "/tmp/idows_fsync_XXXXXX";
     int fd = mkstemp(tmpl);
     int r1 = fd >= 0 ? fsync(fd) : -1;
     errno = 0;
@@ -928,8 +928,8 @@ int main(int argc, char** argv) {
   {
     int writable = 1, enabled = -1;
     size_t size = sizeof enabled;
-    (void)sysctlbyname("kern.idroid.packages", NULL, NULL, &writable, sizeof writable);
-    int ok = sysctlbyname("kern.idroid.packages", &enabled, &size, NULL, 0) == 0 &&
+    (void)sysctlbyname("kern.idows.packages", NULL, NULL, &writable, sizeof writable);
+    int ok = sysctlbyname("kern.idows.packages", &enabled, &size, NULL, 0) == 0 &&
              size == sizeof enabled && !enabled;
     printf("package services disabled: %s\n", ok ? "ok" : "FAIL");
     bad += !ok;

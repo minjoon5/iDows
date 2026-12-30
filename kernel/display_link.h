@@ -6,7 +6,7 @@
 // gives it to SurfaceFlinger as its panel layer's buffer and says when it is off the screen, so
 // the swapchain takes it back.
 //
-// A SOCK_SEQPACKET unix socket the app listens on, in the abstract namespace (IDROID_DISPLAY_LINK_NAME):
+// A SOCK_SEQPACKET unix socket the app listens on, in the abstract namespace (IDOWS_DISPLAY_LINK_NAME):
 // one message a packet, 32-bit little-endian words. An app and a host of different users (a
 // host run from adb's shell) cannot connect to each other; then a relay of the app's user
 // carries the packets and their file descriptors between them (tools/display-relay.c).
@@ -63,11 +63,11 @@
 #pragma once
 #include <stdint.h>
 
-#define IDROID_DISPLAY_LINK_NAME "idroid-display"
+#define IDOWS_DISPLAY_LINK_NAME "idows-display"
 // Only the concurrent companion uses a second endpoint. Standalone watchOS,
 // the shell and other guests continue to use the original display link.
-#define IDROID_COMPANION_DISPLAY_NAME "idroid-display-watch"
-#define IDROID_COMPANION_DISPLAY_ENV "IDROID_COMPANION_DISPLAY"
+#define IDOWS_COMPANION_DISPLAY_NAME "idows-display-watch"
+#define IDOWS_COMPANION_DISPLAY_ENV "IDOWS_COMPANION_DISPLAY"
 
 enum {
   kDisplayBuffer = 0x46424449,    // 'IDBF'

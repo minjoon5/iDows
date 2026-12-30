@@ -4,7 +4,7 @@
 
 #include "trap.h"
 
-namespace idroid::panel {
+namespace idows::panel {
 // The container UUID changes when fwprep stages a system app. A user-installed
 // app can share its executable name, so also check the firmware app identifier.
 inline bool motion_client(const char* path) {
@@ -16,4 +16,4 @@ inline bool motion_client(const char* path) {
   return trap::entitlement(path, "application-identifier", identifier, sizeof identifier) &&
          std::string_view(identifier) == expected;
 }
-}  // namespace idroid::panel
+}  // namespace idows::panel

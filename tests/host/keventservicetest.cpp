@@ -24,7 +24,7 @@
 #include "../../kernel/trap.h"
 
 namespace {
-using namespace idroid;
+using namespace idows;
 struct Event {
   uint64_t id;
   int16_t filter;
@@ -453,7 +453,7 @@ void timeout_validation() {
 }
 }  // namespace
 
-namespace idroid {
+namespace idows {
 // signals.cpp's: no thread here is being ended by thread_terminate.
 bool thread_ending() { return false; }
 int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(void*), void* arg) {
@@ -555,7 +555,7 @@ uint64_t receive_into(uint32_t, uint64_t options, uint64_t buf, uint32_t cap, ui
   std::abort();
 }
 }  // namespace ipc
-}  // namespace idroid
+}  // namespace idows
 
 int main() {
   ownership(kSelf, false, true);

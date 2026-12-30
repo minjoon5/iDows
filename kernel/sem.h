@@ -6,7 +6,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace idroid::sem {
+namespace idows::sem {
 
 // Takes one from *value (sem_wait), or returns EINTR on thread termination.
 int wait(std::atomic<uint32_t>* value);
@@ -17,4 +17,4 @@ int trywait(std::atomic<uint32_t>* value);
 // Adds one and wakes the waiters (sem_post).
 void post(std::atomic<uint32_t>* value);
 
-}  // namespace idroid::sem
+}  // namespace idows::sem

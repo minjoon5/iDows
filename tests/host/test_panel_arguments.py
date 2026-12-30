@@ -126,11 +126,11 @@ class PanelArgumentsTest(unittest.TestCase):
 
     def test_panel_port_must_be_a_port_number(self):
         for value in ("abc", "99999", "0", "-1"):
-            with self.subTest(value=value), patch.dict(os.environ, {"IDROID_PANEL_PORT": value}):
+            with self.subTest(value=value), patch.dict(os.environ, {"IDOWS_PANEL_PORT": value}):
                 with self.assertRaises(SystemExit) as caught:
                     panel.panel_port()
-                self.assertIn("IDROID_PANEL_PORT", str(caught.exception.code))
-        with patch.dict(os.environ, {"IDROID_PANEL_PORT": "27043"}):
+                self.assertIn("IDOWS_PANEL_PORT", str(caught.exception.code))
+        with patch.dict(os.environ, {"IDOWS_PANEL_PORT": "27043"}):
             self.assertEqual(panel.panel_port(), 27043)
 
     def test_missing_argument_prints_the_usage(self):
@@ -149,7 +149,7 @@ class PanelArgumentsTest(unittest.TestCase):
             conn.close()
 
         threading.Thread(target=accept, daemon=True).start()
-        with patch.dict(os.environ, {"IDROID_PANEL_PORT": str(server.getsockname()[1])}):
+        with patch.dict(os.environ, {"IDOWS_PANEL_PORT": str(server.getsockname()[1])}):
             with self.assertRaises(SystemExit) as caught:
                 panel.main(["shot"])
         self.assertEqual(caught.exception.code, panel.__doc__)

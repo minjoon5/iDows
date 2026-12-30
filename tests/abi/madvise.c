@@ -63,7 +63,7 @@ static size_t run(const char* m, size_t pages, char what) {
 
 // A file of `bytes`, its pages as fill() leaves them, and how many of those bytes are still there.
 static int file_of(size_t bytes) {
-  char name[] = "/tmp/idroid-abi-madvise.XXXXXX";
+  char name[] = "/tmp/idows-abi-madvise.XXXXXX";
   int fd = mkstemp(name);
   unlink(name);
   char* b = malloc(page);
@@ -163,9 +163,9 @@ int main(void) {
   ZERO("mapped twice", w, 3 * page, w, 4, NULL);
   REC("mapped twice, the other mapping", "kr=%d pages %s", kr, kr ? "" : look((char*)twice, 4, NULL));
 
-  shm_unlink("/idroid-abi-madvise");
-  int fd = shm_open("/idroid-abi-madvise", O_RDWR | O_CREAT | O_EXCL, 0600);
-  shm_unlink("/idroid-abi-madvise");
+  shm_unlink("/idows-abi-madvise");
+  int fd = shm_open("/idows-abi-madvise", O_RDWR | O_CREAT | O_EXCL, 0600);
+  shm_unlink("/idows-abi-madvise");
   ftruncate(fd, (off_t)(2 * page));
   s = mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   fill(s, 2);

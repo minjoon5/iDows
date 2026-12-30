@@ -37,7 +37,7 @@ void check(bool ok, const char* msg) {
 void silent_say(const char*, ...) {}
 
 const char* kSampleSmaps =
-    "7935400000-7975400000 rw-s 00000000 00:01 4377905 /memfd:idroid-surfaces (deleted)\n"
+    "7935400000-7975400000 rw-s 00000000 00:01 4377905 /memfd:idows-surfaces (deleted)\n"
     "Size:            1048576 kB\n"
     "Rss:               47292 kB\n"
     "Swap:              38624 kB\n"
@@ -53,7 +53,7 @@ const char* kSampleSmaps =
     "Size:               9984 kB\n"
     "Rss:                 980 kB\n"
     "Swap:               3036 kB\n"
-    "7c10eb3000-7c12195000 r-xp 003db000 fe:38 2048632 /data/app/dev.idroid.panel/lib/arm64/libreims_vgpu.so\n"
+    "7c10eb3000-7c12195000 r-xp 003db000 fe:38 2048632 /data/app/dev.idows.panel/lib/arm64/libreims_vgpu.so\n"
     "Size:              19336 kB\n"
     "Rss:               15544 kB\n"
     "Swap:                512 kB\n"
@@ -71,7 +71,7 @@ const char* kSampleSmaps =
     "Swap:                 32 kB\n";
 
 void test_parse_smaps() {
-  const auto vmas = idroid::swap_warm::parse_smaps(kSampleSmaps, 64);
+  const auto vmas = idows::swap_warm::parse_smaps(kSampleSmaps, 64);
   check(vmas.size() == 3,
         "parse_smaps keeps 3 valid private swapped VMAs (excludes MAP_SHARED memfd, /dev, guard, [vvar], <64kB)");
   if (vmas.size() == 3) {
@@ -92,19 +92,19 @@ void test_parse_smaps() {
       "Size:                4 kB\n"
       "Rss:                 4 kB\n"
       "Swap:               64 kB\n";
-  const auto extra = idroid::swap_warm::parse_smaps(extra_smaps, 64);
+  const auto extra = idows::swap_warm::parse_smaps(extra_smaps, 64);
   check(extra.size() == 1, "parse_smaps excludes exact [uprobes] and keeps private /memfd: for pagemap");
   if (extra.size() == 1) {
     check(extra[0].memfd && !extra[0].shared && !extra[0].file_backed,
           "private /memfd: VMA is tagged memfd=true");
-    idroid::swap_warm::Config cfg{};
-    check(!idroid::swap_warm::fallback_eligible(extra[0], cfg),
+    idows::swap_warm::Config cfg{};
+    check(!idows::swap_warm::fallback_eligible(extra[0], cfg),
           "private /memfd: VMA is rejected by fallback_eligible");
   }
 }
 
 void test_collect_swap_runs() {
-  using namespace idroid::swap_warm;
+  using namespace idows::swap_warm;
   const uint64_t entries[] = {
       0,                // hole
       kPmPresent,       // resident
@@ -133,7 +133,7 @@ struct MockWarmCtx {
 };
 
 void test_pagemap_and_fallback() {
-  using namespace idroid::swap_warm;
+  using namespace idows::swap_warm;
   // 1. Pagemap path:
   //    - Large MAP_PRIVATE file-backed mapping (16 MiB) with only 2 swapped private CoW pages:
   //      must inspect pagemap and populate ONLY those 8 KiB via MADV_POPULATE_READ (not
@@ -143,7 +143,7 @@ void test_pagemap_and_fallback() {
   //    - Private anonymous mapping with 2 swapped pages: populates ONLY those 8 KiB.
   MockWarmCtx ctx;
   ctx.smaps =
-      "100000-108000 rw-s 00000000 00:01 1 /memfd:idroid-surfaces (deleted)\n"
+      "100000-108000 rw-s 00000000 00:01 1 /memfd:idows-surfaces (deleted)\n"
       "Size: 32 kB\nRss: 4 kB\nSwap: 16 kB\n"
       "200000-1200000 rw-p 00000000 fe:01 2 /System/Library/Caches/dyld_shared_cache_arm64e\n"
       "Size: 16384 kB\nRss: 4096 kB\nSwap: 8 kB\n"
@@ -232,7 +232,7 @@ void test_pagemap_and_fallback() {
 }
 
 void test_warm_memfd_ranges() {
-  using namespace idroid::swap_warm;
+  using namespace idows::swap_warm;
   static constexpr size_t kPages = 16;
   static constexpr uint64_t kBase = 0x50000000ULL;
   struct MockMemfd {
@@ -536,7 +536,7 @@ void test_cache_warm_and_visibility() {
   };
   hooks.warm_swap = [](const std::atomic<bool>* c, void* raw) {
     auto* h = static_cast<WorkerHarness*>(raw);
-    idroid::swap_warm::Stats s{};
+    idows::swap_warm::Stats s{};
     bool should_block = false;
     {
       std::unique_lock<std::mutex> hold(h->mu);
@@ -563,7 +563,7 @@ void test_cache_warm_and_visibility() {
   };
   hooks.warm_surfaces = [](const std::atomic<bool>* c, void* raw) {
     auto* h = static_cast<WorkerHarness*>(raw);
-    idroid::swap_warm::Stats s{};
+    idows::swap_warm::Stats s{};
     {
       std::lock_guard<std::mutex> hold(h->mu);
       ++h->surface_calls;
@@ -682,7 +682,7 @@ void test_cache_warm_and_visibility() {
   }
 
   // Live self smoke test against real /proc/self/smaps & /proc/self/pagemap.
-  const auto live = idroid::swap_warm::warm_swapped_pages();
+  const auto live = idows::swap_warm::warm_swapped_pages();
   check(!live.cancelled && !live.unsupported, "live warm_swapped_pages runs cleanly on this kernel");
 
   // Cleanup temp tree.

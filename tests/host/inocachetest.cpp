@@ -28,7 +28,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/trap.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_exe_path[1024];
 void logf(const char* fmt, ...) {
@@ -46,9 +46,9 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -212,17 +212,17 @@ static void save_checks(const std::string& dir) {
   check(interrupt(2, 3) && at(src, b) && at(dst, a) && id(src) == original && id(dst) == other,
         "death during cleanup commits both exchanged IDs at the original names");
   const uint32_t tracked = darwin::UF_TRACKED_;
-  check(!syscall(SYS_fsetxattr, dst, "user.idroid.flags", &tracked, sizeof tracked, 0) &&
-            !syscall(SYS_fsetxattr, dst, "user.idroid.docid", &other, sizeof other, 0), "prepare legacy ID");
+  check(!syscall(SYS_fsetxattr, dst, "user.idows.flags", &tracked, sizeof tracked, 0) &&
+            !syscall(SYS_fsetxattr, dst, "user.idows.docid", &other, sizeof other, 0), "prepare legacy ID");
   fail_read = 3;
   result = trap::rename_files(b.c_str(), a.c_str(), 0);
   fail_read = 0;
   check(result.err == darwin::EIO_ && at(src, b) && at(dst, a) && id(dst) == other,
         "failed legacy ID read must not allocate a new ID");
-  check(!syscall(SYS_fsetxattr, dst, "user.idroid.docid", &other, 1, 0) &&
+  check(!syscall(SYS_fsetxattr, dst, "user.idows.docid", &other, 1, 0) &&
             trap::rename_files(b.c_str(), a.c_str(), 0).err == darwin::EIO_ && at(dst, a),
         "reject a short document ID instead of repairing it");
-  check(!syscall(SYS_fremovexattr, dst, "user.idroid.docid") && !id(dst) &&
+  check(!syscall(SYS_fremovexattr, dst, "user.idows.docid") && !id(dst) &&
             !trap::rename_files(b.c_str(), a.c_str(), 0).err && id(src) && id(src) != original && !id(dst),
         "replacement repairs a legacy tracked file with no ID");
   close(dst);

@@ -38,7 +38,7 @@ printf '%s\\0' "$@"
     def invoke(self, args, prepare="skip"):
         result = subprocess.run(
             ["sh", "scripts/run.sh", *args], cwd=self.root, capture_output=True,
-            env={"PATH": "/usr/bin:/bin", "IDROID_PREPARE": prepare},
+            env={"PATH": "/usr/bin:/bin", "IDOWS_PREPARE": prepare},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.decode().split("\0")[:-1]

@@ -54,9 +54,9 @@
 #include "memobj.h"
 #include "vm.h"
 
-using namespace idroid;
+using namespace idows;
 
-namespace idroid {
+namespace idows {
 char g_exe_path[1024];
 bool g_carplay = false;
 }
@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
   if (identity::ios() && !scratch) {
     // MobileGestalt caches its answers, main-screen-width, -height and -scale among them, and
     // rebuilds the cache only for a new build (its CacheVersion), as a phone's screen never
-    // changes. iDroid's does (--phone-display): SpringBoard would lay the home screen out for
+    // changes. This one does (--phone-display): SpringBoard would lay the home screen out for
     // the cached screen (icons of a 320-point layout on a 390-point screen). The cache is
     // dropped when the display, whether it has a Dynamic Island (--dynamic-island, the
     // device tree's shape of it), or the overridden --device-model differs from the last
@@ -410,12 +410,12 @@ int main(int argc, char** argv) {
   umask(0022);
   cpu::init();
   install_signal_handlers();
-  // Load launchdhook-idroid.dylib into PID 1 (/sbin/launchd) on iOS/tvOS when present,
+  // Load launchdhook-idows.dylib into PID 1 (/sbin/launchd) on iOS/tvOS when present,
   // aligning with vphone-cli's LaunchHook -> SystemHook injection chain.
   static std::string launchd_insert_env;
   if (first_pid == 1 && !identity::mac()) {
     char hook_host[path::kMax];
-    if (path::resolve("/usr/lib/launchdhook-idroid.dylib", true, hook_host) == 0 &&
+    if (path::resolve("/usr/lib/launchdhook-idows.dylib", true, hook_host) == 0 &&
         access(hook_host, R_OK) == 0) {
       int insert_idx = -1;
       for (int e = 0; e < nenv; ++e) {
@@ -425,13 +425,13 @@ int main(int argc, char** argv) {
         }
       }
       if (insert_idx >= 0) {
-        if (strstr(envs[insert_idx] + 22, "/usr/lib/launchdhook-idroid.dylib") == nullptr) {
-          launchd_insert_env = std::string("DYLD_INSERT_LIBRARIES=/usr/lib/launchdhook-idroid.dylib:") +
+        if (strstr(envs[insert_idx] + 22, "/usr/lib/launchdhook-idows.dylib") == nullptr) {
+          launchd_insert_env = std::string("DYLD_INSERT_LIBRARIES=/usr/lib/launchdhook-idows.dylib:") +
                                (envs[insert_idx] + 22);
           envs[insert_idx] = launchd_insert_env.c_str();
         }
       } else if (nenv < 31) {
-        envs[nenv++] = "DYLD_INSERT_LIBRARIES=/usr/lib/launchdhook-idroid.dylib";
+        envs[nenv++] = "DYLD_INSERT_LIBRARIES=/usr/lib/launchdhook-idows.dylib";
       }
     }
   }

@@ -21,7 +21,7 @@ import (
 // last written (localeStamp), so a choice made in iOS's own Settings stays until Android's
 // changes.
 
-const localeStamp = "private/var/idroid/locale.json"
+const localeStamp = "private/var/idows/locale.json"
 
 type localeSettings struct {
 	// Only undo a UK sales region set by fwprep, never a pre-existing one.

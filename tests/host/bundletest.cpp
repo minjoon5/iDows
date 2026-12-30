@@ -16,7 +16,7 @@
 #include "../../kernel/darwin.h"
 #include "../../kernel/path.h"
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 static int failures;
 
@@ -37,8 +37,8 @@ int main() {
     perror("mkdtemp");
     return 2;
   }
-  idroid::path::set_root(root.c_str());
-  root = idroid::path::root();  // resolved, as the paths the kernel asks about are
+  idows::path::set_root(root.c_str());
+  root = idows::path::root();  // resolved, as the paths the kernel asks about are
   const std::string app = root + "/private/var/containers/Bundle/Application/ID/A.app";
   const std::string data = root + "/private/var/mobile/Documents";
   // The same names further down, as in a staging tree: no installed app's.

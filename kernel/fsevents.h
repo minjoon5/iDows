@@ -25,7 +25,7 @@
 
 #include "darwin.h"
 
-namespace idroid::fsevents {
+namespace idows::fsevents {
 
 // The ioctls: FSEVENTS_CLONE, _IOW('s', 1, 24 bytes), on the device, and a watcher's own,
 // DEVICE_FILTER, _IOW('s', 100, 12 bytes: its struct is packed to 4), WANT_COMPACT_EVENTS and
@@ -186,4 +186,4 @@ inline void fd_duplicated(int from, int to) {
   if (is_device(from)) note(to);
 }
 
-}  // namespace idroid::fsevents
+}  // namespace idows::fsevents

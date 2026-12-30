@@ -14,7 +14,7 @@
 
 #include "../../kernel/commpage.h"
 
-using namespace idroid;
+using namespace idows;
 
 static int checks = 0;
 static int failures = 0;

@@ -2,7 +2,7 @@
 
 #include "cred.h"
 
-namespace idroid::cred {
+namespace idows::cred {
 
 bool set_ids(Ids& ids, Which which, uint32_t a, uint32_t b, bool privileged) {
   switch (which) {
@@ -39,4 +39,4 @@ void exec_setid(Ids& ids, uint32_t file_id, bool setid_bit) {
   ids.saved = ids.eff;
 }
 
-}  // namespace idroid::cred
+}  // namespace idows::cred

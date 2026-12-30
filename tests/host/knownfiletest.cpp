@@ -8,7 +8,7 @@
 #include <cstdlib>
 #include "../../kernel/loader.cpp"
 
-using namespace idroid::loader;
+using namespace idows::loader;
 
 static void protect_table(int prot) {
   const auto page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));

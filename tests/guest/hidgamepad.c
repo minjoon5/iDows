@@ -306,17 +306,17 @@ static void advanced(int fd) {
                        "4c794ad7-4dc9-4e7c-9c04-8fcfbcd48ec1", "Wireless Controller"};
   device(fd, &dev);
   struct Pad ps = open_pad(&dev, "gamepad1", "ps5");
-  CHECK(number(ps.service, CFSTR("iDroidGamepadFlags")) == dev.flags);
-  CHECK(number(ps.service, CFSTR("iDroidGamepadMotion")) == 1);
-  CHECK(!output(&ps, CFSTR("iDroidGamepadColor"), 0x30abef));
+  CHECK(number(ps.service, CFSTR("iDowsGamepadFlags")) == dev.flags);
+  CHECK(number(ps.service, CFSTR("iDowsGamepadMotion")) == 1);
+  CHECK(!output(&ps, CFSTR("iDowsGamepadColor"), 0x30abef));
   feedback(fd, "IDGC", 1, 0x30abef, 0);
-  CHECK(number(ps.service, CFSTR("iDroidGamepadColor")) == 0x30abef);
-  CHECK(!output(&ps, CFSTR("iDroidGamepadMotion"), 0));
+  CHECK(number(ps.service, CFSTR("iDowsGamepadColor")) == 0x30abef);
+  CHECK(!output(&ps, CFSTR("iDowsGamepadMotion"), 0));
   feedback(fd, "IDGE", 1, 0, 0);
   sensor(fd, 1, 1);
   barrier(fd);
-  CHECK(!IODataQueueDataAvailable(ps.queue) && !number(ps.service, CFSTR("iDroidGamepadMotion")));
-  CHECK(!output(&ps, CFSTR("iDroidGamepadMotion"), 1));
+  CHECK(!IODataQueueDataAvailable(ps.queue) && !number(ps.service, CFSTR("iDowsGamepadMotion")));
+  CHECK(!output(&ps, CFSTR("iDowsGamepadMotion"), 1));
   feedback(fd, "IDGE", 1, 1, 0);
   sensor(fd, 2, NAN);
   sensor(fd, 3, 1);
@@ -335,11 +335,11 @@ static void advanced(int fd) {
   extended(&ps, 0, 0, 0);
   wait_callback();
   struct Pad ds4 = open_pad(&dev, "gamepad1", "ps4");
-  CHECK(!output(&ps, CFSTR("iDroidGamepadColor"), 0x123456));
-  CHECK(!output(&ps, CFSTR("iDroidGamepadMotion"), 0));
+  CHECK(!output(&ps, CFSTR("iDowsGamepadColor"), 0x123456));
+  CHECK(!output(&ps, CFSTR("iDowsGamepadMotion"), 0));
   barrier(fd);
-  CHECK(number(ds4.service, CFSTR("iDroidGamepadColor")) == 0);
-  CHECK(number(ds4.service, CFSTR("iDroidGamepadMotion")) == 1);
+  CHECK(number(ds4.service, CFSTR("iDowsGamepadColor")) == 0);
+  CHECK(number(ds4.service, CFSTR("iDowsGamepadMotion")) == 1);
   dev.vendor = 0x045e;
   dev.product = 0x0b22;
   dev.flags = 1 | 32;
@@ -348,7 +348,7 @@ static void advanced(int fd) {
   struct Pad elite = open_pad(&dev, "gamepad1", "xbox");
   sensor(fd, 1, 1);
   touch(fd, 7);
-  CHECK(!output(&elite, CFSTR("iDroidGamepadColor"), 0x112233));
+  CHECK(!output(&elite, CFSTR("iDowsGamepadColor"), 0x112233));
   barrier(fd);
   CHECK(!IODataQueueDataAvailable(elite.queue));
   for (unsigned i = 1; i <= 8; i <<= 1) {
@@ -434,22 +434,22 @@ int main(int argc, char** argv) {
   feedback(fd, "IDGL", 0, 8, 0);
   light(&b, 3);
   feedback(fd, "IDGL", 3, 8, 0);
-  CHECK(!output(&a, CFSTR("iDroidGamepadMotor"), 0x156));
+  CHECK(!output(&a, CFSTR("iDowsGamepadMotor"), 0x156));
   feedback(fd, "IDGV", 0, 0x5600, 0);
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x3ab));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x3ab));
   feedback(fd, "IDGV", 3, 0xab000000, 0);
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x10267));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x10267));
   feedback(fd, "IDGV", 3, 0xab000000, 0x267);
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0xff00));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0xff00));
   feedback(fd, "IDGV", 3, 0, 0);
   // Consecutive transient writes on different channels must both survive,
   // including when the panel writer wakes only after the second command.
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x10083));
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x101c1));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x10083));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x101c1));
   feedback(fd, "IDGV", 3, 0, 0x83);
   feedback(fd, "IDGV", 3, 0, 0x1c1);
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x2ad));
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x200));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x2ad));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x200));
   struct Header tap = receive(fd, "IDGV");
   CHECK(tap.slot == 3);
   if (tap.a) {
@@ -472,7 +472,7 @@ int main(int argc, char** argv) {
   struct Pad c = open_pad(&other, "gamepad", "mfi");
   CHECK(c.queue != a.queue);
   // The old filter can still have its entry and queue after replacement.
-  CHECK(!output(&a, CFSTR("iDroidGamepadMotor"), 0x2aa));
+  CHECK(!output(&a, CFSTR("iDowsGamepadMotor"), 0x2aa));
   CHECK(!output(&a, CFSTR("LEDMode"), 9));
   light(&a, 2);
   CHECK(!IOServiceClose(a.connection));
@@ -485,7 +485,7 @@ int main(int argc, char** argv) {
   key(&c, 0xb2, 1);
   light(&c, 1);
   feedback(fd, "IDGL", other.slot, 2, 0);
-  CHECK(!output(&c, CFSTR("iDroidGamepadMotor"), 0x41));
+  CHECK(!output(&c, CFSTR("iDowsGamepadMotor"), 0x41));
   feedback(fd, "IDGV", other.slot, 0x41, 0);
 
   // Another connection takes over the same controller. Neither stale reports
@@ -501,7 +501,7 @@ int main(int argc, char** argv) {
   device(fd, &(struct Device){.tag = "IDGD", .slot = 3});
   barrier(fd);
   CHECK(!IODataQueueDataAvailable(b.queue));
-  CHECK(!output(&b, CFSTR("iDroidGamepadMotor"), 0x24a));
+  CHECK(!output(&b, CFSTR("iDowsGamepadMotor"), 0x24a));
   feedback(replacement, "IDGV", 3, 0x4a0000, 0);
   CHECK(!output(&b, CFSTR("LEDMode"), 6));
   feedback(replacement, "IDGL", 3, 1, 0);
@@ -513,7 +513,7 @@ int main(int argc, char** argv) {
   wait_callback();
   CHECK(terminations == 2 && !IOServiceGetMatchingService(0, IOServiceNameMatching("gamepad")));
   // Even if a late motor command is accepted after detach it must not play.
-  output(&c, CFSTR("iDroidGamepadMotor"), 0xee);
+  output(&c, CFSTR("iDowsGamepadMotor"), 0xee);
   barrier(fd);
   close(fd);
   report(replacement, 3, 4 | Home, sticks);

@@ -17,8 +17,8 @@
 
 #include "darwin.h"
 
-namespace idroid::bsd_fd {
-namespace d = idroid::darwin;
+namespace idows::bsd_fd {
+namespace d = idows::darwin;
 
 bool listed_at(const uint8_t* block, size_t used, size_t* at, Listed* out) {
   // Darwin's record: d_ino, d_seekoff, d_reclen, d_namlen, d_type, d_name, 8-aligned.
@@ -130,4 +130,4 @@ int reserve(int fd, int64_t length, int64_t* got) {
   return 0;
 }
 
-}  // namespace idroid::bsd_fd
+}  // namespace idows::bsd_fd

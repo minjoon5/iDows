@@ -175,7 +175,7 @@ func TestJobCmdAddsAdminGroupToPreparedRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dyldDir, "dyld_shared_cache_arm64e"), []byte("not-a-cache"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stampPath := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+	stampPath := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 	if err := os.MkdirAll(filepath.Dir(stampPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestJobCmdAddsAdminGroupToPreparedRoot(t *testing.T) {
 	if sudoInfo.Mode().Perm() != 0o511 {
 		t.Fatalf("prepared sudo perm = %#o, want 0511", sudoInfo.Mode().Perm())
 	}
-	setuidStamp := filepath.Join(root, "System/Library/Caches/idroid/setuid-modes.version")
+	setuidStamp := filepath.Join(root, "System/Library/Caches/idows/setuid-modes.version")
 	if b, err := os.ReadFile(setuidStamp); err != nil || string(b) != "1\n" {
 		t.Fatalf("setuid-modes.version = %q (%v), want 1", b, err)
 	}

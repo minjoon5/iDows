@@ -17,7 +17,7 @@
 
 #include "../../kernel/hostlink.h"
 
-namespace idroid {
+namespace idows {
 namespace identity { bool mac() { return false; } }
 void logf(const char*, ...) {}
 
@@ -28,7 +28,7 @@ int create_host_thread(pthread_t* t, const pthread_attr_t*, void* (*fn)(void*), 
   if (!err) link_thread = *t;
   return err;
 }
-}  // namespace idroid
+}  // namespace idows
 
 static void check(bool ok, const char* what) {
   if (!ok) {
@@ -40,7 +40,7 @@ static void check(bool ok, const char* what) {
 static constexpr uint32_t format[] = {0x55414449, 48000, 2, 16};
 
 static int open_speaker() {
-  int speaker = idroid::hostlink::audio_open(true);
+  int speaker = idows::hostlink::audio_open(true);
   check(speaker >= 0 && write(speaker, format, sizeof format) == sizeof format, "speaker format");
   // Wait until the server has consumed the format, hence tried its first bind.
   int queued;
@@ -53,7 +53,7 @@ static int open_speaker() {
 
 static void close_speaker(int speaker) {
   close(speaker);
-  check(pthread_join(idroid::link_thread, nullptr) == 0, "speaker shutdown");
+  check(pthread_join(idows::link_thread, nullptr) == 0, "speaker shutdown");
 }
 
 static void check_format(int client) {
@@ -71,7 +71,7 @@ static void check_record(int speaker, int client, uint32_t tag) {
 
 // The app's private connection must stay usable across TCP retries.
 static void check_private_connection() {
-  using namespace idroid::hostlink;
+  using namespace idows::hostlink;
   const char* tmp = getenv("TMPDIR");
   if (!tmp || !*tmp) tmp = access("/data/local/tmp", W_OK) == 0 ? "/data/local/tmp" : "/tmp";
   std::string dir = tmp;
@@ -112,9 +112,9 @@ static void check_private_connection() {
 }
 
 int main() {
-  using namespace idroid::hostlink;
+  using namespace idows::hostlink;
   alarm(8);
-  unsetenv("IDROID_PANEL_BIND");
+  unsetenv("IDOWS_PANEL_BIND");
   sockaddr_in sa{};
   sa.sin_family = AF_INET;
   sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);

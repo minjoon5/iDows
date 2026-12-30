@@ -57,7 +57,7 @@ func TestMergePlistPreservesMetadata(t *testing.T) {
 	binary.LittleEndian.PutUint32(owner[4:], 501)
 	var mode [2]byte
 	binary.LittleEndian.PutUint16(mode[:], 0o640)
-	attrs := map[string][]byte{"user.idroid.owner": owner[:], "user.idroid.mode": mode[:]}
+	attrs := map[string][]byte{"user.idows.owner": owner[:], "user.idows.mode": mode[:]}
 	for name, val := range attrs {
 		if err := unix.Setxattr(path, name, val, 0); err != nil {
 			if err == unix.ENOTSUP || err == unix.EOPNOTSUPP || err == unix.ENOSYS {

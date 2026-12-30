@@ -14,7 +14,7 @@
 
 #include "../../kernel/object_list.h"
 
-namespace idroid {
+namespace idows {
 void logf(const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
@@ -22,9 +22,9 @@ void logf(const char* fmt, ...) {
   va_end(ap);
   fputc('\n', stderr);
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 namespace {
 

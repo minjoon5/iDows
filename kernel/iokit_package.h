@@ -37,7 +37,7 @@
 #include "fileport.h"
 #include "path.h"
 
-namespace idroid::iokit_package {
+namespace idows::iokit_package {
 
 inline constexpr uint32_t kMagic = 0x534b4449;  // "IDKS"
 inline constexpr uint32_t kOpen = 1;
@@ -182,4 +182,4 @@ inline int open(const char* guest_socket, const std::string& cls, uint32_t pid, 
   return fd;
 }
 
-}  // namespace idroid::iokit_package
+}  // namespace idows::iokit_package

@@ -7,7 +7,7 @@ import unittest
 
 
 def startup():
-    source = (Path(__file__).resolve().parents[2] / "guest/dns/idroid-dns.c").read_text()
+    source = (Path(__file__).resolve().parents[2] / "guest/dns/idows-dns.c").read_text()
     boot = source[source.index("static int serve_queries(void);"):source.index("static void add_record(")]
     return r"""
 #include <assert.h>

@@ -34,7 +34,7 @@ static unsigned level(double value) {
 @end
 
 // GameController's driver interface (GameControllerIO's _GCDriverClientInterface).
-@interface IDroidGamepadDriver : NSObject {
+@interface IDowsGamepadDriver : NSObject {
     unsigned char levels[4];
     BOOL usesAmplitude;
 }
@@ -42,7 +42,7 @@ static unsigned level(double value) {
 @property uint64_t registryID;
 @end
 
-@implementation IDroidGamepadDriver
+@implementation IDowsGamepadDriver
 // A command: amplitude | motor << 8 (255: all stop) | 0x10000 for a pulse (hostlink.h).
 // gamecontrollerd sends every motor's level at each step of a pattern, changed or not; only
 // changes are passed on (each is a call into the kernel here and a message to the host).
@@ -55,7 +55,7 @@ static unsigned level(double value) {
         levels[motor] = strength;
     }
     unsigned report = strength | (unsigned)(motor & 255) << 8 | (unsigned)pulse << 16;
-    IORegistryEntrySetCFProperty(self.entry, CFSTR("iDroidGamepadMotor"), (__bridge CFNumberRef)@(report));
+    IORegistryEntrySetCFProperty(self.entry, CFSTR("iDowsGamepadMotor"), (__bridge CFNumberRef)@(report));
 }
 - (void)fetchDeviceRegistryIDWithReply:(void (^)(NSNumber *, long long))reply {
     usesAmplitude = [property(self.entry, CFSTR("GameControllerCategory")) isEqualToString:@"switch"];
@@ -79,26 +79,26 @@ static unsigned level(double value) {
 // GameControllerIO exports the reply objects as XPC services. Their client interfaces
 // have no callbacks; read back the registry state even after gamecontrollerd restarts.
 - (void)connectToLightServiceWithClient:(id)client reply:(void (^)(id, NSError *))reply {
-    unsigned flags = [property(self.entry, CFSTR("iDroidGamepadFlags")) unsignedIntValue];
+    unsigned flags = [property(self.entry, CFSTR("iDowsGamepadFlags")) unsignedIntValue];
     reply((flags & RGBLight) ? self : nil, nil);
 }
 - (void)readLightWithReply:(void (^)(float, float, float))reply {
-    unsigned rgb = [property(self.entry, CFSTR("iDroidGamepadColor")) unsignedIntValue];
+    unsigned rgb = [property(self.entry, CFSTR("iDowsGamepadColor")) unsignedIntValue];
     reply((rgb >> 16) / 255.f, ((rgb >> 8) & 255) / 255.f, (rgb & 255) / 255.f);
 }
 - (void)updateLightWithRed:(float)red green:(float)green blue:(float)blue {
     unsigned rgb = level(red) << 16 | level(green) << 8 | level(blue);
-    IORegistryEntrySetCFProperty(self.entry, CFSTR("iDroidGamepadColor"), (__bridge CFNumberRef)@(rgb));
+    IORegistryEntrySetCFProperty(self.entry, CFSTR("iDowsGamepadColor"), (__bridge CFNumberRef)@(rgb));
 }
 - (void)connectToMotionServiceWithClient:(id)client reply:(void (^)(id, NSError *))reply {
-    unsigned flags = [property(self.entry, CFSTR("iDroidGamepadFlags")) unsignedIntValue];
+    unsigned flags = [property(self.entry, CFSTR("iDowsGamepadFlags")) unsignedIntValue];
     reply((flags & (Accelerometer | Gyroscope)) ? self : nil, nil);
 }
 - (void)readSensorsActiveWithReply:(void (^)(BOOL))reply {
-    reply([property(self.entry, CFSTR("iDroidGamepadMotion")) boolValue]);
+    reply([property(self.entry, CFSTR("iDowsGamepadMotion")) boolValue]);
 }
 - (void)updateSensorsActive:(BOOL)active {
-    IORegistryEntrySetCFProperty(self.entry, CFSTR("iDroidGamepadMotion"), (__bridge CFNumberRef)@((unsigned)active));
+    IORegistryEntrySetCFProperty(self.entry, CFSTR("iDowsGamepadMotion"), (__bridge CFNumberRef)@((unsigned)active));
 }
 
 // No Android adaptive trigger transport. Trigger rumble motors are ordinary haptic
@@ -111,13 +111,13 @@ static unsigned level(double value) {
 - (void)connectToGenericDeviceDriverConfigurationServiceWithClient:(id)client reply:(void (^)(id, NSError *))reply { reply(nil, nil); }
 @end
 
-@interface IDroidGamepadOutput : NSObject
+@interface IDowsGamepadOutput : NSObject
 @property(copy) dispatch_block_t cancellation;
-@property IDroidGamepadDriver *driver;
+@property IDowsGamepadDriver *driver;
 @property NSXPCConnection *connection;
 @end
 
-@implementation IDroidGamepadOutput
+@implementation IDowsGamepadOutput
 + (void)load {
     // IOHIDServiceFilterCreateWithClass requires the system's HIDServiceFilter protocol.
     class_addProtocol(self, objc_getProtocol("HIDServiceFilter"));
@@ -128,7 +128,7 @@ static unsigned level(double value) {
 }
 - (instancetype)initWithService:(id)service {
     self = [super init];
-    _driver = [IDroidGamepadDriver new];
+    _driver = [IDowsGamepadDriver new];
     _driver.entry = IOHIDServiceGetService(service);
     uint64_t registryID = 0;
     IORegistryEntryGetRegistryEntryID(_driver.entry, &registryID);
@@ -162,7 +162,7 @@ static unsigned level(double value) {
     c.exportedInterface = client();
     c.exportedObject = self.driver;
     __weak NSXPCConnection *weak = c;
-    IDroidGamepadDriver *driver = self.driver;
+    IDowsGamepadDriver *driver = self.driver;
     c.interruptionHandler = ^{  // gamecontrollerd started again: check in with it again
         [driver output:255 intensity:0 pulse:NO];
         [[weak remoteObjectProxy] driverCheckIn];

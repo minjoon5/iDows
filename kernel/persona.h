@@ -12,7 +12,7 @@
 
 #include "proc.h"
 
-namespace idroid {
+namespace idows {
 
 // The system proxy persona this kernel makes itself, with uid 0. launchd makes its own and puts
 // no process of a booted iPhone in this one; were it no user's, as launchd's is, launchd would
@@ -50,4 +50,4 @@ inline uint32_t persona_for_receiver(const uint8_t (*info)[348], int n, uint32_t
   return may_adopt && (own_uid == kNoUser || own_uid == sent_uid) ? sent : own;
 }
 
-}  // namespace idroid
+}  // namespace idows

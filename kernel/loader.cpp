@@ -38,7 +38,7 @@
 #include "trap.h"
 #include "vm.h"
 
-namespace idroid::loader {
+namespace idows::loader {
 
 SharedCache g_cache;
 uint32_t g_platform = 2;  // PLATFORM_IOS by default; updated from LC_BUILD_VERSION
@@ -467,8 +467,8 @@ void restore_metal_compositor() {
 // before fwprep kept it) stays as it is, drawn on the CPU. Where the window server is kept
 // from the GPU (--gpu-not backboardd: a GPU that draws for the apps alone), the words are
 // those of fwprep's second file, which has all but the window server's (appsRestoreFile).
-// With software compositing, idroid-cpu supplies this cache's fallbacks;
-// for a phone process without Metal, idroid-cpu-apps supplies app fallbacks. idroid-always is
+// With software compositing, idows-cpu supplies this cache's fallbacks;
+// for a phone process without Metal, idows-cpu-apps supplies app fallbacks. idows-always is
 // for what a system needs with a GPU too (HEVC has no encoder: a wallpaper is saved as PNG).
 // Their terminators keep a short read from installing a partial overlay.
 struct CacheWord { uint64_t addr; uint32_t word; };
@@ -487,8 +487,8 @@ int read_cache_words(const char* host_dir, const char* file, CacheWord (&words)[
   ssize_t n = read(fd, text, sizeof text - 1);
   close(fd);
   if (n < 38 || n == sizeof(text) - 1 || memchr(text, 0, n)) return 0;
-  if (strcmp(file, "idroid-cpu") == 0 || strcmp(file, "idroid-cpu-apps") == 0 ||
-      strcmp(file, "idroid-always") == 0) {
+  if (strcmp(file, "idows-cpu") == 0 || strcmp(file, "idows-cpu-apps") == 0 ||
+      strcmp(file, "idows-always") == 0) {
     if (memcmp(text + n - 4, "end\n", 4) != 0) return 0;
     n -= 4;
   }
@@ -545,7 +545,7 @@ uint64_t cache_identity(const char* host_dir) {
   if (!d) return all;
   while (dirent* e = readdir(d)) {
     struct stat st;
-    if ((!is_cache_file(e->d_name) && strncmp(e->d_name, "idroid-", 7) != 0) || fstatat(dirfd(d), e->d_name, &st, 0) != 0)
+    if ((!is_cache_file(e->d_name) && strncmp(e->d_name, "idows-", 6) != 0) || fstatat(dirfd(d), e->d_name, &st, 0) != 0)
       continue;
     uint64_t one = 0xCBF29CE484222325;
     for (const char* c = e->d_name; *c; ++c) one = (one ^ static_cast<unsigned char>(*c)) * 0x100000001B3;
@@ -565,7 +565,7 @@ void share_cache_code(const char* host_dir) {
   static std::vector<uint64_t> varying;  // (kept over a fork and an exec: there is one cache)
   if (varying.empty()) {
     for (const auto& w : kCompositorWords) varying.push_back(w.addr);
-    for (const char* file : {"idroid-restore", "idroid-restore-apps", "idroid-cpu", "idroid-always", "idroid-cpu-apps"}) {
+    for (const char* file : {"idows-restore", "idows-restore-apps", "idows-cpu", "idows-always", "idows-cpu-apps"}) {
       CacheWord words[kMaxCacheWords];
       const int count = read_cache_words(host_dir, file, words);
       for (int i = 0; i < count; i++) varying.push_back(words[i].addr);
@@ -675,15 +675,15 @@ void map_shared_cache(const char* guest_dir) {
     // looks before it writes). macOS has no CPU-only QuartzCore patches to undo.
     if (identity::ios()) restore_metal_compositor();
     else if (!identity::mac())
-      apply_cache_words(host, gpu::kept_from("backboardd") ? "idroid-restore-apps" : "idroid-restore");
+      apply_cache_words(host, gpu::kept_from("backboardd") ? "idows-restore-apps" : "idows-restore");
   }
   // Even GPU-backed extensions send their snapshots to the CPU window server.
   if (identity::ios() && (!gpu::present() || gpu::kept_from("backboardd"))) {
-    apply_cache_words(host, "idroid-cpu");
+    apply_cache_words(host, "idows-cpu");
   }
-  if (identity::ios()) apply_cache_words(host, "idroid-always");
+  if (identity::ios()) apply_cache_words(host, "idows-always");
   g_cache_cpu_apps = needs_cpu_apps();
-  if (g_cache_cpu_apps) apply_cache_words(host, "idroid-cpu-apps");
+  if (g_cache_cpu_apps) apply_cache_words(host, "idows-cpu-apps");
   make_dynamic_region(guest_dir);
   if (g_cache.dynamic_offset && g_cache.dynamic_size) {
     uint64_t daddr = g_cache.base + g_cache.dynamic_offset;
@@ -1203,4 +1203,4 @@ uint64_t build_stack(const Image& exe, const char* guest_path, int argc, const c
   return sp;
 }
 
-}  // namespace idroid::loader
+}  // namespace idows::loader

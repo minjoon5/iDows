@@ -110,7 +110,7 @@ func TestArchiveEntries(t *testing.T) {
 }
 
 func TestPBZReader(t *testing.T) {
-	data := bytes.Repeat([]byte("iDroid "), 1000)
+	data := bytes.Repeat([]byte("iDows "), 1000)
 	r, err := newPBZReader(bytes.NewReader(pbzStored('m', data, 256)), func(byte, []byte, []byte) error {
 		return errors.New("stored blocks are not decoded")
 	}, 4)

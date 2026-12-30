@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Sourced by the GPU scripts (bash): where things are.
-#   IDROID_GPU_SRC  the directory holding the reims-vgpu and metal2vulkan working copies,
+#   IDOWS_GPU_SRC  the directory holding the reims-vgpu and metal2vulkan working copies,
 #                   side by side (default work/src; scripts/gpu-sources.sh makes them)
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-GPU_SRC=${IDROID_GPU_SRC:-$REPO/work/src}
+GPU_SRC=${IDOWS_GPU_SRC:-$REPO/work/src}
 RVG=$GPU_SRC/reims-vgpu
 M2V=$GPU_SRC/metal2vulkan
 GPU_OUT=$REPO/build/gpu
@@ -27,6 +27,6 @@ gpu_check_m2v() {
     echo "gpu:   The name matters: reims-vgpu's patch series points Cargo at" >&2
     echo "gpu:   ../metal2vulkan/crates/…, and with any other name Cargo builds the" >&2
     echo "gpu:   pinned git source instead of the patched working copy." >&2
-    echo "gpu:   Rename it to metal2vulkan, or point IDROID_GPU_SRC at its parent." >&2
+    echo "gpu:   Rename it to metal2vulkan, or point IDOWS_GPU_SRC at its parent." >&2
     return 1
 }

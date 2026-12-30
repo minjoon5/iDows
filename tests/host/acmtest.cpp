@@ -48,7 +48,7 @@ std::vector<uint8_t> request(const std::vector<uint32_t>& input,
 // The answer's length, or -1 for a request refused.
 long answer(const std::vector<uint8_t>& v, size_t size) {
   uint32_t length = 0xffffffff;
-  return idroid::acm::sep_control(v.data(), size, length) ? static_cast<long>(length) : -1;
+  return idows::acm::sep_control(v.data(), size, length) ? static_cast<long>(length) : -1;
 }
 long answer(const std::vector<uint8_t>& v) { return answer(v, v.size()); }
 
@@ -63,7 +63,7 @@ std::vector<uint8_t> verify(const char* policy) {
 }
 
 bool owner(const std::vector<uint8_t>& v, size_t size) {
-  return idroid::acm::device_owner_policy(v.data(), size);
+  return idows::acm::device_owner_policy(v.data(), size);
 }
 bool owner(const std::vector<uint8_t>& v) { return owner(v, v.size()); }
 
@@ -100,7 +100,7 @@ std::vector<uint8_t> acl_request(uint8_t cmd, const std::vector<uint8_t>& constr
 const uint8_t* text(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
 
 void password_primitives() {
-  using namespace idroid::aks::crypto;
+  using namespace idows::aks::crypto;
   std::vector<uint8_t> out(64);
   sha512(text("abc"), 3, out.data());
   check(out == unhex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
@@ -130,7 +130,7 @@ void password_primitives() {
 }
 
 void password_records() {
-  using namespace idroid::acm;
+  using namespace idows::acm;
   // A password a Mac's sheet sealed, "darwin", with the seed and context of tiann/iDroid#3998.
   const auto seed = unhex("4a0f06a22d9a2a3849ab7a6aefa3f346c974f764ac5d33c2aa2ae30c911a295b");
   auto context = unhex("35d692dc4d460e98848f9ee9a2209b5b");
@@ -175,9 +175,9 @@ void password_records() {
 
 // What coreauthd sends for one sheet: the answers, with "correct horse" the password taken.
 struct Sheet {
-  idroid::acm::Contexts contexts;
+  idows::acm::Contexts contexts;
   std::vector<uint8_t> id = std::vector<uint8_t>(16, 0x11), out;
-  using Answer = idroid::acm::Contexts::Answer;
+  using Answer = idows::acm::Contexts::Answer;
 
   Answer send(uint8_t command, const std::vector<uint8_t>& body, uint32_t room = 128) {
     std::vector<uint8_t> v = {'D', 'R', 'C', 'S', command, 0, 0, 2};
@@ -197,8 +197,8 @@ struct Sheet {
     uint8_t key[32];
     std::vector<uint8_t> sealed(1 + 16 + password.size() + 16, 0x5a);
     sealed[0] = 2;
-    idroid::acm::transport_key(out.data(), id.data(), key);
-    idroid::aks::crypto::aes256_gcm(key, sealed.data() + 1, 16, text(password.c_str()), password.size(), false,
+    idows::acm::transport_key(out.data(), id.data(), key);
+    idows::aks::crypto::aes256_gcm(key, sealed.data() + 1, 16, text(password.c_str()), password.size(), false,
                                     sealed.data() + 17, sealed.data() + 17 + password.size());
     std::vector<uint8_t> body;
     add(body, 7);
@@ -251,11 +251,11 @@ void password_sheet() {
         "the pool of disposable contexts has room");
   check(s.send(0x19, {16, 0, 0, 0}) == Answer::kNotMine, "other variables are answered as before");
 
-  for (size_t i = 0; i <= idroid::acm::Contexts::kMax; ++i) {
+  for (size_t i = 0; i <= idows::acm::Contexts::kMax; ++i) {
     s.id.assign(16, static_cast<uint8_t>(i));
     s.contexts.add(s.id.data(), seed.data());
   }
-  check(s.contexts.size() == idroid::acm::Contexts::kMax, "no more contexts than the limit");
+  check(s.contexts.size() == idows::acm::Contexts::kMax, "no more contexts than the limit");
   s.give("correct horse");
   check(s.satisfied(), "and the newest is one of them");
 }
@@ -265,10 +265,10 @@ void password_sheet() {
 int main() {
   const auto v16 = env_var(16), v20 = env_var(20), v69 = env_var(69);
   check(v16.size() == 12, "GetEnvironmentVariable request is 12 bytes");
-  check(idroid::acm::absent_env_variable(v16.data(), v16.size()), "preboot variable 16 is absent");
-  check(idroid::acm::absent_env_variable(v20.data(), v20.size()), "preboot variable 20 is absent");
-  check(!idroid::acm::absent_env_variable(v69.data(), v69.size()), "pool info variable 69 keeps zero reply");
-  check(!idroid::acm::absent_env_variable(v16.data(), 8), "truncated env variable request is not absent");
+  check(idows::acm::absent_env_variable(v16.data(), v16.size()), "preboot variable 16 is absent");
+  check(idows::acm::absent_env_variable(v20.data(), v20.size()), "preboot variable 20 is absent");
+  check(!idows::acm::absent_env_variable(v69.data(), v69.size()), "pool info variable 69 keeps zero reply");
+  check(!idows::acm::absent_env_variable(v16.data(), 8), "truncated env variable request is not absent");
 
   const auto policy = verify("DeviceOwnerAuthentication");
   check(policy.size() == 59, "the device owner's request is the 59 bytes seen");
@@ -276,8 +276,8 @@ int main() {
   check(owner(verify("DeviceOwnerAuthenticationWithBiometrics")), "and with biometrics");
   check(!owner(verify("DeviceRegistration")), "another policy is not");
   check(!owner(policy, 24) && !owner(policy, 49), "a name cut short is refused");
-  const auto* reply = idroid::acm::kUnsatisfiedPasscode;
-  check(sizeof idroid::acm::kUnsatisfiedPasscode == 24, "verdict, header and data: 24 bytes");
+  const auto* reply = idows::acm::kUnsatisfiedPasscode;
+  check(sizeof idows::acm::kUnsatisfiedPasscode == 24, "verdict, header and data: 24 bytes");
   check(reply[0] == 0, "the policy is not satisfied");
   check(reply[1] == 1 && reply[4] == 4, "a passcode requirement with 4 bytes of data");
 
@@ -296,7 +296,7 @@ int main() {
   check(answer(bad) == -1, "a parameter longer than the request is refused");
 
   // External-form lookup (0x12 / 0x25)
-  using namespace idroid::acm;
+  using namespace idows::acm;
   std::vector<uint8_t> ext = {'D', 'R', 'C', 'S', 0x12, 0, 0, 2};
   ext.resize(24, 0);
   bool non_zero = true;

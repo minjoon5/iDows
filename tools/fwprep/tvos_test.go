@@ -41,7 +41,7 @@ func TestTVRegistry(t *testing.T) {
 				"VendorID":               vNum(0x004C),
 				"ProductID":              vNum(0x0314),
 				"Transport":              vStr("BluetoothLowEnergy"),
-				"PhysicalDeviceUniqueID": vStr("IDROID-SIRI-REMOTE-001"),
+				"PhysicalDeviceUniqueID": vStr("IDOWS-SIRI-REMOTE-001"),
 			} {
 				if v, _ := n.props.get(key); v != want {
 					t.Errorf("touchpad %s = %v, want %v", key, v, want)
@@ -60,7 +60,7 @@ func TestTVRegistry(t *testing.T) {
 				"VendorID":               vNum(0x004C),
 				"ProductID":              vNum(0x0314),
 				"Transport":              vStr("BluetoothLowEnergy"),
-				"PhysicalDeviceUniqueID": vStr("IDROID-SIRI-REMOTE-001"),
+				"PhysicalDeviceUniqueID": vStr("IDOWS-SIRI-REMOTE-001"),
 			} {
 				if v, _ := n.props.get(key); v != want {
 					t.Errorf("buttons %s = %v, want %v", key, v, want)
@@ -186,12 +186,12 @@ func TestTVInstallerJob(t *testing.T) {
 	}
 	lds := map[string]any{}
 	if ownJobs(root, lds) {
-		t.Fatal("tvOS root without idroid-installd should not add installer job")
+		t.Fatal("tvOS root without idows-installd should not add installer job")
 	}
 	if _, ok := lds[installerJobKey]; ok {
 		t.Fatal("unexpected installer job without binary")
 	}
-	bin := filepath.Join(root, "usr/libexec/idroid-installd")
+	bin := filepath.Join(root, "usr/libexec/idows-installd")
 	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestTVInstallerJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !ownJobs(root, lds) {
-		t.Fatal("tvOS root with idroid-installd should add installer job")
+		t.Fatal("tvOS root with idows-installd should add installer job")
 	}
 	if _, ok := lds[installerJobKey]; !ok {
 		t.Fatal("installer job missing when binary exists")
@@ -207,45 +207,45 @@ func TestTVInstallerJob(t *testing.T) {
 	if ownJobs(root, lds) {
 		t.Fatal("second ownJobs call should be a no-op")
 	}
-	// Staging idroid-dns hands com.apple.dnssd.service from mDNSResponder to dev.idroid.dns.
+	// Staging idows-dns hands com.apple.dnssd.service from mDNSResponder to dev.idows.dns.
 	mdnsServices := map[string]any{"com.apple.dnssd.service": true, "com.apple.mDNSResponder.control": true}
 	lds[mdnsJobKey] = map[string]any{"Label": "com.apple.mDNSResponder", "MachServices": mdnsServices}
-	dnsBin := filepath.Join(root, "usr/libexec/idroid-dns")
+	dnsBin := filepath.Join(root, "usr/libexec/idows-dns")
 	if err := os.WriteFile(dnsBin, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if !ownJobs(root, lds) {
-		t.Fatal("tvOS root with idroid-dns should add dns job")
+		t.Fatal("tvOS root with idows-dns should add dns job")
 	}
 	if _, ok := lds[dnsJobKey]; !ok {
-		t.Fatal("dns job missing when idroid-dns exists")
+		t.Fatal("dns job missing when idows-dns exists")
 	}
 	if mdnsServices["com.apple.dnssd.service"] != nil {
 		t.Fatal("mDNSResponder still owns com.apple.dnssd.service")
 	}
-	// Staging unified idroid-daemon replaces legacy jobs and keeps com.apple.dnssd.service.
-	daemonBin := filepath.Join(root, "usr/libexec/idroid-daemon")
+	// Staging unified idows-daemon replaces legacy jobs and keeps com.apple.dnssd.service.
+	daemonBin := filepath.Join(root, "usr/libexec/idows-daemon")
 	if err := os.WriteFile(daemonBin, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if !ownJobs(root, lds) {
-		t.Fatal("tvOS root with idroid-daemon should replace legacy jobs")
+		t.Fatal("tvOS root with idows-daemon should replace legacy jobs")
 	}
 	job, ok := lds[daemonJobKey].(map[string]any)
 	if !ok {
-		t.Fatal("unified daemon job missing when idroid-daemon exists")
+		t.Fatal("unified daemon job missing when idows-daemon exists")
 	}
 	if job["UserName"] != "root" {
 		t.Fatalf("daemon UserName = %v, want root", job["UserName"])
 	}
 	if _, ok := lds[installerJobKey]; ok {
-		t.Fatal("legacy installer job not removed after idroid-daemon staged")
+		t.Fatal("legacy installer job not removed after idows-daemon staged")
 	}
 	if _, ok := lds[dnsJobKey]; ok {
-		t.Fatal("legacy dns job not removed after idroid-daemon staged")
+		t.Fatal("legacy dns job not removed after idows-daemon staged")
 	}
 	if ownJobs(root, lds) {
-		t.Fatal("second ownJobs call with idroid-daemon should be a no-op")
+		t.Fatal("second ownJobs call with idows-daemon should be a no-op")
 	}
 }
 

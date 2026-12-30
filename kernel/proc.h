@@ -14,7 +14,7 @@
 
 struct rusage;
 
-namespace idroid::proc {
+namespace idows::proc {
 
 // Sets up the process table with the first process (pid 1, task 0).
 void init_first(int32_t pid);
@@ -103,7 +103,7 @@ int read_spawn_attr(uint64_t attr, uint64_t attr_size, uint8_t out[16], uint32_t
 // for a size mismatch, EPERM when !privileged, EFAULT on copy_in failure, or EINVAL when
 // POSIX_SPAWN_POSIX_CRED_GROUPS names more than 16 groups.
 int read_spawn_posix_cred(uint64_t addr, uint64_t size, bool privileged,
-                          idroid::cred::SpawnPosixCred* out, bool* present);
+                          idows::cred::SpawnPosixCred* out, bool* present);
 
 // Resolves the executable path for posix_spawn, copying and validating guest
 // _posix_spawn_file_actions via trap::copy_in and applying PSFA_CHDIR sequentially.
@@ -616,9 +616,9 @@ Cred& cred();
 int set_groups(const uint32_t* gids, uint32_t n);
 // Apply validated _posix_spawn_posix_cred_info overrides (gid, groups, uid) to `cr`.
 // Caller holds the process table lock (or operates on an unpublished child credential).
-void adopt_posix_cred(Cred& cr, const idroid::cred::SpawnPosixCred& info);
+void adopt_posix_cred(Cred& cr, const idows::cred::SpawnPosixCred& info);
 // Decide and commit under the process lock; result is the selected credential after commit.
-bool set_ids(bool gid, idroid::cred::Which which, uint32_t a, uint32_t b, Cred* result);
+bool set_ids(bool gid, idows::cred::Which which, uint32_t a, uint32_t b, Cred* result);
 inline constexpr uint32_t kAuthIdNone = UINT32_MAX - 100;  // Darwin KAUTH_UID_NONE / KAUTH_GID_NONE
 // settid: the calling thread takes uid/gid as its identity, or goes back to the
 // process's when uid is kAuthIdNone. Returns 0 or a Darwin errno.
@@ -669,7 +669,7 @@ bool sandbox_bypass_of_pid(int32_t pid);
 // Whether the managed opt-in ElleKit tweak injector was applied to this process by ikernel.
 bool tweak_injected(int32_t pid);
 // Once, in the first process and after init_first: reads the daemons tweaks ask to be loaded
-// into (with --tweaks; /System/Library/Caches/idroid/tweak-daemons, which fwprep writes).
+// into (with --tweaks; /System/Library/Caches/idows/tweak-daemons, which fwprep writes).
 void load_tweak_daemons();
 // The sandbox data container path of a process (empty if uncontainerized).
 bool set_container(int32_t pid, const char* path);
@@ -744,4 +744,4 @@ int task_suspend_resume(int task, bool suspend);
 int darwin_signal_to_linux(int sig);
 int linux_signal_to_darwin(int sig);
 
-}  // namespace idroid::proc
+}  // namespace idows::proc

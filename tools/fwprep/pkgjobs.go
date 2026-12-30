@@ -5,13 +5,13 @@ package main
 // Legacy package launchd cache cleanup.
 //
 // Earlier builds copied /var/jb/Library/LaunchDaemons/*.plist statically into
-// /System/Library/xpc/launchd.plist under synthetic /System/Library/LaunchDaemons/dev.idroid.package.*
+// /System/Library/xpc/launchd.plist under synthetic /System/Library/LaunchDaemons/dev.idows.package.*
 // keys and maintained a static tweak-daemons list. That caused package upgrades and
 // `launchctl bootout` calls targeting real plist paths to miss the synthetic cache keys.
 //
-// Package LaunchDaemons are now loaded dynamically at runtime by idroid-daemon under
+// Package LaunchDaemons are now loaded dynamically at runtime by idows-daemon under
 // each plist's real path (matching vphone-cli's vphoned), and tweak loading is owned by
-// launchdhook-idroid.dylib + SystemHook-idroid.dylib. fwprep now only cleans up stale
+// launchdhook-idows.dylib + SystemHook-idows.dylib. fwprep now only cleans up stale
 // synthetic entries left in launchd.plist or tweak-daemons by earlier versions.
 
 import (
@@ -25,17 +25,17 @@ import (
 )
 
 const (
-	packageJobKey    = "/System/Library/LaunchDaemons/dev.idroid.package."
-	tweakDaemonsPath = "System/Library/Caches/idroid/tweak-daemons"
+	packageJobKey    = "/System/Library/LaunchDaemons/dev.idows.package."
+	tweakDaemonsPath = "System/Library/Caches/idows/tweak-daemons"
 )
 
 func isPackageJobKey(key string) bool {
 	return strings.HasPrefix(key, packageJobKey)
 }
 
-// syncPackageJobs removes any legacy synthetic dev.idroid.package.* entries from
+// syncPackageJobs removes any legacy synthetic dev.idows.package.* entries from
 // /System/Library/xpc/launchd.plist. Package daemons are loaded dynamically by
-// idroid-daemon under their real paths instead of statically cached here.
+// idows-daemon under their real paths instead of statically cached here.
 func syncPackageJobs(root string, _ bool) error {
 	cachePath := filepath.Join(root, "System/Library/xpc/launchd.plist")
 	raw, err := os.ReadFile(cachePath)

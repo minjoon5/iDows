@@ -5,7 +5,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::rlimit {
+namespace idows::rlimit {
 
 // RLIM_INFINITY.
 inline constexpr uint64_t kInfinity = ~0ull;
@@ -20,4 +20,4 @@ int host_resource(unsigned which);
 // superuser may raise the hard one (or the soft one above it).
 SetResult check_set(uint64_t cur, uint64_t max, uint64_t old_max, bool superuser);
 
-}  // namespace idroid::rlimit
+}  // namespace idows::rlimit

@@ -8,7 +8,7 @@
 #include <cstring>
 #include <initializer_list>
 
-namespace idroid::simd {
+namespace idows::simd {
 namespace {
 
 enum : uint32_t { kInvalid = 1, kDivideByZero = 2, kOverflow = 4, kUnderflow = 8, kInexact = 16, kInputDenormal = 128, kSaturated = 1u << 27 };
@@ -800,4 +800,4 @@ Instruction find(uint32_t i) {
   return nullptr;
 }
 
-}  // namespace idroid::simd
+}  // namespace idows::simd

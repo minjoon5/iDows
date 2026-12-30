@@ -16,7 +16,7 @@
 #include "../../kernel/mig.cpp"
 
 // No guest signal-entry wrapper is needed by these native host threads.
-namespace idroid {
+namespace idows {
 bool thread_ending() { return false; }
 static thread_local ThreadHost* test_thread;
 ThreadHost* self_thread() { return test_thread; }
@@ -79,7 +79,7 @@ int create_host_thread(pthread_t* th, const pthread_attr_t* attr, void* (*fn)(vo
   if (int err = thread_error.exchange(0)) return err;
   return pthread_create(th, attr, fn, arg);
 }
-extern "C" int idroid_guest_write(void* dst, const void* src, size_t n) {
+extern "C" int idows_guest_write(void* dst, const void* src, size_t n) {
   memcpy(dst, src, n);
   return 0;
 }
@@ -108,8 +108,8 @@ extern "C" pid_t __wrap_wait4(pid_t pid, int* status, int options, struct rusage
 std::atomic<int> g_waitid_fail_left{0};
 int g_waitid_fail_errno = 0;
 thread_local int all_probes, pid_probes;
-idroid::proc::Proc* publish_error;
-idroid::proc::Proc* publish_setsid;
+idows::proc::Proc* publish_error;
+idows::proc::Proc* publish_setsid;
 extern "C" int __real_waitid(idtype_t, id_t, siginfo_t*, int);
 extern "C" int __wrap_waitid(idtype_t type, id_t id, siginfo_t* si, int options) {
   if (options & WNOWAIT) {
@@ -122,7 +122,7 @@ extern "C" int __wrap_waitid(idtype_t type, id_t id, siginfo_t* si, int options)
     return -1;
   }
   if (publish_error && id == static_cast<id_t>(publish_error->host_pid)) {
-    publish_error->spawn_err = idroid::darwin::ENOENT_;
+    publish_error->spawn_err = idows::darwin::ENOENT_;
     publish_error->spawn_state.store(2, std::memory_order_release);
     publish_error = nullptr;
   }
@@ -135,8 +135,8 @@ extern "C" int __wrap_waitid(idtype_t type, id_t id, siginfo_t* si, int options)
 
 // These resource kinds are not used here. Fail if a teardown unexpectedly reaches one.
 
-#ifndef IDROID_REAL_IOSURFACE  // surfaceexittest.cpp has the kernel's own
-namespace idroid::iosurface {
+#ifndef IDOWS_REAL_IOSURFACE  // surfaceexittest.cpp has the kernel's own
+namespace idows::iosurface {
 void port_gone(uint32_t) { fatal("unexpected IOSurface"); }
 // Another surface can have the process's from here on: it must have ended on the host.
 void process_gone(int32_t pid) {
@@ -153,18 +153,18 @@ void process_gone(int32_t pid) {
 }
 }
 #endif
-namespace idroid::memobj { void port_gone(uint64_t) { fatal("unexpected memory entry"); } }
-namespace idroid::gpu { void event_port_gone(uint64_t) { fatal("unexpected GPU event"); } }
+namespace idows::memobj { void port_gone(uint64_t) { fatal("unexpected memory entry"); } }
+namespace idows::gpu { void event_port_gone(uint64_t) { fatal("unexpected GPU event"); } }
 
 namespace {
-namespace p = idroid::proc;
-namespace ipc = idroid::ipc;
-namespace shm = idroid::shm;
-namespace d = idroid::darwin;
-using idroid::trap::Sys;
+namespace p = idows::proc;
+namespace ipc = idows::ipc;
+namespace shm = idows::shm;
+namespace d = idows::darwin;
+using idows::trap::Sys;
 
 void check(bool ok, const char* why) {
-  if (!ok) idroid::fatal("FAILED: %s", why);
+  if (!ok) idows::fatal("FAILED: %s", why);
 }
 std::chrono::steady_clock::time_point deadline_after(std::chrono::nanoseconds timeout) {
   return std::chrono::steady_clock::now() + timeout;
@@ -176,7 +176,7 @@ void byte(int fd, bool write_it) {
   check(n == 1, "pipe handshake");
 }
 Sys wait_guest(int32_t pid, int options, int* status) {
-  idroid::trap::Ctx ctx{};
+  idows::trap::Ctx ctx{};
   uint64_t args[4] = {static_cast<uint64_t>(pid), reinterpret_cast<uint64_t>(status),
                       static_cast<uint64_t>(options), 0};
   return p::wait4(ctx, args);
@@ -309,16 +309,16 @@ void pending_autoreap() {
     p::g->procs[other.slot].pgid = other.pid;
   }
   int status = 123;
-  idroid::test_signal_pending = true;
+  idows::test_signal_pending = true;
   check(wait_guest(0, 0, &status).err == d::EINTR_, "blocking wait interrupted by guest signal");
-  idroid::test_signal_pending = false;
+  idows::test_signal_pending = false;
   byte(held.go, true); close(held.go);
   byte(other.go, true); close(other.go);
   host_ended(held);
   host_ended(other);
   check(wait_guest(0, WNOHANG, &status).v0 == 0 && status == 123, "wait for own group skips other group");
   check(wait_guest(-999999, WNOHANG, &status).err == d::ECHILD_, "absent group has no children");
-  idroid::test_autoreap = true;
+  idows::test_autoreap = true;
   Sys r = wait_guest(-1, WNOHANG, &status);
   check(!r.err && !r.v0 && status == 123, "autoreap leaves pending child visible");
   check(ipc::pid_of_task(other.task) == -1, "autoreap retires other task");
@@ -326,7 +326,7 @@ void pending_autoreap() {
   host_ended(held);
   publish(held);
   check(wait_guest(-1, WNOHANG, &status).err == d::ECHILD_, "autoreap collects published child");
-  idroid::test_autoreap = false;
+  idows::test_autoreap = false;
   refs(baseline_refs);
   puts("ok SIGCHLD autoreap, process groups and pending guest signals");
 }
@@ -371,7 +371,7 @@ void silent_termination() {
   check(!w.result.err && w.result.v0 == static_cast<uint64_t>(c.pid) && w.status == SIGTERM,
         "wildcard wait returns unreported host signal");
   refs(baseline_refs);
-  check(idroid::iokit::last_released == c.pid, "waiter releases unreported producer by guest PID");
+  check(idows::iokit::last_released == c.pid, "waiter releases unreported producer by guest PID");
   puts("ok blocked wildcard wait catches silent SIGTERM");
 }
 
@@ -386,7 +386,7 @@ void killed_after_exit_report() {
   host_ended(c);
   p::poll_children();
   check(p::g->procs[c.slot].task_gone, "observer cleans reported-but-killed child");
-  check(idroid::iokit::last_released == c.pid, "observer releases dead producer by guest PID");
+  check(idows::iokit::last_released == c.pid, "observer releases dead producer by guest PID");
   check(p::g->procs[c.slot].status == SIGKILL, "host signal supersedes pre-exit status");
   refs(baseline_refs);
   p::poll_children();
@@ -716,7 +716,7 @@ void setsid_handshake() {
 // Start the real kevent threads only after the manual polling tests.
 // No child observer is running, so collection always precedes its exit report.
 void exit_knote() {
-  namespace k = idroid::kevent;
+  namespace k = idows::kevent;
   auto queue = k::kqueue_create();
   check(!queue.err, "exit queue");
   // Darwin kevent64_s, EVFILT_PROC, EV_ADD | EV_RECEIPT, NOTE_EXIT | NOTE_EXITSTATUS.
@@ -731,7 +731,7 @@ void exit_knote() {
   for (bool automatic : {false, true}) {
     Child c = child(false, false, 6, 134);
     Event watch{static_cast<uint64_t>(c.pid), -5, 0x41, 0x84000000u}, out{};
-    idroid::trap::Ctx ctx{};
+    idows::trap::Ctx ctx{};
     int64_t timeout[2] = {3, 0};
     uint64_t args[] = {queue.v0, reinterpret_cast<uint64_t>(&watch), 1,
                        reinterpret_cast<uint64_t>(&out), 1, 0, reinterpret_cast<uint64_t>(timeout), 0};
@@ -756,7 +756,7 @@ void exit_knote() {
   // A fork reset must leave the parent's handle alone. Exec uses the
   // original lock while the process watcher and a deleter are live.
   Event watch{1, -5, 0x41, 0x84000000u}, out{};
-  idroid::trap::Ctx ctx{};
+  idows::trap::Ctx ctx{};
   uint64_t args[] = {queue.v0, reinterpret_cast<uint64_t>(&watch), 1,
                      reinterpret_cast<uint64_t>(&out), 1, 0, 0, 0};
   check(!k::kevent(ctx, 369, args).err && p::g->watches, "watch before reset");
@@ -836,14 +836,14 @@ void guest_abort() {
 // thread copies it. The last right must be dropped before parking siblings.
 void exit_with_fileport() {
   alarm(8);
-  namespace fp = idroid::fileport;
+  namespace fp = idows::fileport;
   rlimit was{}, now{};
   check(fp::raise_open_files(was, now), "fileport descriptor limit");
   fp::init();
   int pair[2];
   check(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair), "survivor socketpair");
   auto key = fp::keep(pair[0]);
-  check(key && ipc::kobject_port(idroid::mig::Kobj::kFileport, key), "live socket fileport");
+  check(key && ipc::kobject_port(idows::mig::Kobj::kFileport, key), "live socket fileport");
   close(pair[0]);
   std::atomic<int> copies{0};
   std::thread([&] {
@@ -862,7 +862,7 @@ void exit_with_fileport() {
 // During detached teardown, a survivor can run finish_cleanup after the
 // owner publishes exit_ready but before it parks its sibling threads.
 void detached_undo_waiter() {
-  namespace sem = idroid::sysv_sem;
+  namespace sem = idows::sysv_sem;
   pid_t host = ::fork();
   check(host >= 0, "fork for detached semaphore cleanup");
   if (!host) {
@@ -887,10 +887,10 @@ void detached_undo_waiter() {
       int16_t take[3] = {0, -1, 04000 /*IPC_NOWAIT*/};
       _exit(sem::operate(set.v0, reinterpret_cast<uint64_t>(take), 1).err ? 1 : 0);
     }
-    idroid::ThreadHost th{};
+    idows::ThreadHost th{};
     int err = 0;
     std::thread waiter([&] {
-      idroid::test_thread = &th;
+      idows::test_thread = &th;
       int16_t take[3] = {0, -1, 0};
       err = sem::operate(set.v0, reinterpret_cast<uint64_t>(take), 1).err;
     });
@@ -957,7 +957,7 @@ void initial_exit(Interrupted interrupted) {
           while (getppid() == original) usleep(1000);
           // Keep a process watcher alive across collection and our exit.
           Child target = child(false, false);
-          auto q = idroid::kevent::kqueue_create();
+          auto q = idows::kevent::kqueue_create();
           struct Event {
             uint64_t id;
             int16_t filter;
@@ -968,8 +968,8 @@ void initial_exit(Interrupted interrupted) {
           } watch{static_cast<uint64_t>(target.pid), -5, 0x41, 0x84000000u}, out{};
           uint64_t args[] = {q.v0, reinterpret_cast<uint64_t>(&watch), 1,
                              reinterpret_cast<uint64_t>(&out), 1, 0, 0, 0};
-          idroid::trap::Ctx ctx{};
-          check(!q.err && !idroid::kevent::kevent(ctx, 369, args).err && !out.data, "orphan exit watch");
+          idows::trap::Ctx ctx{};
+          check(!q.err && !idows::kevent::kevent(ctx, 369, args).err && !out.data, "orphan exit watch");
           byte(target.go, true); close(target.go);
           int status;
           check(!wait_guest(target.pid, 0, &status).err && status == (17 << 8), "orphan collected target");
@@ -1100,7 +1100,7 @@ void initial_killed_watcher() {
   if (!initial) {
     shm::init(); p::init_first(100); ipc::init(100);
     const pid_t initial_host = getpid();
-    namespace sem = idroid::sysv_sem;
+    namespace sem = idows::sysv_sem;
     sem::init();
     auto set = sem::get(0, 1, 0600);
     int16_t ops[][3] = {{0, 1, 0}, {0, -1, 010000 /*SEM_UNDO*/}};
@@ -1186,12 +1186,12 @@ void* start_observer(void*) {
 
 void background_and_orphan_cleanup() {
   Child c = child(false, false);
-  idroid::thread_error = EAGAIN;
+  idows::thread_error = EAGAIN;
   check(p::start_reaper() == d::EAGAIN_, "observer failure is a Darwin resource error");
   pthread_t callers[8];
   for (auto& th : callers) check(!pthread_create(&th, nullptr, start_observer, nullptr), "observer caller");
   for (auto th : callers) check(!pthread_join(th, nullptr), "join observer caller");
-  check(idroid::thread_attempts == 2, "one failed attempt and exactly one observer");
+  check(idows::thread_attempts == 2, "one failed attempt and exactly one observer");
   puts("ok fallible observer initialization and concurrent retry");
   byte(c.go, true); close(c.go);
   host_ended(c);
@@ -1263,7 +1263,7 @@ void dyld_record() {
   for (uint32_t cap = 0; cap <= 6; ++cap) {
     int32_t out[8];
     for (auto& v : out) v = 0x12345678;
-    uint32_t n = idroid::mig::task_info(1, 17, out, cap);
+    uint32_t n = idows::mig::task_info(1, 17, out, cap);
     check(n == (cap < 4 ? 0 : cap == 4 ? 4 : 5), "dyld legacy/full count");
     check(out[cap] == 0x12345678, "dyld reply stays within capacity");
     if (n >= 4) {
@@ -1278,7 +1278,7 @@ void dyld_record() {
   uint64_t addr, size;
   check(p::dyld_info_of_pid(1, &addr, &size) && addr == 0x180001000 && size == 256, "record preserved");
   check(!p::dyld_info_of_pid(999999, &addr, &size), "unknown dyld task rejected");
-  idroid::loader::Image next{};
+  idows::loader::Image next{};
   next.all_image_info_addr = 0x104002000;
   next.all_image_info_size = 192;
   uint32_t execs = self.execs;
@@ -1296,7 +1296,7 @@ void dyld_record() {
 }
 
 Sys guest_kill(int32_t pid, int darwin_sig) {
-  idroid::trap::Ctx ctx{};
+  idows::trap::Ctx ctx{};
   uint64_t a[3] = {static_cast<uint64_t>(pid), static_cast<uint64_t>(darwin_sig), 1};
   return p::kill(ctx, a);
 }
@@ -1422,10 +1422,10 @@ void orphaned_spawn(bool committed) {
 // Exercise the clone contract used by O_EXLOCK, including a helper blocked
 // on another open description when its owning process is killed.
 void orphaned_helper() {
-  char name[64] = "/tmp/idroid-flock-XXXXXX";
+  char name[64] = "/tmp/idows-flock-XXXXXX";
   int fd = mkstemp(name), ready[2];
   if (fd < 0) {
-    strcpy(name, "/data/local/tmp/idroid-flock-XXXXXX");
+    strcpy(name, "/data/local/tmp/idows-flock-XXXXXX");
     fd = mkstemp(name);
   }
   if (fd >= 0) unlink(name);
@@ -1722,7 +1722,7 @@ void q1_stray_waitid_errors() {
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   alarm(30);
-  idroid::log_init();
+  idows::log_init();
   shm::init(); p::init_first(1); ipc::init(1);
   uint32_t name = ipc::port_allocate(1);
   check(name && ipc::port_insert_right(name, name, 20) == 0, "root send/receive right");

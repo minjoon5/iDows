@@ -29,7 +29,7 @@
 static std::atomic<uint64_t> g_hook_target{0};
 static std::atomic<uint64_t> g_hook_stolen{0};
 
-namespace idroid {
+namespace idows {
 
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
@@ -75,9 +75,9 @@ void reset_local() {}
 bool region(uint64_t, Region*) { return false; }
 }  // namespace memobj
 
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

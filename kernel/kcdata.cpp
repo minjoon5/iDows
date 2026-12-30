@@ -20,11 +20,11 @@
 #include "trap.h"
 #include "vm.h"
 
-namespace idroid {
+namespace idows {
 extern char g_exe_path[];
 }
 
-namespace idroid::kcdata {
+namespace idows::kcdata {
 
 namespace {
 
@@ -394,4 +394,4 @@ bool report_crash(const CrashInfo& info) {
   return ok;
 }
 
-}  // namespace idroid::kcdata
+}  // namespace idows::kcdata

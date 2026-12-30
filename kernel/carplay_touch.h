@@ -8,7 +8,7 @@
 #include <initializer_list>
 #include <string_view>
 
-namespace idroid::carplay {
+namespace idows::carplay {
 
 static constexpr size_t kMaxTouchSlots = 5;
 
@@ -1500,4 +1500,4 @@ inline void release_all_buttons(const ButtonLayout& layout, ButtonState& state,
   for (size_t g = 0; g < ButtonLayout::kMaxArrayGroups; ++g) state.array_count[g] = 0;
 }
 
-}  // namespace idroid::carplay
+}  // namespace idows::carplay

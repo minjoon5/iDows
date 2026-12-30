@@ -9,8 +9,8 @@
 // of one an error. The bundle's uses stay as they are: they are the paths a Mac application
 // takes, and iOS's Metal never hands the device those values. So the two frameworks' headers
 // are read here once with the unavailability marks lifted, and nowhere else.
-#ifndef IDROID_RGFX_IOS_PREFIX_H_
-#define IDROID_RGFX_IOS_PREFIX_H_
+#ifndef IDOWS_RGFX_IOS_PREFIX_H_
+#define IDOWS_RGFX_IOS_PREFIX_H_
 
 #include <Availability.h>
 #include <os/availability.h>

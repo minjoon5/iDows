@@ -12,7 +12,7 @@
 
 #include "../../kernel/macho.h"
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

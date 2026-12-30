@@ -8,7 +8,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace idroid::quiescent {
+namespace idows::quiescent {
 
 inline constexpr uint64_t kStepHz = 250;
 
@@ -41,4 +41,4 @@ void publish(std::atomic<uint64_t>& counter, Pace& pace, Claim c, Now now) {
   pace.compare_exchange_strong(c.pace, now() & ~1ull, std::memory_order_release);
 }
 
-}  // namespace idroid::quiescent
+}  // namespace idows::quiescent

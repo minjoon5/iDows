@@ -74,7 +74,7 @@ static void record_lock(int fd) {
 }
 
 int main(void) {
-  char path[] = "/tmp/idroid-fileport-XXXXXX";
+  char path[] = "/tmp/idows-fileport-XXXXXX";
   int tmp = mkstemp(path);
   assert(tmp >= 0);
   // The first inherited queue occupies fd 2000 on a fresh ikernel.

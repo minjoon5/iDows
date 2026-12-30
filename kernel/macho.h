@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace idroid::macho {
+namespace idows::macho {
 
 inline constexpr uint32_t kMagic64 = 0xFEEDFACF;       // MH_MAGIC_64
 inline constexpr uint32_t kCpuTypeArm64 = 0x0100000C;  // CPU_TYPE_ARM64
@@ -84,4 +84,4 @@ inline int encrypted_errno(const uint8_t* c, uint32_t size, uint32_t* off = null
   return cryptsize ? 80 /* EAUTH */ : 0;
 }
 
-}  // namespace idroid::macho
+}  // namespace idows::macho

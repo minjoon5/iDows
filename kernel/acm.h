@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace idroid::acm {
+namespace idows::acm {
 
 // Header (4-byte 'DRCS' magic, command byte, 2 reserved bytes, version byte) + 16-byte context id.
 constexpr size_t kHeaderSize = 8;
@@ -189,4 +189,4 @@ inline bool sep_control(const void* request, size_t size, uint32_t& length) {
   return true;
 }
 
-}  // namespace idroid::acm
+}  // namespace idows::acm

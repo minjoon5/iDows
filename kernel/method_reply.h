@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace idroid::mig {
+namespace idows::mig {
 
 // io_connect_method and io_connect_async_method return two counts, the
 // word-padded bytes, scalars and the OOL byte count. The enclosing MIG
@@ -30,4 +30,4 @@ struct MethodReply {
   }
 };
 
-}  // namespace idroid::mig
+}  // namespace idows::mig

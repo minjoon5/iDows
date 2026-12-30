@@ -19,8 +19,8 @@ import (
 // gets its own clean-room serial, MLB serial, platform UUID, ECID, and locally administered
 // unicast MAC addresses that persist across app updates and registry rebuilds.
 const (
-	deviceIdentityRelPath     = "private/var/db/idroid/device-identity"
-	deviceIdentityLockRelPath = "private/var/db/idroid/.device-identity.lock"
+	deviceIdentityRelPath     = "private/var/db/idows/device-identity"
+	deviceIdentityLockRelPath = "private/var/db/idows/.device-identity.lock"
 	serialFirstAlphabet       = "CDFGHJKMNP"
 	serialAlphabet            = "0123456789ACDEFGHJKLMNPQRTUVWXYZ"
 )

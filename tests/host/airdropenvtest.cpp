@@ -16,9 +16,9 @@
 #include <string_view>
 
 static bool g_is_phone = true;
-static char g_dylib_host[idroid::path::kMax];
+static char g_dylib_host[idows::path::kMax];
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_log_only[256];
 char g_exe_path[1024];
@@ -42,7 +42,7 @@ bool phone() { return g_is_phone; }
 }  // namespace identity
 namespace path {
 int resolve(const char* gpath, bool, char* host_out, char*, const char*, bool) {
-  if (strcmp(gpath, "/usr/libexec/idroid-airdrop.dylib") == 0) {
+  if (strcmp(gpath, "/usr/libexec/idows-airdrop.dylib") == 0) {
     snprintf(host_out, kMax, "%s", g_dylib_host);
     return 0;
   }
@@ -52,7 +52,7 @@ int resolve(const char* gpath, bool, char* host_out, char*, const char*, bool) {
 namespace trap {
 bool entitlement(const char*, const char*, char*, size_t) { return false; }
 }  // namespace trap
-}  // namespace idroid
+}  // namespace idows
 
 static int failures;
 
@@ -83,38 +83,38 @@ static int count_prefix(const char* const* env, int n, std::string_view prefix) 
 int main() {
   static constexpr char kAirDrop[] =
       "/System/Library/PrivateFrameworks/Sharing.framework/PlugIns/AirDrop.appex/AirDrop";
-  static constexpr char kWant[] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-airdrop.dylib";
+  static constexpr char kWant[] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idows-airdrop.dylib";
   static constexpr char kCustom[] = "DYLD_INSERT_LIBRARIES=/usr/local/lib/custom.dylib";
 
   const char* tmp = getenv("TMPDIR");
   if (!tmp || !*tmp) tmp = access("/data/local/tmp", W_OK) == 0 ? "/data/local/tmp" : "/tmp";
-  char dir[idroid::path::kMax];
+  char dir[idows::path::kMax];
   snprintf(dir, sizeof dir, "%s/airdrop-env-test-XXXXXX", tmp);
-  if (!mkdtemp(dir)) idroid::fatal("mkdtemp failed");
-  snprintf(g_dylib_host, sizeof g_dylib_host, "%s/idroid-airdrop.dylib", dir);
+  if (!mkdtemp(dir)) idows::fatal("mkdtemp failed");
+  snprintf(g_dylib_host, sizeof g_dylib_host, "%s/idows-airdrop.dylib", dir);
 
   const char* env[20];
-  idroid::proc::g_nguest_env = 0;
-  idroid::proc::g_panel_env = nullptr;
+  idows::proc::g_nguest_env = 0;
+  idows::proc::g_panel_env = nullptr;
 
   // Missing dylib: not injected even on phone for AirDrop.
   g_is_phone = true;
-  int n = idroid::proc::guest_env(kAirDrop, env);
+  int n = idows::proc::guest_env(kAirDrop, env);
   check("missing dylib is not injected", count_prefix(env, n, "DYLD_INSERT_LIBRARIES=") == 0);
 
   // Create readable dylib.
   int fd = open(g_dylib_host, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-  if (fd < 0) idroid::fatal("open dylib failed");
+  if (fd < 0) idows::fatal("open dylib failed");
   close(fd);
 
   // Phone + AirDrop + readable dylib: injected.
-  n = idroid::proc::guest_env(kAirDrop, env);
+  n = idows::proc::guest_env(kAirDrop, env);
   check("phone AirDrop with readable dylib injects adapter",
         count_prefix(env, n, "DYLD_INSERT_LIBRARIES=") == 1 && has_env(env, n, kWant));
 
   // Non-phone (watch/mac) + AirDrop + readable dylib: not injected.
   g_is_phone = false;
-  n = idroid::proc::guest_env(kAirDrop, env);
+  n = idows::proc::guest_env(kAirDrop, env);
   check("non-phone AirDrop is not injected", count_prefix(env, n, "DYLD_INSERT_LIBRARIES=") == 0);
 
   // Phone + other executables: not injected.
@@ -125,15 +125,15 @@ int main() {
       "/System/Library/CoreServices/SpringBoard.app/SpringBoard",
   };
   for (const char* other : others) {
-    n = idroid::proc::guest_env(other, env);
+    n = idows::proc::guest_env(other, env);
     check(other, count_prefix(env, n, "DYLD_INSERT_LIBRARIES=") == 0);
   }
 
   // Existing DYLD_INSERT_LIBRARIES in g_guest_env is preserved untouched.
-  idroid::proc::g_guest_env[0] = kCustom;
-  idroid::proc::g_guest_env_all[0] = true;
-  idroid::proc::g_nguest_env = 1;
-  n = idroid::proc::guest_env(kAirDrop, env);
+  idows::proc::g_guest_env[0] = kCustom;
+  idows::proc::g_guest_env_all[0] = true;
+  idows::proc::g_nguest_env = 1;
+  n = idows::proc::guest_env(kAirDrop, env);
   check("existing DYLD_INSERT_LIBRARIES is kept",
         count_prefix(env, n, "DYLD_INSERT_LIBRARIES=") == 1 && has_env(env, n, kCustom) &&
             !has_env(env, n, kWant));

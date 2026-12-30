@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Run as a launchd job on a booted system with idroid-dns, configd and
+// Run as a launchd job on a booted system with idows-dns, configd and
 // mDNSResponder. No HTTP connection is made. See docs/architecture.md.
 #include <arpa/inet.h>
 #include <netdb.h>

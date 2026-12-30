@@ -68,11 +68,11 @@
 #include "threads.h"
 #include "vm.h"
 
-namespace idroid {
+namespace idows {
 extern char g_exe_path[1024];
 }
 
-namespace idroid::proc {
+namespace idows::proc {
 // A knote lives in its owner's private address space. Keep its last status
 // in shared memory so collection in another process can precede delivery.
 struct ExitWatch {
@@ -89,7 +89,7 @@ bool g_tweaks_enabled = false;
 const char* g_panel_env = nullptr;
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 enum : uint32_t { kIdle, kStarting, kStarted };
 std::atomic<uint32_t> g_reaper{kIdle};
 bool g_frame_thread_sent = false;
@@ -651,11 +651,11 @@ int guest_env(const char* gpath, const char** out) {
     out[n++] = bluetooth::kTransport;
     return n;
   }
-  // Keep IDROID_CAMERA_HOLE in SpringBoard's environment so the status bar library sees it.
+  // Keep IDOWS_CAMERA_HOLE in SpringBoard's environment so the status bar library sees it.
   if (identity::phone() &&
       !strcmp(gpath, "/System/Library/CoreServices/SpringBoard.app/SpringBoard")) {
-    static const char* hole = getenv("IDROID_CAMERA_HOLE");
-    static const std::string variable = std::string("IDROID_CAMERA_HOLE=") + (hole ? hole : "");
+    static const char* hole = getenv("IDOWS_CAMERA_HOLE");
+    static const std::string variable = std::string("IDOWS_CAMERA_HOLE=") + (hole ? hole : "");
     if (hole) out[n++] = variable.c_str();
   }
   // Only SpringBoard draws the shared status bar and the Home Screen. The library keeps the
@@ -666,8 +666,8 @@ int guest_env(const char* gpath, const char** out) {
     for (int i = 0; i < n; ++i)
       if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
     char host[path::kMax];
-    if (path::resolve("/usr/libexec/idroid-status-bar.dylib", true, host) == 0 && access(host, R_OK) == 0) {
-      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-status-bar.dylib";
+    if (path::resolve("/usr/libexec/idows-status-bar.dylib", true, host) == 0 && access(host, R_OK) == 0) {
+      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idows-status-bar.dylib";
     }
   }
   // Only the system Camera needs CameraUI's dual-wide zoom conversion adjusted.
@@ -677,8 +677,8 @@ int guest_env(const char* gpath, const char** out) {
     char identifier[64], host[path::kMax];
     if (trap::entitlement(gpath, "application-identifier", identifier, sizeof identifier) &&
         std::string_view(identifier) == "com.apple.camera" &&
-        path::resolve("/usr/libexec/idroid-camera-zoom.dylib", true, host) == 0 && access(host, R_OK) == 0)
-      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-camera-zoom.dylib";
+        path::resolve("/usr/libexec/idows-camera-zoom.dylib", true, host) == 0 && access(host, R_OK) == 0)
+      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idows-camera-zoom.dylib";
   }
   // The Maps widget can request a snapshot before loading Metal. Load its MapKit
   // adapter at exec, only where installed and without replacing a developer's override.
@@ -687,17 +687,17 @@ int guest_env(const char* gpath, const char** out) {
     for (int i = 0; i < n; ++i)
       if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
     char host[path::kMax];
-    if (path::resolve("/usr/libexec/idroid-map-snapshot.dylib", true, host) == 0 && access(host, R_OK) == 0)
-      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-map-snapshot.dylib";
+    if (path::resolve("/usr/libexec/idows-map-snapshot.dylib", true, host) == 0 && access(host, R_OK) == 0)
+      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idows-map-snapshot.dylib";
   }
   // AirDrop's window in the share sheet: its adapter hands what is shared to Android's Quick
-  // Share, since there is no AWDL here to find anyone with (iDroid's guest/airdrop/AirDrop.m).
+  // Share, since there is no AWDL here to find anyone with (upstream's guest/airdrop/AirDrop.m).
   if (identity::phone() && std::string_view(gpath).ends_with("/Sharing.framework/PlugIns/AirDrop.appex/AirDrop")) {
     for (int i = 0; i < n; ++i)
       if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
     char host[path::kMax];
-    if (path::resolve("/usr/libexec/idroid-airdrop.dylib", true, host) == 0 && access(host, R_OK) == 0)
-      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-airdrop.dylib";
+    if (path::resolve("/usr/libexec/idows-airdrop.dylib", true, host) == 0 && access(host, R_OK) == 0)
+      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idows-airdrop.dylib";
   }
   // The JDK's ZGC on macOS takes 47-bit addresses as given and puts its heap at 4 TiB and up
   // (from 4 to 8 TiB at the least). Guest addresses end below that (vm::guest_hi; Android's
@@ -713,8 +713,8 @@ int guest_env(const char* gpath, const char** out) {
     for (int i = 0; i < n; ++i)
       if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
     char host[path::kMax];
-    if (path::resolve("/usr/libexec/idroid-sensors.dylib", true, host) == 0 && access(host, R_OK) == 0)
-      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-sensors.dylib";
+    if (path::resolve("/usr/libexec/idows-sensors.dylib", true, host) == 0 && access(host, R_OK) == 0)
+      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idows-sensors.dylib";
   }
   return n;
 }
@@ -808,8 +808,8 @@ int copy_in_strings(uint64_t arr, char*** out, const char* const* extra = nullpt
         }
       }
       if (existing < out_n) {
-        // Merge iDroid helper dylibs onto SystemHook-idroid.dylib; leave explicit overrides alone.
-        if (strcmp(r[existing], "DYLD_INSERT_LIBRARIES=/usr/lib/SystemHook-idroid.dylib") == 0) {
+        // Merge iDows helper dylibs onto SystemHook-idows.dylib; leave explicit overrides alone.
+        if (strcmp(r[existing], "DYLD_INSERT_LIBRARIES=/usr/lib/SystemHook-idows.dylib") == 0) {
           const char* add = extra[i] + 22;
           if (!strstr(r[existing] + 22, add)) {
             size_t need = strlen(r[existing]) + 1 + strlen(add) + 1;
@@ -899,7 +899,7 @@ uint32_t pty_owner(unsigned n) {
 void load_tweak_daemons() {
   if (!g || !g_tweaks_enabled) return;
   char hp[path::kMax];
-  if (path::resolve("/System/Library/Caches/idroid/tweak-daemons", true, hp) != 0) return;
+  if (path::resolve("/System/Library/Caches/idows/tweak-daemons", true, hp) != 0) return;
   int fd = open(hp, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return;
   char buf[kMaxTweakDaemons * 48];
@@ -910,9 +910,9 @@ void load_tweak_daemons() {
   for (char* line = buf; line && *line && g->tweak_daemon_count < kMaxTweakDaemons;) {
     char* nl = strchr(line, '\n');
     if (nl) *nl = 0;
-    // Never launchd, which every process hangs on, nor iDroid's own daemons.
+    // Never launchd, which every process hangs on, nor iDows's own daemons.
     if (*line && !strchr(line, '/') && strlen(line) < sizeof g->tweak_daemons[0].name &&
-        strcmp(line, "launchd") != 0 && strncmp(line, "idroid-", 7) != 0) {
+        strcmp(line, "launchd") != 0 && strncmp(line, "idows-", 6) != 0) {
       snprintf(g->tweak_daemons[g->tweak_daemon_count++].name, sizeof g->tweak_daemons[0].name, "%s", line);
       logf("ikernel: tweaks may be loaded into %s", line);
     }
@@ -1334,9 +1334,9 @@ static void* resume_warm_main(void*) {
     seen = cur;
     if (!should_run_shell_resume_warm(prev, cur, hidden, skip, self_pid)) continue;
     const auto t0 = std::chrono::steady_clock::now();
-    idroid::swap_warm::Config cfg;
+    idows::swap_warm::Config cfg;
     cfg.max_warm_bytes = 128ULL << 20;
-    const auto st = idroid::swap_warm::warm_swapped_pages(cfg, &g->panel_hidden);
+    const auto st = idows::swap_warm::warm_swapped_pages(cfg, &g->panel_hidden);
     const bool cancelled = st.cancelled || g->panel_hidden.load(std::memory_order_acquire);
     if (st.bytes_advised > 0) {
       const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1528,9 +1528,9 @@ static void clear_assumed_identity();
         logf("ikernel: SpringBoard crashed %u times with tweaks (culprit: %s); booting SpringBoard in safe mode",
              crashes, culprit[0] ? culprit : "unknown");
         char dir_hp[path::kMax], part_hp[path::kMax], final_hp[path::kMax];
-        if (path::resolve("/private/var/idroid", true, dir_hp) == 0) mkdir(dir_hp, 0755);
-        if (path::resolve("/private/var/idroid/safe-mode.txt.part", false, part_hp) == 0 &&
-            path::resolve("/private/var/idroid/safe-mode.txt", false, final_hp) == 0) {
+        if (path::resolve("/private/var/idows", true, dir_hp) == 0) mkdir(dir_hp, 0755);
+        if (path::resolve("/private/var/idows/safe-mode.txt.part", false, part_hp) == 0 &&
+            path::resolve("/private/var/idows/safe-mode.txt", false, final_hp) == 0) {
           int sfd = open(part_hp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
           if (sfd >= 0) {
             char msg[384];
@@ -1564,10 +1564,10 @@ static void clear_assumed_identity();
     const uint8_t daemon = tweaks_opt_in && self().pid != 1 ? tweak_daemon(path_buf) : 0;
     const bool daemon_target =
         daemon && g->tweak_daemons[daemon - 1].crashes.load(std::memory_order_acquire) < kTweakDaemonCrashes;
-    // When SystemHook-idroid.dylib is installed, LaunchHook + SystemHook own tweak loading;
+    // When SystemHook-idows.dylib is installed, LaunchHook + SystemHook own tweak loading;
     // keep the legacy ikernel fallback only when SystemHook is absent, while preserving
     // SpringBoard crash tracking and safe-mode propagation in both modes.
-    const bool systemhook_active = host_exists("/usr/lib/SystemHook-idroid.dylib");
+    const bool systemhook_active = host_exists("/usr/lib/SystemHook-idows.dylib");
     if (systemhook_active && safe_mode_active && is_springboard && !safe_mode_env) {
       char** new_envp = static_cast<char**>(realloc(envp, static_cast<size_t>(nenv + 2) * sizeof(char*)));
       if (new_envp) {
@@ -1687,7 +1687,7 @@ static void clear_assumed_identity();
     if (path::resolve(resolved, true, host_path, canonical_path) == 0) {
       struct stat st;
       if (stat(host_path, &st) == 0) {
-        idroid::darwin::apply_guest_mode(st, host_path, -1, true, true, true);
+        idows::darwin::apply_guest_mode(st, host_path, -1, true, true, true);
         const uint32_t mode = static_cast<uint32_t>(st.st_mode);
         Cred& cr = self().cred;
         cred::Ids uid{cr.ruid, cr.euid, cr.svuid};
@@ -1830,7 +1830,7 @@ static void clear_assumed_identity();
     launch_boost::begin_with(cpu_topo::info());
     if (gpu::frame_thread(false, true)) g_frame_thread_sent = true;
   }
-  idroid_enter_guest_regs(&r.x[0]);
+  idows_enter_guest_regs(&r.x[0]);
 }
 
 void exec_image(const char* path_in, const char* invoked_path, const char* const* argv_in, const char* const* envp_in) {
@@ -2044,7 +2044,7 @@ void on_exit(int status) {
 // (LMK-killed, every guest process in it). So pid 1, from poll_children, watches the host's
 // MemAvailable and under pressure kills restartable guest processes: on-demand extensions
 // (widget and poster .appex processes, which launchd starts again when asked) below 12%,
-// and non-core system daemons below 6%. Core daemons (including iDroid's own installer and
+// and non-core system daemons below 6%. Core daemons (including iDows's own installer and
 // DNS daemons), active camera capture, and foreground apps are never shed.
 MemoryPressure memory_pressure() {
   return g ? g->pressure.load() : MemoryPressure{80, false};
@@ -2084,12 +2084,12 @@ bool host_mem_available_bytes(uint64_t* out) {
 bool is_protected_daemon(const char* path) {
   if (!path || !*path) return false;
   static constexpr std::string_view kProtectedPaths[] = {
-      "/usr/libexec/idroid-installd",
-      "/usr/libexec/idroid-dns",
-      "/usr/libexec/idroid-location",
-      "/usr/libexec/idroid-cellular",
-      "/usr/libexec/idroid-anisette",
-      "/usr/libexec/idroid-nacd",
+      "/usr/libexec/idows-installd",
+      "/usr/libexec/idows-dns",
+      "/usr/libexec/idows-location",
+      "/usr/libexec/idows-cellular",
+      "/usr/libexec/idows-anisette",
+      "/usr/libexec/idows-nacd",
       "/usr/libexec/cameracaptured",
   };
   const std::string_view p(path);
@@ -2110,9 +2110,9 @@ bool is_protected_daemon(const char* path) {
       "keybagd",              "usermanagerd",        "MobileFileIntegrity", "apfs_iosd",
       "syslogd",              "bluetoothd",          "wifid",            "WirelessRadioManager",
       "PerfPowerServices",    "seld",                "aonsensed",        "dhcp6d",
-      "sntpd",                "ClarityBoard",        "checkerboard",     "idroid-daemon",
-      "idroid-installd",      "idroid-dns",          "idroid-location",  "idroid-cellular",
-      "idroid-anisette",      "idroid-nacd",         "cameracaptured",
+      "sntpd",                "ClarityBoard",        "checkerboard",     "idows-daemon",
+      "idows-installd",      "idows-dns",          "idows-location",  "idows-cellular",
+      "idows-anisette",      "idows-nacd",         "cameracaptured",
       // macOS core session, input, display, directory, and sandbox daemons.
       "WindowServer",         "hidd",                "opendirectoryd",   "diskarbitrationd",
       "logind",               "loginwindow",         "coreaudiod",       "iconservicesd",
@@ -2988,15 +2988,15 @@ int read_spawn_attr(uint64_t attr, uint64_t attr_size, uint8_t out[16], uint32_t
 }
 
 int read_spawn_posix_cred(uint64_t addr, uint64_t size, bool privileged,
-                          idroid::cred::SpawnPosixCred* out, bool* present) {
+                          idows::cred::SpawnPosixCred* out, bool* present) {
   if (present) *present = false;
   if (out) *out = {};
   if (size == 0 || addr == 0) return 0;
-  if (size != sizeof(idroid::cred::SpawnPosixCred)) return d::ERANGE_;
+  if (size != sizeof(idows::cred::SpawnPosixCred)) return d::ERANGE_;
   if (!privileged) return d::EPERM_;
-  idroid::cred::SpawnPosixCred info{};
+  idows::cred::SpawnPosixCred info{};
   if (!trap::copy_in(&info, addr, sizeof info)) return d::EFAULT_;
-  if (!idroid::cred::valid_spawn_cred(info)) return d::EINVAL_;
+  if (!idows::cred::valid_spawn_cred(info)) return d::EINVAL_;
   if (out) *out = info;
   if (present) *present = true;
   return 0;
@@ -3413,7 +3413,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   uint32_t spawn_proc_type = 0;
   uint16_t spawn_jetsam_flags = 0;
   int32_t spawn_jetsam_priority = 0;
-  idroid::cred::SpawnPosixCred spawn_pcred;
+  idows::cred::SpawnPosixCred spawn_pcred;
   bool have_pcred = false;
   uint32_t persona[4] = {};
   bool have_persona = false;
@@ -3440,7 +3440,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
     // posix_cred_info so invalid file_actions (EFAULT/EINVAL) are not masked by EPERM/ERANGE.
     if (int e = copy_spawn_file_actions(fa, fa_size, &fa_actions)) return trap::Sys::fail(e);
     if (desc[12] != 0 && desc[13] != 0) {
-      if (desc[12] != sizeof(idroid::cred::SpawnPosixCred)) return trap::Sys::fail(d::ERANGE_);
+      if (desc[12] != sizeof(idows::cred::SpawnPosixCred)) return trap::Sys::fail(d::ERANGE_);
       bool caller_root = false;
       {
         shm::Hold h(g->lock);
@@ -4190,13 +4190,13 @@ Cred& cred() { return assumed() ? t_cred : self().cred; }
 
 static void write_groups_locked(Cred& cr, const uint32_t* gids, uint32_t n,
                                 bool set_egid = false, uint32_t new_egid = 0) {
-  uint32_t kept[idroid::cred::kMaxGroups];
-  const uint32_t k = idroid::cred::dedup_groups(gids, n, kept);
+  uint32_t kept[idows::cred::kMaxGroups];
+  const uint32_t k = idows::cred::dedup_groups(gids, n, kept);
   const uint32_t seq = cr.groups_seq;
   __atomic_store_n(&cr.groups_seq, seq + 1, __ATOMIC_RELAXED);
   __atomic_thread_fence(__ATOMIC_RELEASE);
   if (set_egid) __atomic_store_n(&cr.egid, new_egid, __ATOMIC_RELAXED);
-  for (uint32_t i = 0; i < idroid::cred::kMaxGroups; ++i)
+  for (uint32_t i = 0; i < idows::cred::kMaxGroups; ++i)
     __atomic_store_n(&cr.groups[i], kept[i], __ATOMIC_RELAXED);
   __atomic_store_n(&cr.ngroups, k, __ATOMIC_RELAXED);
   __atomic_store_n(&cr.groups_seq, seq + 2, __ATOMIC_RELEASE);
@@ -4210,39 +4210,39 @@ int set_groups(const uint32_t* gids, uint32_t n) {
   return 0;
 }
 
-void adopt_posix_cred(Cred& cr, const idroid::cred::SpawnPosixCred& info) {
+void adopt_posix_cred(Cred& cr, const idows::cred::SpawnPosixCred& info) {
   // Match XNU's spawn_posix_cred_adopt order (bsd/kern/kern_exec.c): GID, GROUPS, then UID.
   // KAUTH_UID_NONE / KAUTH_GID_NONE (kAuthIdNone) leaves that axis unchanged.
   // On XNU cr_gid is cr_groups[0]: GID updates the primary group via replacement/swap
   // (kauth_cred_change_egid) so the old primary group (e.g. wheel) is not left behind;
   // GROUPS replaces the group list and sets egid to groups[0] (or 0 when ngroups == 0).
   // kSpawnCredLogin is intentionally a no-op here, matching B_setlogin in bsd_fs.cpp.
-  if ((info.flags & idroid::cred::kSpawnCredGid) && info.gid != kAuthIdNone) {
+  if ((info.flags & idows::cred::kSpawnCredGid) && info.gid != kAuthIdNone) {
     cr.rgid = cr.svgid = info.gid;
-    if (!(info.flags & idroid::cred::kSpawnCredGroups)) {
-      uint32_t cur[idroid::cred::kMaxGroups];
+    if (!(info.flags & idows::cred::kSpawnCredGroups)) {
+      uint32_t cur[idows::cred::kMaxGroups];
       const uint32_t n = group_list(cr, cur);
-      idroid::cred::change_egid_groups(cur, n, info.gid);
+      idows::cred::change_egid_groups(cur, n, info.gid);
       write_groups_locked(cr, cur + 1, n - 1, /*set_egid=*/true, info.gid);
     }
   }
-  if (info.flags & idroid::cred::kSpawnCredGroups) {
+  if (info.flags & idows::cred::kSpawnCredGroups) {
     const uint32_t new_egid = info.ngroups >= 1 ? info.groups[0] : 0u;
     write_groups_locked(cr, info.groups, info.ngroups, /*set_egid=*/true, new_egid);
   }
-  if ((info.flags & idroid::cred::kSpawnCredUid) && info.uid != kAuthIdNone)
+  if ((info.flags & idows::cred::kSpawnCredUid) && info.uid != kAuthIdNone)
     cr.ruid = cr.euid = cr.svuid = info.uid;
 }
 
-bool set_ids(bool gid, idroid::cred::Which which, uint32_t a, uint32_t b, Cred* result) {
+bool set_ids(bool gid, idows::cred::Which which, uint32_t a, uint32_t b, Cred* result) {
   // Serialize the decision and commit with other setters and fork's credential snapshot.
   shm::Hold h(g->lock);
   Cred& cr = cred();
   uint32_t& real = gid ? cr.rgid : cr.ruid;
   uint32_t& eff = gid ? cr.egid : cr.euid;
   uint32_t& saved = gid ? cr.svgid : cr.svuid;
-  idroid::cred::Ids ids{real, eff, saved};
-  if (!idroid::cred::set_ids(ids, which, a, b, cr.euid == 0)) return false;
+  idows::cred::Ids ids{real, eff, saved};
+  if (!idows::cred::set_ids(ids, which, a, b, cr.euid == 0)) return false;
   // XNU's kauth_cred_proc_update(PROC_SETTOKEN_SETUGID): a credential that changes taints
   // the process until its next exec.
   if (real != ids.real || eff != ids.eff || saved != ids.saved) cr.sugid = true;
@@ -4339,7 +4339,7 @@ bool consume_container(const char* path) {
     // A process keeps its own container. containermanagerd issues the same class of token for
     // another app's container it may use (Safari gets Passwords'): that is an extension only.
     // Uncontainerized daemons with container-bypass / container-manager entitlements (such as
-    // idroid-installd looking up an app's containers via MobileContainerManager) and non-Data
+    // idows-installd looking up an app's containers via MobileContainerManager) and non-Data
     // container paths (Bundle, Shared/AppGroup, SystemGroup) must not adopt the target as their
     // own container, or Sandbox call 0x43 will tell their children a container is expected.
     if (!p.container[0] && !p.sandbox_bypass && is_data_container_path(p.pending_container)) {
@@ -6006,4 +6006,4 @@ bool safe_mode_active() {
   return g && g->sb_tweak_crashes.load(std::memory_order_acquire) >= 2;
 }
 
-}  // namespace idroid::proc
+}  // namespace idows::proc

@@ -18,7 +18,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/sysv_sem.h"
 
-namespace idroid {
+namespace idows {
 static proc::Cred g_cred{1000, 1000, 1000, 1000, 1000, 1000};
 static int32_t g_pid = 100;
 static bool g_proc_ending = false;
@@ -65,9 +65,9 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 namespace d = darwin;
 namespace sv = sysv_sem;
 

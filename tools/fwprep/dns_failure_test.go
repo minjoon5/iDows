@@ -15,7 +15,7 @@ func TestDNSOwnershipAfterCacheFailure(t *testing.T) {
 	root := t.TempDir()
 	xpc := filepath.Join(root, "System/Library/xpc")
 	cache := filepath.Join(xpc, "launchd.plist")
-	dns := filepath.Join(root, "usr/libexec/idroid-dns")
+	dns := filepath.Join(root, "usr/libexec/idows-dns")
 	broken := filepath.Join(root, "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e")
 	for _, dir := range []string{xpc, filepath.Dir(dns), broken} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

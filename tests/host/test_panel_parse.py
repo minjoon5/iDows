@@ -49,16 +49,16 @@ class ParseTest(unittest.TestCase):
                      ["swipe", "0", "0", "1", "1", "0"],
                      ["swipe", "0", "0", "1", "1", "-1"],
                      ["sleep", "-1"], ["sleep", "nan"],
-                     ["watch", "/tmp", "1.2.3"], ["watch", "/nonexistent-idroid-dir", "1.2.3"]):
+                     ["watch", "/tmp", "1.2.3"], ["watch", "/nonexistent-idows-dir", "1.2.3"]):
             with self.subTest(argv=argv):
                 with self.assertRaises(SystemExit) as caught:
                     panel.parse(list(argv))
                 self.assertEqual(caught.exception.code, panel.__doc__)
 
     def test_a_directory_the_command_writes_into_must_be_one(self):
-        for argv in (["watch", "/nonexistent-idroid-dir"],
-                     ["save", "/nonexistent-idroid-dir"],
-                     ["rec", "save", "/nonexistent-idroid-dir", "5"]):
+        for argv in (["watch", "/nonexistent-idows-dir"],
+                     ["save", "/nonexistent-idows-dir"],
+                     ["rec", "save", "/nonexistent-idows-dir", "5"]):
             with self.subTest(argv=argv):
                 with self.assertRaises(SystemExit) as caught:
                     panel.parse(list(argv))
@@ -70,7 +70,7 @@ class ParseTest(unittest.TestCase):
                      ["hold", "0.5", "0.5", "0"], ["hold", "0.5", "0.5", "-1"],
                      ["swipe", "0", "0", "1"], ["swipe", "0", "0", "1", "1", "abc"],
                      ["swipe", "0", "0", "1", "1", "0"], ["key", "nope"], ["key"],
-                     ["crown"], ["watch"], ["watch", "/nonexistent-idroid-dir"],
+                     ["crown"], ["watch"], ["watch", "/nonexistent-idows-dir"],
                      ["save"], ["save", "/tmp", "0"], ["sleep"], ["sleep", "x"],
                      ["watch", "/tmp", "1.2.3"],
                      ["sleep", "-1"], ["nonsense"]):

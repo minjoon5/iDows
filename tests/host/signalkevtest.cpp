@@ -25,7 +25,7 @@
 #include "../../kernel/threads.h"
 #include "../../kernel/trap.h"
 
-namespace idroid {
+namespace idows {
 // signals.cpp's: no thread here is being ended by thread_terminate.
 bool thread_ending() { return false; }
 
@@ -131,7 +131,7 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
 }
 }  // namespace trap
 
-}  // namespace idroid
+}  // namespace idows
 
 namespace {
 
@@ -172,7 +172,7 @@ struct DarwinTimespec {
 }  // namespace
 
 int main() {
-  using namespace idroid;
+  using namespace idows;
   trap::Ctx ctx{};
   const auto kq_res = kevent::kqueue_create();
   check(kq_res.err == 0 && kq_res.v0 > 0, "kqueue_create succeeds");

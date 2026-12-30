@@ -37,27 +37,27 @@
 #include <cstddef>
 #include <cstring>
 
-namespace idroid::diskimage {
+namespace idows::diskimage {
 
 // The room a volume's mount point and f_mntfromname have in the mount table (bsd_fs.cpp),
 // their NULs included.
 inline constexpr size_t kMountPointMax = 256;
 inline constexpr size_t kSourceMax = 128;
 
-// /Volumes' hidden folders of an attach unpacking (.idroid-attach-PID) and of an eject
-// deleting (.idroid-detach-PID-N): what a boot finds of them was cut short, and goes. Read-only
+// /Volumes' hidden folders of an attach unpacking (.idows-attach-PID) and of an eject
+// deleting (.idows-detach-PID-N): what a boot finds of them was cut short, and goes. Read-only
 // to the guest, always (bsd_fs.cpp: on_attached_volume): an eject killed in the middle leaves
 // its folder, with what a descriptor kept into the volume reaches, until the next boot.
-inline constexpr char kAttachPrefix[] = ".idroid-attach-";
-inline constexpr char kDetachPrefix[] = ".idroid-detach-";
+inline constexpr char kAttachPrefix[] = ".idows-attach-";
+inline constexpr char kDetachPrefix[] = ".idows-detach-";
 
 // An attached volume's folder carries its attachment's token (random, hex) in this xattr, and
 // the list of attached volumes has it beside the folder's path: a boot removes a listed folder
 // only when it still carries that token, never another folder made at that place since (a
-// record an eject could not take out of the list). user.idroid.*: no guest lists it. The
+// record an eject could not take out of the list). user.idows.*: no guest lists it. The
 // mount table keeps the token of a reservation too (trap::add_volume): an attach killed after
 // moving its folder into place left a volume, which is mounted, not freed.
-inline constexpr char kMarkAttr[] = "user.idroid.volume";
+inline constexpr char kMarkAttr[] = "user.idows.volume";
 inline constexpr size_t kTokenBytes = 16;
 
 // Whether a guest path is one of those folders or in one.
@@ -68,7 +68,7 @@ inline bool in_hidden_folder(const char* guest) {
 }
 
 // The f_mntfromname of the volume named `name` (UTF-8), into out (cap bytes, cap > 0):
-// "idroid-dmg:" and the name %-escaped as a URL, with no spaces (with one, Finder lists no
+// "idows-dmg:" and the name %-escaped as a URL, with no spaces (with one, Finder lists no
 // volume). Letters and digits of ASCII, '.', '_', '-' and whole UTF-8 characters are kept;
 // any other byte (one that is no part of a valid character too) is escaped. A name too long
 // is cut before the character or escape that does not fit, never inside one: statfs and
@@ -95,7 +95,7 @@ inline void mount_source(const char* name, char* out, size_t cap) {
     return len;
   };
   if (cap == 0) return;
-  if (put("idroid-dmg:", 11)) {
+  if (put("idows-dmg:", 10)) {
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(name); *p;) {
       unsigned char c = *p;
       if (size_t len = c >= 0x80 ? char_len(p) : 0) {
@@ -153,4 +153,4 @@ bool root_exec(const char* path, char* const* argv);
 // At boot, before the first process: the volumes an earlier boot attached are removed.
 void boot();
 
-}  // namespace idroid::diskimage
+}  // namespace idows::diskimage

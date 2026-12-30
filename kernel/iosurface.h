@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace idroid::iosurface {
+namespace idows::iosurface {
 
 struct Plane {
   uint64_t width, height, offset, bytes_per_row, size;
@@ -101,4 +101,4 @@ void cpu_reads(uint32_t id);
 // writer's unlock.
 void cpu_writes(uint32_t id);
 
-}  // namespace idroid::iosurface
+}  // namespace idows::iosurface

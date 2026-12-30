@@ -77,7 +77,7 @@ scripts/boot.sh         # starts iOS, in a window
 | Update | *Update iDows* in the Start menu |
 
 iOS gets the names of the Wi-Fi networks from Windows only while *Settings > Privacy & security >
-Location* is on there, also for desktop apps. `IDROID_RADIO=0` before `scripts/boot.sh` starts iOS
+Location* is on there, also for desktop apps. `IDOWS_RADIO=0` before `scripts/boot.sh` starts iOS
 without the PC's Wi-Fi and Bluetooth.
 
 To remove iDows with everything in its iOS: `wsl --unregister iDows` in a terminal, then delete the

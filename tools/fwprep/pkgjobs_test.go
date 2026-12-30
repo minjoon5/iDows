@@ -87,7 +87,7 @@ func TestOwnJobsUnifiedDaemonReplacesLegacyDaemons(t *testing.T) {
 	if err := os.MkdirAll(libexec, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(libexec, "idroid-daemon"), nil, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(libexec, "idows-daemon"), nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	lds := map[string]any{
@@ -96,15 +96,15 @@ func TestOwnJobsUnifiedDaemonReplacesLegacyDaemons(t *testing.T) {
 			"MachServices": map[string]any{"com.apple.dnssd.service": true},
 		},
 		installerJobKey: installerJob(),
-		dnsJobKey:       map[string]any{"Label": "dev.idroid.dns"},
+		dnsJobKey:       map[string]any{"Label": "dev.idows.dns"},
 		locationJobKey:  locationJob(),
 		cellularJobKey:  cellularJob(),
 	}
 	if !ownJobs(root, lds) {
-		t.Fatal("expected ownJobs to report change when switching to idroid-daemon")
+		t.Fatal("expected ownJobs to report change when switching to idows-daemon")
 	}
 	if lds[daemonJobKey] == nil {
-		t.Fatal("missing dev.idroid.daemon job")
+		t.Fatal("missing dev.idows.daemon job")
 	}
 	for _, legacy := range []string{installerJobKey, dnsJobKey, locationJobKey, cellularJobKey} {
 		if lds[legacy] != nil {
@@ -117,7 +117,7 @@ func TestOwnJobsUnifiedDaemonReplacesLegacyDaemons(t *testing.T) {
 	}
 	daemonServices := lds[daemonJobKey].(map[string]any)["MachServices"].(map[string]any)
 	if daemonServices["com.apple.dnssd.service"] != true {
-		t.Error("dev.idroid.daemon does not own com.apple.dnssd.service")
+		t.Error("dev.idows.daemon does not own com.apple.dnssd.service")
 	}
 	if ownJobs(root, lds) {
 		t.Error("second ownJobs call should be a no-op")

@@ -16,6 +16,6 @@ if [ -f $CSC ] && { [ ! -f $OUT ] || [ windows/radio.cs -nt $OUT ] || [ windows/
 fi
 [ -f $OUT ] || OUT=
 LINKS=
-[ "${IDROID_RADIO:-1}" = 0 ] || LINKS=1
+[ "${IDOWS_RADIO:-1}" = 0 ] || LINKS=1
 exec python3 scripts/radio.py --home "$D" --battery "$D/battery.sock" \
   ${LINKS:+--wifi "$D/wifi.sock" --bluetooth "$D/bluetooth.sock"} ${OUT:+--windows "$PWD/$OUT"}

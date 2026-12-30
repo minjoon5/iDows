@@ -36,7 +36,7 @@ int main(void) {
   size = sizeof prefix;
   if (sysctl(mib, 4, &prefix, &size, NULL, 0) != -1 || errno != ENOMEM ||
       size || prefix != 0xdeadbeef) return 7;
-  if (getvfsbyname("idroid-unknownfs", &root) != -1 || errno != ENOENT) return 8;
+  if (getvfsbyname("idows-unknownfs", &root) != -1 || errno != ENOENT) return 8;
   puts("done");
   return 0;
 }

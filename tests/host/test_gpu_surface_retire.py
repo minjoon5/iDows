@@ -44,8 +44,8 @@ PREAMBLE = r"""
 #include <vector>
 #include "gpu/host/queue_waiters.hpp"
 #include "gpu/host/surface_writes.hpp"
-using idroid::QueueWaiters;
-using idroid::SurfaceWrites;
+using idows::QueueWaiters;
+using idows::SurfaceWrites;
 constexpr int32_t kIOReturnSuccess = 0, kIOReturnAborted = 1, kIOReturnBadArgument = 2;
 constexpr unsigned RGFX_CONTEXT_OBJ_ID_SHIFT = 40, RGFX_CMD_SURFACE_DOWNLOAD = 1, RGFX_EVT_COMPLETE = 2,
                    RGFX_STATUS_OK = 0, kRgfxAccelMethodSurfaceRetire = 3;

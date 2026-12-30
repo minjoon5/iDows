@@ -15,8 +15,8 @@
 #endif
 
 int main(void) {
-  char dataless[] = "/tmp/idroid-remove-dataless.XXXXXX";
-  char classical[] = "/tmp/idroid-remove-classical.XXXXXX";
+  char dataless[] = "/tmp/idows-remove-dataless.XXXXXX";
+  char classical[] = "/tmp/idows-remove-classical.XXXXXX";
   int bad = 0;
 
   if (!mkdtemp(dataless)) { perror("mkdtemp dataless"); return 1; }
@@ -38,7 +38,7 @@ int main(void) {
   }
 
   if (access("/bin/rm", X_OK) == 0) {
-    char integrated[] = "/tmp/idroid-remove-rm.XXXXXX";
+    char integrated[] = "/tmp/idows-remove-rm.XXXXXX";
     if (!mkdtemp(integrated)) { perror("mkdtemp integrated"); return 1; }
     char nested_dir[512], nested_file[512];
     snprintf(nested_dir, sizeof nested_dir, "%s/sub", integrated);

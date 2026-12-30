@@ -5,7 +5,7 @@
 
 #include "lock.h"
 
-namespace idroid::trap {
+namespace idows::trap {
 
 // Serializes private descriptor creation with change_fd and open_before_fork.
 // A temporary descriptor must be closed before unlocking or recorded in
@@ -17,4 +17,4 @@ inline std::vector<int> g_pending_opens;
 // protected from guest close/dup2 and closed in forked children by open_after_fork(true).
 inline int g_collector_fd = -1;
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

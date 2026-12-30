@@ -10,7 +10,7 @@
 #include "../../kernel/panel_reader.h"
 #include "../../kernel/pointer_pacer.h"
 
-using namespace idroid::hostlink;
+using namespace idows::hostlink;
 
 static bool pointer_samples() {
   PointerPacer pacer(100);

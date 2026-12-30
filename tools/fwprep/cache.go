@@ -152,7 +152,7 @@ var codePatches = []codePatch{
 	// asset lookup, but avoid 16-bit half-float (RGBAh) and 10-bit XR layer backing stores
 	// and float CGImage uploads when backboardd composites in software. The software
 	// compositor decodes RGBAh per pixel in scalar C++ (~17% of backboardd CPU) and
-	// outputs to an 8-bit framebuffer anyway. GPU boots never load idroid-cpu.
+	// outputs to an 8-bit framebuffer anyway. GPU boots never load idows-cpu.
 	// - -[CALayer setContentsFormat:] and -[CAContext setContentsFormat:]: map RGBAh (1)
 	//   and RGBA10XR (2) to RGBA8 (0); keep A8, Gray8, and Automatic.
 	{addr: 0x1843BA9B8, cpuSubcache: ".01", sum: "2c8870d72f1e0a0cf3d194f6fa218f26f0f9a0ae77a8a335efc7aa752e52c153",
@@ -344,7 +344,7 @@ var codePatches = []codePatch{
 	// needs statistics of each frame that only Apple's encoder gives and fails every frame
 	// without them (-12902). Take HEVC the way the other usages go, with the frames as the
 	// encoder makes them: the phone's hardware encoder keeps to the rate itself
-	// (iDroid's guest/airplay). Without Apple's hardware neither way has another encoder.
+	// (upstream's guest/airplay). Without Apple's hardware neither way has another encoder.
 	{addr: 0x22C7A5298, phone: true, sum: "5a376905b758f6550042c329a2377c53b247fdc62698ea494096e2a706df4359",
 		words: []uint32{branch(0x22C7A5298, 0x22C7A5314)}},
 	// SpringBoard: apps fill a screen of a size no iPhone has (fullScreenApps).
@@ -956,7 +956,7 @@ var patchesByCache = map[string][]codePatch{
 }
 
 // Caches whose own patches are CPU-only GPU disables that ikernel restores when a GPU is
-// present (via idroid-restore / idroid-restore-apps).
+// present (via idows-restore / idows-restore-apps).
 var restoreForGPUByCache = map[string]bool{
 	"5d2c3c24243038ad87c8de1e45cab89c": true,
 }
@@ -1018,7 +1018,7 @@ func selectCodePatches(dir string) {
 //
 //	uuid 5d2c3c24243038ad87c8de1e45cab89c     the cache's, from its header
 //	183aca964 xxxxxxxx                        address and word, hexadecimal, one a line
-const restoreFile = "idroid-restore"
+const restoreFile = "idows-restore"
 
 var replaced struct {
 	sync.Mutex
@@ -1069,7 +1069,7 @@ func saveReplaced(dir string) error {
 // translator refuses the two-plane blends the watch's window server composites with) gets
 // back only the words that are not the window server's: those of restoreFile but the first
 // windowServerPatches patches' of the cache's list, in a file of the same form beside it.
-const appsRestoreFile = "idroid-restore-apps"
+const appsRestoreFile = "idows-restore-apps"
 
 const windowServerPatches = 2
 
@@ -1128,12 +1128,12 @@ func saveRestoreFiles(dir string) error {
 // itself has Metal. Those can differ on the same boot.
 const phoneCacheUUID = "2031cc2ca338374fac86d04d7e4b2b5c"
 const padCacheUUID = "a9b5c49dec3a39079f126fb734da05a1"
-const cpuFile = "idroid-cpu"
-const cpuAppsFile = "idroid-cpu-apps"
+const cpuFile = "idows-cpu"
+const cpuAppsFile = "idows-cpu-apps"
 
 // For what a system needs with a GPU as well: the patches ikernel makes in each process's own
 // copy of the cache on iOS, whatever draws the window server (kernel/loader.cpp).
-const alwaysFile = "idroid-always"
+const alwaysFile = "idows-always"
 
 // Also runs on an existing install from fwprep job. Only read the
 // subcaches the overlay uses, and never rebase or modify them.
@@ -1487,7 +1487,7 @@ func writeTSDIndex(dir string, uuid []byte, addr uint64, sites []uint64) error {
 	for _, site := range sites {
 		buf = le.AppendUint64(buf, site)
 	}
-	return writeFileAtomic(filepath.Join(dir, fmt.Sprintf("idroid-tsd-%x", addr)), buf)
+	return writeFileAtomic(filepath.Join(dir, fmt.Sprintf("idows-tsd-%x", addr)), buf)
 }
 
 // The standalone cache command knows the UUID before any worker starts. During
@@ -1647,7 +1647,7 @@ func refreshCachePatches(root string) error {
 	if dir == "" {
 		return nil // no cache yet: an install prepares it with this list
 	}
-	stamp := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+	stamp := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 	if b, err := os.ReadFile(stamp); err == nil && string(b) == version {
 		return nil
 	}
@@ -1704,7 +1704,7 @@ func refreshSoftPacga(root string, cores func() []coreCode) error {
 	if dir == "" {
 		return nil // no cache yet: an install prepares it so
 	}
-	stamp := filepath.Join(root, "System/Library/Caches/idroid/soft-pacga.version")
+	stamp := filepath.Join(root, "System/Library/Caches/idows/soft-pacga.version")
 	if b, err := os.ReadFile(stamp); err == nil && string(b) == softPacgaVersion {
 		return nil
 	}
@@ -1794,7 +1794,7 @@ const macCachePatchVersion = "mac-7\n"
 // The index still points at the old, empty symbols after upgrading CoreUI.
 // Drop only the generated indexes before login. IconServices reuses the shared
 // image store, including all the unrelated app icons.
-const macIconIndexRetryFile = "System/Library/Caches/idroid/mac-icon-index-retry.json"
+const macIconIndexRetryFile = "System/Library/Caches/idows/mac-icon-index-retry.json"
 
 type macIconIndexIdentity struct {
 	Path  string `json:"path"`
@@ -1969,7 +1969,7 @@ func refreshMacCachePatches(root string) error {
 	if dir == "" {
 		return nil
 	}
-	stamp := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+	stamp := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 	previous, err := os.ReadFile(stamp)
 	if err == nil && string(previous) == macCachePatchVersion {
 		if _, err := refreshMacIconIndexes(root, false); err != nil {

@@ -9,13 +9,13 @@
 # license for macOS is for computers of Apple's make: whether this use is allowed is yours to know.
 set -e
 cd "$(dirname "$0")/.."
-IOS=${IDROID_LOCAL_DIR:-$PWD/work/local}
-export IDROID_LOCAL_DIR="${IDOWS_MAC_DIR:-$PWD/work/mac}"
+IOS=${IDOWS_LOCAL_DIR:-$PWD/work/local}
+export IDOWS_LOCAL_DIR="${IDOWS_MAC_DIR:-$PWD/work/mac}"
 if [ "$1" != setup ]; then
   # (both use the same ports and the same memory of Windows')
   case "$1" in
     stop|status|watch) ;;
-    *) [ ! -e "$IOS/root" ] || IDROID_LOCAL_DIR="$IOS" scripts/boot.sh stop ;;
+    *) [ ! -e "$IOS/root" ] || IDOWS_LOCAL_DIR="$IOS" scripts/boot.sh stop ;;
   esac
   exec scripts/boot.sh "$@"
 fi

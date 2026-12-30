@@ -15,18 +15,18 @@
 
 static int failures;
 
-static const char* name(idroid::rlimit::SetResult r) {
+static const char* name(idows::rlimit::SetResult r) {
   switch (r) {
-    case idroid::rlimit::SetResult::kOk: return "ok";
-    case idroid::rlimit::SetResult::kInvalid: return "EINVAL";
-    case idroid::rlimit::SetResult::kPerm: return "EPERM";
+    case idows::rlimit::SetResult::kOk: return "ok";
+    case idows::rlimit::SetResult::kInvalid: return "EINVAL";
+    case idows::rlimit::SetResult::kPerm: return "EPERM";
   }
   return "?";
 }
 
-static void expect(idroid::rlimit::SetResult want, uint64_t cur, uint64_t max, uint64_t old_max,
+static void expect(idows::rlimit::SetResult want, uint64_t cur, uint64_t max, uint64_t old_max,
                    bool superuser, const char* what) {
-  idroid::rlimit::SetResult got = idroid::rlimit::check_set(cur, max, old_max, superuser);
+  idows::rlimit::SetResult got = idows::rlimit::check_set(cur, max, old_max, superuser);
   if (got != want) {
     fprintf(stderr, "FAIL %s: got %s, want %s\n", what, name(got), name(want));
     ++failures;
@@ -34,7 +34,7 @@ static void expect(idroid::rlimit::SetResult want, uint64_t cur, uint64_t max, u
 }
 
 static void maps(unsigned darwin, int host, const char* what) {
-  int got = idroid::rlimit::host_resource(darwin);
+  int got = idows::rlimit::host_resource(darwin);
   if (got != host) {
     fprintf(stderr, "FAIL %s: got %d, want %d\n", what, got, host);
     ++failures;
@@ -56,21 +56,21 @@ int main() {
   // The POSIX flag (0x1000) is the caller's to clear, not a resource of its own.
   maps(0x1000, -1, "the POSIX flag alone");
 
-  constexpr uint64_t inf = idroid::rlimit::kInfinity;
+  constexpr uint64_t inf = idows::rlimit::kInfinity;
   // Nothing above the hard limit: allowed, root or not.
-  expect(idroid::rlimit::SetResult::kOk, 100, 200, 200, false, "lowering the soft limit");
-  expect(idroid::rlimit::SetResult::kOk, 200, 200, 200, false, "soft at the hard limit");
-  expect(idroid::rlimit::SetResult::kOk, 100, 100, 200, false, "lowering both");
-  expect(idroid::rlimit::SetResult::kOk, inf, inf, inf, false, "infinity at infinity");
+  expect(idows::rlimit::SetResult::kOk, 100, 200, 200, false, "lowering the soft limit");
+  expect(idows::rlimit::SetResult::kOk, 200, 200, 200, false, "soft at the hard limit");
+  expect(idows::rlimit::SetResult::kOk, 100, 100, 200, false, "lowering both");
+  expect(idows::rlimit::SetResult::kOk, inf, inf, inf, false, "infinity at infinity");
   // A soft limit above the hard one is EINVAL, even for root.
-  expect(idroid::rlimit::SetResult::kInvalid, 201, 200, 200, false, "soft above hard");
-  expect(idroid::rlimit::SetResult::kInvalid, 201, 200, 200, true, "soft above hard, as root");
+  expect(idows::rlimit::SetResult::kInvalid, 201, 200, 200, false, "soft above hard");
+  expect(idows::rlimit::SetResult::kInvalid, 201, 200, 200, true, "soft above hard, as root");
   // Raising the hard limit (or the soft one above it) is the superuser's.
-  expect(idroid::rlimit::SetResult::kPerm, 100, 300, 200, false, "raising the hard limit");
-  expect(idroid::rlimit::SetResult::kOk, 100, 300, 200, true, "raising the hard limit, as root");
-  expect(idroid::rlimit::SetResult::kPerm, 300, 300, 200, false, "soft above the old hard");
-  expect(idroid::rlimit::SetResult::kPerm, inf, inf, 1024, false, "infinity");
-  expect(idroid::rlimit::SetResult::kOk, inf, inf, 1024, true, "infinity, as root");
+  expect(idows::rlimit::SetResult::kPerm, 100, 300, 200, false, "raising the hard limit");
+  expect(idows::rlimit::SetResult::kOk, 100, 300, 200, true, "raising the hard limit, as root");
+  expect(idows::rlimit::SetResult::kPerm, 300, 300, 200, false, "soft above the old hard");
+  expect(idows::rlimit::SetResult::kPerm, inf, inf, 1024, false, "infinity");
+  expect(idows::rlimit::SetResult::kOk, inf, inf, 1024, true, "infinity, as root");
 
   if (failures) {
     fprintf(stderr, "rlimittest: %d failed\n", failures);

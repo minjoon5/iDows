@@ -10,7 +10,7 @@
 #include "../../kernel/cellular.h"
 #include "../../kernel/shm.h"
 
-using namespace idroid;
+using namespace idows;
 
 static int failures = 0;
 

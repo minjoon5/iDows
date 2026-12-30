@@ -10,7 +10,7 @@
 #include "../../kernel/wifi.h"
 #include "../../kernel/proc.h"
 #include "../../kernel/trap.h"
-namespace idroid::wifi {
+namespace idows::wifi {
 CarPlayLink active;
 CarPlayLink carplay_link() { return active; }
 bool enabled() { return false; }
@@ -18,9 +18,9 @@ bool powered() { return false; }
 bool associated() { return false; }
 bool control_plane() { return false; }
 }
-namespace idroid::proc { int32_t self_pid() { return 1; } Transfers& transfers() { static Transfers value{}; return value; } }
-namespace idroid::path { const char* root() { return "/"; } size_t root_len() { return 1; } }
-namespace idroid::trap {
+namespace idows::proc { int32_t self_pid() { return 1; } Transfers& transfers() { static Transfers value{}; return value; } }
+namespace idows::path { const char* root() { return "/"; } size_t root_len() { return 1; } }
+namespace idows::trap {
 static NetworkRoute fixture;
 NetworkRoute network_route() { return fixture; }
 uint32_t net_guest_ifindex_to_host(uint32_t) { return 0; }
@@ -31,7 +31,7 @@ bool copy_out(uint64_t dst, const void* src, size_t n) { memcpy(reinterpret_cast
 Sys net_mib(const int*, unsigned, uint64_t, uint64_t);
 }
 int main() {
-  using namespace idroid::trap;
+  using namespace idows::trap;
   fixture.addr = 1; fixture.mask = 0xffffff; fixture.published = true; fixture.flags = 0x0864;
   const int name[] = {4,17,0,2,1,0};
   unsigned char bytes[512] = {};
@@ -49,7 +49,7 @@ int main() {
   if (fixture.routed() || dump() != 0) return 3;
   // CarPlay is an extra local address for the sender. Both copies of
   // getifaddrs see it, but NET_RT_DUMP and the default address stay intact.
-  using idroid::wifi::active;
+  using idows::wifi::active;
   active = {htonl(0xc0a80132), htonl(0xffffff00), htonl(0xc0a80116), 1};
   if (dump() != 0) return 4;
   fixture.addr = htonl(0x0a000002);

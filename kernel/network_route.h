@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::trap {
+namespace idows::trap {
 // NetworkLink writes one network-v4 record per IPv4 address. The low bit is
 // the original default-route flag. Bits 1..4 and the high 24 bits (ifindex)
 // follow tiann/iDroid #1685. Only a matching record can describe this path.
@@ -32,4 +32,4 @@ struct NetworkRoute {
   }
 };
 NetworkRoute network_route();
-}  // namespace idroid::trap
+}  // namespace idows::trap

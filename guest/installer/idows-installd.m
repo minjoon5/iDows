@@ -3,7 +3,7 @@
 // The app installer: puts the apps the Android side unpacked from IPA files into iOS.
 //
 // The app (app/src/.../Installer.java) unpacks an IPA's Payload/ into the inbox,
-// /private/var/mobile/Media/iDroidInbox/NAME (as NAME.part, renamed when whole), then writes
+// /private/var/mobile/Media/iDowsInbox/NAME (as NAME.part, renamed when whole), then writes
 // a byte to the FIFO .wake there. This daemon waits on that FIFO and installs every whole
 // entry of the inbox, oldest first; also when it starts, for what came while iOS was not
 // running. Tracked jobs report to Android. Other senders see failures in an iOS alert.
@@ -32,7 +32,7 @@
 // to end its boot animation. The app removes the file before it boots iOS.
 //
 // And it keeps iOS's orientation lock in step with Android's auto-rotate (OrientationLockSync.java):
-// it reports the lock to /dev/idroid-orientation-lock and sets it on the app's 'R' and 'r'.
+// it reports the lock to /dev/idows-orientation-lock and sets it on the app's 'R' and 'r'.
 #import <CoreFoundation/CoreFoundation.h>
 #import <Foundation/Foundation.h>
 #include <crt_externs.h>
@@ -65,7 +65,7 @@
 - (BOOL)applicationIsInstalled:(NSString*)bundleID;
 @end
 
-@interface IDroidAXServer : NSObject
+@interface IDowsAXServer : NSObject
 + (instancetype)server;
 - (BOOL)showControlCenter:(BOOL)show;
 - (BOOL)showNotificationCenter:(BOOL)show;
@@ -85,15 +85,15 @@ extern SInt32 displayNotice(CFTimeInterval timeout, CFOptionFlags flags, CFURLRe
                             CFStringRef alertMessage, CFStringRef defaultButtonTitle)
     __asm__("_CFUserNotificationDisplayNotice");
 
-static NSString* const kTransactions = @"/private/var/mobile/Library/iDroidInstallTransactions";
-static NSString* const kInbox = @"/private/var/mobile/Media/iDroidInbox";
+static NSString* const kTransactions = @"/private/var/mobile/Library/iDowsInstallTransactions";
+static NSString* const kInbox = @"/private/var/mobile/Media/iDowsInbox";
 static NSString* const kJBApps = @"/private/var/jb/Applications";
-static NSString* const kJBRegisteredApps = @"/private/var/idroid/jb-apps.plist";
+static NSString* const kJBRegisteredApps = @"/private/var/idows/jb-apps.plist";
 // (Not in /var/run, which the boot makes anew: the app watches the directory.)
-static const char kHomeReady[] = "/private/var/idroid/home-ready";
+static const char kHomeReady[] = "/private/var/idows/home-ready";
 static pthread_mutex_t g_install_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static IDroidAXServer* axSpringBoardServer(void) {
+static IDowsAXServer* axSpringBoardServer(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     dlopen("/System/Library/PrivateFrameworks/AccessibilityUtilities.framework/AccessibilityUtilities", RTLD_LAZY);
@@ -106,7 +106,7 @@ static dispatch_queue_t orientationLockQueue(void) {
   static dispatch_queue_t q;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    q = dispatch_queue_create("dev.idroid.orientation-lock", DISPATCH_QUEUE_SERIAL);
+    q = dispatch_queue_create("dev.idows.orientation-lock", DISPATCH_QUEUE_SERIAL);
   });
   return q;
 }
@@ -120,16 +120,16 @@ static BOOL gBootOrientationPending;
 // "unlocked" whatever the lock is, and what it is told goes nowhere. So each question and
 // command runs in a process of its own (this program with kOrientationHelper), which
 // connects afresh.
-#ifdef IDROID_HOST_BRIDGE_EMBEDDED
-static const char kSelf[] = "/usr/libexec/idroid-daemon";
+#ifdef IDOWS_HOST_BRIDGE_EMBEDDED
+static const char kSelf[] = "/usr/libexec/idows-daemon";
 #else
-static const char kSelf[] = "/usr/libexec/idroid-installd";
+static const char kSelf[] = "/usr/libexec/idows-installd";
 #endif
 static const char kOrientationHelper[] = "--orientation-lock";
 
 // The helper: `what` is "query", "lock" or "unlock". Exits 1 locked, 0 unlocked, 2 no answer.
 static int orientationLockHelper(const char *what) {
-  IDroidAXServer *server = axSpringBoardServer();
+  IDowsAXServer *server = axSpringBoardServer();
   if (![server respondsToSelector:@selector(isOrientationLocked)]) return 2;
   if (strcmp(what, "query") != 0) {
     BOOL want = strcmp(what, "lock") == 0;
@@ -144,7 +144,7 @@ static int orientationLockHelper(const char *what) {
 }
 
 // tvOS SDK marks posix_spawn unavailable even though libSystem exports it.
-extern int idroid_posix_spawn(pid_t *, const char *, const posix_spawn_file_actions_t *,
+extern int idows_posix_spawn(pid_t *, const char *, const posix_spawn_file_actions_t *,
                               const posix_spawnattr_t *, char *const[], char *const[])
     __asm__("_posix_spawn");
 
@@ -152,7 +152,7 @@ extern int idroid_posix_spawn(pid_t *, const char *, const posix_spawn_file_acti
 static int runOrientationHelper(const char *what) {
   char *argv[] = {(char *)kSelf, (char *)kOrientationHelper, (char *)what, NULL};
   pid_t pid;
-  int err = idroid_posix_spawn(&pid, kSelf, NULL, NULL, argv, *_NSGetEnviron());
+  int err = idows_posix_spawn(&pid, kSelf, NULL, NULL, argv, *_NSGetEnviron());
   if (err != 0) {
     NSLog(@"orientation-lock helper: %s", strerror(err));
     return -1;
@@ -174,7 +174,7 @@ static int runOrientationHelper(const char *what) {
 }
 
 static void reportOrientationLock(BOOL locked) {
-  int fd = open("/dev/idroid-orientation-lock", O_WRONLY | O_CLOEXEC);
+  int fd = open("/dev/idows-orientation-lock", O_WRONLY | O_CLOEXEC);
   if (fd < 0) {
     NSLog(@"orientation-lock: %s", strerror(errno));
     return;
@@ -218,7 +218,7 @@ static void watchHome(void) {
   notify_register_dispatch("com.apple.springboard.finishedstartup", &token,
                            dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(int t) {
     (void)t;
-    mkdir("/private/var/idroid", 0755);
+    mkdir("/private/var/idows", 0755);
     char part[sizeof kHomeReady + 5];
     snprintf(part, sizeof part, "%s.part", kHomeReady);
     int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -320,7 +320,7 @@ static BOOL registerAppGroup(NSString* ident, uint64_t dataClass, NSString* pare
 // Android stores a job record before publishing the payload. Preserve alerts for
 // older hosts and for files put into the inbox directly.
 static BOOL trackedInstall(NSString* entry) {
-  NSString* job = [@"/private/var/idroid/install-jobs" stringByAppendingPathComponent:entry.lastPathComponent];
+  NSString* job = [@"/private/var/idows/install-jobs" stringByAppendingPathComponent:entry.lastPathComponent];
   return regularMarker(job);
 }
 
@@ -350,7 +350,7 @@ static BOOL completedInstall(NSString* entry) {
 
 // The team of the apps signed here, the prefix of their application identifiers and keychain
 // access groups. Fixed, so that an app keeps its keychain items across updates.
-static const char kSideloadTeam[] = "IDROIDAPPS";
+static const char kSideloadTeam[] = "IDOWSAPPS0";
 
 // The Info.plist of the bundle directory `dir` if it has one with a CFBundleIdentifier
 // (cached per directory), else nil.
@@ -414,7 +414,7 @@ static NSString *clipboardContainer(LSApplicationWorkspace *ws, NSString *ident)
   if (!path.length) return nil;
   NSDictionary *info = installDictionary([path stringByAppendingPathComponent:@"Info.plist"]);
   if (!registeredAt(ident, path, info)) return nil;
-  if ([ident isEqual:@"dev.idroid.install"] && [info[@"CFBundleVersion"] integerValue] < 3) return nil;
+  if ([ident isEqual:@"dev.idows.install"] && [info[@"CFBundleVersion"] integerValue] < 3) return nil;
   BOOL existed = NO;
   NSURL *data = [[NSClassFromString(@"MCMAppDataContainer") containerWithIdentifier:ident
       createIfNecessary:NO existed:&existed error:nil] url];
@@ -454,7 +454,7 @@ static void suspendFrontmostApplication(void) {
 static void openClipboard(LSApplicationWorkspace *ws) {
   if (![ws respondsToSelector:@selector(openApplicationWithBundleID:)]) return;
   NSString *previous = frontmostApplication();
-  for (NSString *ident in @[@"dev.idroid.install", @"dev.idroid.clip"]) {
+  for (NSString *ident in @[@"dev.idows.install", @"dev.idows.clip"]) {
     NSString *folder = clipboardContainer(ws, ident);
     if (!folder.length || ![ws openApplicationWithBundleID:ident]) continue;
     clipboard_restore_begin(&gClipboardRestore, previous.UTF8String, ident.UTF8String);
@@ -466,7 +466,7 @@ static void openClipboard(LSApplicationWorkspace *ws) {
 }
 
 // Return iOS to whichever app or Home Screen was visible before a clipboard
-// transfer brought iDroid Assistant forward, unless the user already left it.
+// transfer brought iDows Assistant forward, unless the user already left it.
 static void restoreClipboard(LSApplicationWorkspace *ws) {
   NSString *current = frontmostApplication();
   char target[sizeof gClipboardRestore.previous];
@@ -602,7 +602,7 @@ static NSString* installEntry(NSString* entry, NSString** name, NSString** insta
   NSString* signError = nil;
   // kernel/bsd.cpp's folder_provider() and GuestFiles.differs() compare the bundled Assistant's
   // binaries byte-for-byte with the APK copy, so keep existing signatures intact for it.
-  BOOL allowResign = ![bundleID isEqual:@"dev.idroid.install"];
+  BOOL allowResign = ![bundleID isEqual:@"dev.idows.install"];
   for (NSString* rel in entries) {
     @autoreleasepool {
       NSString* full = [app stringByAppendingPathComponent:rel];
@@ -626,9 +626,9 @@ static NSString* installEntry(NSString* entry, NSString** name, NSString** insta
   if (!bundle || !container(@"MCMAppDataContainer", bundleID, &err))
     return [NSString stringWithFormat:@"No container for it: %@", err.localizedDescription];
   // Our install path skips MobileInstallation's provisioning of the document group.
-  if ([bundleID isEqual:@"dev.idroid.install"]) {
-    NSString* groupID = @"group.dev.idroid.install.folder";
-    NSString* extID = @"dev.idroid.install.folder";
+  if ([bundleID isEqual:@"dev.idows.install"]) {
+    NSString* groupID = @"group.dev.idows.install.folder";
+    NSString* extID = @"dev.idows.install.folder";
     NSURL* groupURL = container(@"MCMSharedDataContainer", groupID, &err);
     if (!groupURL)
       NSLog(@"Cannot create the Android folder group: %@", err.localizedDescription);
@@ -645,10 +645,10 @@ static NSString* installEntry(NSString* entry, NSString** name, NSString** insta
   pthread_mutex_unlock(&g_install_lock);
   if (!failure) {
     *installedID = bundleID;
-    if ([bundleID isEqual:@"dev.idroid.install"] && clipboardContainer(ws, bundleID) &&
-        [ws applicationIsInstalled:@"dev.idroid.clip"] &&
-        !removeHelper(@"dev.idroid.clip", @"Clip.app"))
-      NSLog(@"Could not retire iDroid Clip");
+    if ([bundleID isEqual:@"dev.idows.install"] && clipboardContainer(ws, bundleID) &&
+        [ws applicationIsInstalled:@"dev.idows.clip"] &&
+        !removeHelper(@"dev.idows.clip", @"Clip.app"))
+      NSLog(@"Could not retire iDows Clip");
   }
   return failure;
 }
@@ -661,8 +661,8 @@ static void ensureUicache(void) {
   static NSString* const kUicacheScript =
       @"#!/var/jb/bin/sh\n"
        "PATH=/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:$PATH\n"
-       "if [ -p /private/var/mobile/Media/iDroidInbox/.wake ]; then\n"
-       "  printf '1' > /private/var/mobile/Media/iDroidInbox/.wake 2>/dev/null || true\n"
+       "if [ -p /private/var/mobile/Media/iDowsInbox/.wake ]; then\n"
+       "  printf '1' > /private/var/mobile/Media/iDowsInbox/.wake 2>/dev/null || true\n"
        "fi\n"
        "exit 0\n";
   NSString* cur = [NSString stringWithContentsOfFile:uicache encoding:NSUTF8StringEncoding error:nil];
@@ -768,7 +768,7 @@ static void scan(void) {
       if (claimInstall(drop, entry)) processClaim(entry, blocked);
     }
   }
-#ifdef IDROID_HOST_BRIDGE_EMBEDDED
+#ifdef IDOWS_HOST_BRIDGE_EMBEDDED
   // Bootstrap apps are registered in-place by GuestIrisinInstaller / IcliKit; do not copy them.
   (void)registerJBApps;
 #else
@@ -779,7 +779,7 @@ static void scan(void) {
 // The stock manager on 24B156 connects to bluetoothd asynchronously. Only
 // request OFF when Android cannot provide the radio. iOS owns the user's
 // choice to turn it on, and persists both settings itself.
-@interface IDroidBluetoothManager : NSObject
+@interface IDowsBluetoothManager : NSObject
 + (instancetype)sharedInstance;
 + (void)setSharedInstanceQueue:(dispatch_queue_t)queue;
 - (BOOL)available;
@@ -787,7 +787,7 @@ static void scan(void) {
 - (BOOL)setPowered:(BOOL)powered;
 @end
 
-static void turnOffWhenReady(IDroidBluetoothManager *manager, dispatch_queue_t queue, int tries) {
+static void turnOffWhenReady(IDowsBluetoothManager *manager, dispatch_queue_t queue, int tries) {
   if ([manager available]) {
     if ([manager powered]) [manager setPowered:NO];
   } else if (tries > 0) {
@@ -800,12 +800,12 @@ static void turnOffWhenReady(IDroidBluetoothManager *manager, dispatch_queue_t q
 static void turnOffGuestBluetooth(void) {
   int supported = 0;
   size_t size = sizeof supported;
-  if (sysctlbyname("kern.idroid.bluetooth", &supported, &size, NULL, 0) || !supported) return;
+  if (sysctlbyname("kern.idows.bluetooth", &supported, &size, NULL, 0) || !supported) return;
   static dispatch_queue_t queue;
   static dispatch_once_t once;
-  dispatch_once(&once, ^{ queue = dispatch_queue_create("dev.idroid.bluetooth", DISPATCH_QUEUE_SERIAL); });
+  dispatch_once(&once, ^{ queue = dispatch_queue_create("dev.idows.bluetooth", DISPATCH_QUEUE_SERIAL); });
   dispatch_async(queue, ^{
-    static IDroidBluetoothManager *manager;
+    static IDowsBluetoothManager *manager;
     if (!manager) {
       dlopen("/System/Library/PrivateFrameworks/BluetoothManager.framework/BluetoothManager", RTLD_LAZY);
       Class cls = NSClassFromString(@"BluetoothManager");
@@ -842,7 +842,7 @@ static void runAction(char command) {
   }
   if (command == 'C' || command == 'N') {
     // SpringBoard presents these in the current interface orientation, without touching the app.
-    IDroidAXServer *server = axSpringBoardServer();
+    IDowsAXServer *server = axSpringBoardServer();
     BOOL ok = command == 'C'
         ? ([server respondsToSelector:@selector(showControlCenter:)] && [server showControlCenter:YES])
         : ([server respondsToSelector:@selector(showNotificationCenter:)] && [server showNotificationCenter:YES]);
@@ -883,7 +883,7 @@ static void runAction(char command) {
 
 static void watchControls(void) {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    const char *path = "/dev/idroid-quick-actions";
+    const char *path = "/dev/idows-quick-actions";
     struct pollfd p = {open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC), POLLIN, 0};
     while (p.fd >= 0) {
       if (poll(&p, 1, -1) < 0) {
@@ -939,7 +939,7 @@ static void repairDpkgStatusVirtualPackages(void) {
         [out appendString:[out hasSuffix:@"\n"] ? @"\n" : @"\n\n"];
       }
       [out appendFormat:@"Package: %@\nStatus: install ok installed\nPriority: required\n"
-                         "Section: System\nMaintainer: iDroid\nArchitecture: iphoneos-arm64\n"
+                         "Section: System\nMaintainer: iDows\nArchitecture: iphoneos-arm64\n"
                          "Version: %@\nDescription: %@\n\n",
                         kPkgs[i][0], kPkgs[i][1], kPkgs[i][2]];
     }
@@ -966,7 +966,7 @@ static void prepareBootstrap(void) {
             NULL,
         };
         pid_t pid = -1;
-        int rc = idroid_posix_spawn(&pid, argv[0], NULL, NULL, argv, envp);
+        int rc = idows_posix_spawn(&pid, argv[0], NULL, NULL, argv, envp);
         if (rc == 0) {
           int status = 0;
           while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
@@ -981,12 +981,12 @@ static void prepareBootstrap(void) {
   });
 }
 
-#ifdef IDROID_HOST_BRIDGE_EMBEDDED
-int idroid_orientation_helper_main(const char *what) {
+#ifdef IDOWS_HOST_BRIDGE_EMBEDDED
+int idows_orientation_helper_main(const char *what) {
   @autoreleasepool { return orientationLockHelper(what); }
 }
 
-void idroid_host_bridge_start(void) {
+void idows_host_bridge_start(void) {
   (void)prepareBootstrap;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     @autoreleasepool {
@@ -1019,8 +1019,8 @@ void idroid_host_bridge_start(void) {
           }
           for (ssize_t i = 0; i < n; ++i) @autoreleasepool {
             if (buf[i] == 'U') {
-              if (!removeHelper(@"dev.idroid.install", @"Install.app"))
-                alert(@"iDroid", @"Could not uninstall the assistant.");
+              if (!removeHelper(@"dev.idows.install", @"Install.app"))
+                alert(@"iDows", @"Could not uninstall the assistant.");
             } else if (buf[i] == 'C') {
               openClipboard([NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace]);
             } else if (buf[i] == 'c') {
@@ -1040,7 +1040,7 @@ int main(int argc, char **argv) {
   @autoreleasepool {
     int enabled = 0;
     size_t size = sizeof enabled;
-    packagesEnabled = sysctlbyname("kern.idroid.packages", &enabled, &size, NULL, 0) == 0 &&
+    packagesEnabled = sysctlbyname("kern.idows.packages", &enabled, &size, NULL, 0) == 0 &&
                       size == sizeof enabled && enabled == 1;
     // The app removes the marker before boot, but not on a daemon restart.
     gBootOrientationPending = access(kHomeReady, F_OK) != 0 && errno == ENOENT;
@@ -1067,8 +1067,8 @@ int main(int argc, char **argv) {
         if (n < 0 && errno != EINTR) return 1;  // launchd starts it again
         for (ssize_t i = 0; i < n; ++i) @autoreleasepool {
           if (buf[i] == 'U') {
-            if (!removeHelper(@"dev.idroid.install", @"Install.app"))
-              alert(@"iDroid", @"Could not uninstall the assistant.");
+            if (!removeHelper(@"dev.idows.install", @"Install.app"))
+              alert(@"iDows", @"Could not uninstall the assistant.");
           } else if (buf[i] == 'C') {
             openClipboard([NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace]);
           } else if (buf[i] == 'c') {

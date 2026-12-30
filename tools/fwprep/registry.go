@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The IOKit registry ikernel serves (System/Library/Caches/idroid/registry.bin): the
+// The IOKit registry ikernel serves (System/Library/Caches/idows/registry.bin): the
 // device's own DeviceTree, as iBoot hands it to XNU with placeholders filled in, in the
 // IODeviceTree plane, and the IOService plane's services the system looks up (AMFI,
 // IOResources, power, storage, input, the display). ikernel reads it (kernel/iokit.cpp).
@@ -404,7 +404,7 @@ func volumeUUID(bsd string) string {
 
 func cameraServices(id *ids) []*regNode {
 	return []*regNode{
-		service("iDroidPreviewScaler", "AppleM2ScalerCSCDriver", base, vDict{
+		service("iDowsPreviewScaler", "AppleM2ScalerCSCDriver", base, vDict{
 			{"IOSurfaceAcceleratorCapabilitiesDict", vDict{
 				{"IOSurfaceAcceleratorFilterHorizontalTapsCount", vNum(2)},
 				{"IOSurfaceAcceleratorFilterVerticalTapsCount", vNum(2)},
@@ -423,7 +423,7 @@ func cameraServices(id *ids) []*regNode {
 				{"IOSurfaceAcceleratorCapabilitiesMinDestHeight", vNum(2)},
 			}},
 		}, id),
-		service("iDroidCamera", "AppleCamera", base, vDict{{"FirmwareLoaded", vBool(true)}}, id),
+		service("iDowsCamera", "AppleCamera", base, vDict{{"FirmwareLoaded", vBool(true)}}, id),
 	}
 }
 
@@ -563,7 +563,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 				{"Transport", vStr("BluetoothLowEnergy")},
 				{"VendorID", vNum(0x004C)},
 				{"ProductID", vNum(0x0314)},
-				{"PhysicalDeviceUniqueID", vStr("IDROID-SIRI-REMOTE-001")},
+				{"PhysicalDeviceUniqueID", vStr("IDOWS-SIRI-REMOTE-001")},
 				{"Sensor Surface Width", vNum(3300)},
 				{"Sensor Surface Height", vNum(3300)},
 				{"SurfaceDimensions", vDict{{"Width", vNum(3300)}, {"Height", vNum(3300)}}},
@@ -573,7 +573,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 				{"Transport", vStr("BluetoothLowEnergy")},
 				{"VendorID", vNum(0x004C)},
 				{"ProductID", vNum(0x0314)},
-				{"PhysicalDeviceUniqueID", vStr("IDROID-SIRI-REMOTE-001")},
+				{"PhysicalDeviceUniqueID", vStr("IDOWS-SIRI-REMOTE-001")},
 			}))
 	} else {
 		services = append(services,
@@ -838,7 +838,7 @@ func batteryService(id *ids) *regNode {
 				{"AppleRawCurrentCapacity", vNum(0)}, {"StateOfCharge", vNum(0)},
 				{"Voltage", vNum(0)}, {"CycleCount", vNum(0)}}},
 			// Stable synthetic serial: Android's gauge does not report a battery serial.
-			{"Serial", vStr("IDROIDBATTERY001")}}, id)
+			{"Serial", vStr("IDOWSBATTERY0001")}}, id)
 }
 
 // ---- OSSerializeBinary ----
@@ -1084,7 +1084,7 @@ func makeRegistry(devicetree, out string, camera bool) error {
 
 // Bump whenever what buildRegistry makes changes: a root made before is made again at its
 // next boot (refreshRegistry).
-const registryVersion = "21\n"
+const registryVersion = "22\n"
 
 // The same for what buildRegistry makes of a watch's tree alone, so that a change there makes
 // the watches' registries again and leaves the phones' (which keep no tree to make one from
@@ -1092,10 +1092,10 @@ const registryVersion = "21\n"
 const watchRegistryVersion = "3.9\n"
 
 // The same for macOS roots.
-const macRegistryVersion = "mac-13\n"
+const macRegistryVersion = "mac-14\n"
 
 // And of an iPad's tree.
-const padRegistryVersion = "pad-12\n"
+const padRegistryVersion = "pad-13\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {
@@ -1116,7 +1116,7 @@ func stampFor(dt *dtNode) string {
 // Where a root keeps its registry, the stamp of the version that made it, and the device
 // tree it was made from.
 const (
-	registryDir   = "System/Library/Caches/idroid"
+	registryDir   = "System/Library/Caches/idows"
 	registryFile  = "registry.bin"
 	registryStamp = "registry.version"
 	registryTree  = "DeviceTree"
@@ -1162,7 +1162,7 @@ func refreshRegistry(root, tree string) (bool, error) {
 		return false, fmt.Errorf("registry.bin is missing or invalid (%w) and no device tree is available", regErr)
 	}
 	switch string(stamp) {
-	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n", "7\n", "8\n", "9\n", "10\n", "11\n", "12\n", "13\n", "14\n", "15\n", "16\n", "17\n", "18\n", "19\n", "20\n":
+	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n", "7\n", "8\n", "9\n", "10\n", "11\n", "12\n", "13\n", "14\n", "15\n", "16\n", "17\n", "18\n", "19\n", "20\n", "21\n":
 		if err := migrateRegistry(root, dir); err != nil {
 			return true, err
 		}

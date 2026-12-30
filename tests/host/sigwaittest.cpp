@@ -20,7 +20,7 @@
 
 #include "../../kernel/sigwait.h"
 
-namespace sw = idroid::sigwait;
+namespace sw = idows::sigwait;
 using sw::bit;
 using sw::From;
 

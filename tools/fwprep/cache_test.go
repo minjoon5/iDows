@@ -190,7 +190,7 @@ func TestTSDIndex(t *testing.T) {
 			if err := prepareCacheFile(path, Options{}, false); err != nil {
 				t.Fatal(err)
 			}
-			idx, err := os.ReadFile(filepath.Join(dir, "idroid-tsd-180000000"))
+			idx, err := os.ReadFile(filepath.Join(dir, "idows-tsd-180000000"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -666,7 +666,7 @@ func macIconRetryFixture(t *testing.T) (string, string, string) {
 		}
 	}
 	write("System/Library/CoreServices/SystemVersion.plist", []byte(`<plist version="1.0"><dict><key>ProductName</key><string>macOS</string></dict></plist>`))
-	write("System/Library/Caches/idroid/cache-patches.version", []byte("mac-4\n"))
+	write("System/Library/Caches/idows/cache-patches.version", []byte("mac-4\n"))
 	header := make([]byte, 0x2000)
 	copy(header, "dyld_v1  arm64e")
 	uuid, _ := hex.DecodeString("c208f2eb29b03d9eba5645fd90e37b16")
@@ -700,7 +700,7 @@ func TestMacIconIndexRemovedWhenRetryStateCannotBeWritten(t *testing.T) {
 	if _, err := os.Stat(index); !os.IsNotExist(err) {
 		t.Fatalf("expected the index to be removed, got %v", err)
 	}
-	stamp, err := os.ReadFile(filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version"))
+	stamp, err := os.ReadFile(filepath.Join(root, "System/Library/Caches/idows/cache-patches.version"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -781,7 +781,7 @@ func TestMacIconIndexUpgrade(t *testing.T) {
 		}
 	}
 	write("System/Library/CoreServices/SystemVersion.plist", []byte(`<plist version="1.0"><dict><key>ProductName</key><string>macOS</string></dict></plist>`))
-	const stamp = "System/Library/Caches/idroid/cache-patches.version"
+	const stamp = "System/Library/Caches/idows/cache-patches.version"
 	const cache = "System/Library/dyld/dyld_shared_cache_arm64e"
 	write(stamp, []byte("mac-4\n"))
 	header := make([]byte, 0x2000)
@@ -855,7 +855,7 @@ func TestMacVibrantTextUpgrade(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root, index, _ := macIconRetryFixture(t)
-			stamp := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+			stamp := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 			if err := os.WriteFile(stamp, []byte("mac-5\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -996,8 +996,8 @@ func TestMacCodePatchesAppliedAndNotRestored(t *testing.T) {
 		}
 	}
 
-	// Defense in depth: even if a stray idroid-restore exists with macUUID, saveAppsRestore
-	// must neither panic nor write idroid-restore-apps.
+	// Defense in depth: even if a stray idows-restore exists with macUUID, saveAppsRestore
+	// must neither panic nor write idows-restore-apps.
 	if err := os.WriteFile(filepath.Join(dir, restoreFile), []byte("uuid "+macUUID+"\n181e8c00c 39556108\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1378,7 +1378,7 @@ func TestRefreshSoftPacga(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Without a cache there is nothing to do, and no stamp: the install to come makes it so.
-	stamp := filepath.Join(root, "System/Library/Caches/idroid/soft-pacga.version")
+	stamp := filepath.Join(root, "System/Library/Caches/idows/soft-pacga.version")
 	if err := refreshSoftPacga(root, differ); err != nil {
 		t.Fatal(err)
 	}
@@ -1518,7 +1518,7 @@ func TestRefreshSoftPacgaMacOS(t *testing.T) {
 	if got := binary.LittleEndian.Uint32(gotBuf[m.foff+0x1000:]); got != udfInsn {
 		t.Fatalf("macOS Foundation PACGA = %#08x, want %#08x", got, udfInsn)
 	}
-	stamp := filepath.Join(root, "System/Library/Caches/idroid/soft-pacga.version")
+	stamp := filepath.Join(root, "System/Library/Caches/idows/soft-pacga.version")
 	if sb, err := os.ReadFile(stamp); err != nil || string(sb) != softPacgaVersion {
 		t.Fatalf("stamp %q, %v", sb, err)
 	}
@@ -1656,7 +1656,7 @@ func TestCacheFlushedBeforeStamp(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
 			dir := filepath.Join(root, c.dir)
-			state := filepath.Join(root, "System/Library/Caches/idroid")
+			state := filepath.Join(root, "System/Library/Caches/idows")
 			for _, d := range []string{dir, state, filepath.Join(root, "System/Library/CoreServices")} {
 				if err := os.MkdirAll(d, 0o755); err != nil {
 					t.Fatal(err)

@@ -311,7 +311,7 @@ func TestExtractPreservesSetuidAndSetgid(t *testing.T) {
 		t.Fatalf("extracted perm = %#o, want 0755", info.Mode().Perm())
 	}
 	var owner [8]byte
-	n, err := unix.Getxattr(path, "user.idroid.owner", owner[:])
+	n, err := unix.Getxattr(path, "user.idows.owner", owner[:])
 	if err != nil {
 		t.Fatal(err)
 	}

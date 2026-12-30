@@ -29,7 +29,7 @@
 #include "simd.h"
 #include "vm.h"
 
-namespace idroid::cpu {
+namespace idows::cpu {
 namespace A64 = Dynarmic::A64;
 using Dynarmic::HaltReason;
 
@@ -110,13 +110,13 @@ struct Cpu final : A64::UserCallbacks {
   T read(uint64_t addr) {
     T v{};
     t_guest_word_fault.si_signo = 0;
-    if (idroid_guest_write(&v, reinterpret_cast<const void*>(untagged(addr)), sizeof v) != 0) memory_fault(addr);
+    if (idows_guest_write(&v, reinterpret_cast<const void*>(untagged(addr)), sizeof v) != 0) memory_fault(addr);
     return v;
   }
   template <class T>
   void write(uint64_t addr, const T& v) {
     t_guest_word_fault.si_signo = 0;
-    if (idroid_guest_write(reinterpret_cast<void*>(untagged(addr)), &v, sizeof v) != 0) memory_fault(addr);
+    if (idows_guest_write(reinterpret_cast<void*>(untagged(addr)), &v, sizeof v) != 0) memory_fault(addr);
   }
 
   uint8_t MemoryRead8(uint64_t a) override { return read<uint8_t>(a); }
@@ -138,13 +138,13 @@ struct Cpu final : A64::UserCallbacks {
     if (r < 0) memory_fault(addr);
     return r > 0;
   }
-  bool MemoryWriteExclusive8(uint64_t a, uint8_t v, uint8_t e) override { return exclusive(a, v, e, idroid_guest_cas8); }
-  bool MemoryWriteExclusive16(uint64_t a, uint16_t v, uint16_t e) override { return exclusive(a, v, e, idroid_guest_cas16); }
-  bool MemoryWriteExclusive32(uint64_t a, uint32_t v, uint32_t e) override { return exclusive(a, v, e, idroid_guest_cas32); }
-  bool MemoryWriteExclusive64(uint64_t a, uint64_t v, uint64_t e) override { return exclusive(a, v, e, idroid_guest_cas64); }
+  bool MemoryWriteExclusive8(uint64_t a, uint8_t v, uint8_t e) override { return exclusive(a, v, e, idows_guest_cas8); }
+  bool MemoryWriteExclusive16(uint64_t a, uint16_t v, uint16_t e) override { return exclusive(a, v, e, idows_guest_cas16); }
+  bool MemoryWriteExclusive32(uint64_t a, uint32_t v, uint32_t e) override { return exclusive(a, v, e, idows_guest_cas32); }
+  bool MemoryWriteExclusive64(uint64_t a, uint64_t v, uint64_t e) override { return exclusive(a, v, e, idows_guest_cas64); }
   bool MemoryWriteExclusive128(uint64_t a, A64::Vector v, A64::Vector e) override {
     return exclusive(a, v, e, [](A64::Vector* at, A64::Vector* want, const A64::Vector& next) {
-      return idroid_guest_cas128(at, want, &next);
+      return idows_guest_cas128(at, want, &next);
     });
   }
   void MemoryAtomicFault(uint64_t addr) override {
@@ -152,7 +152,7 @@ struct Cpu final : A64::UserCallbacks {
     // whether the instruction, run again, would fault as well.
     t_guest_word_fault.si_signo = 0;
     uint8_t seen = 0;
-    if (untagged(addr) == addr && idroid_guest_cas8(reinterpret_cast<uint8_t*>(addr), &seen, seen) >= 0) {
+    if (untagged(addr) == addr && idows_guest_cas8(reinterpret_cast<uint8_t*>(addr), &seen, seen) >= 0) {
       halt(Stop::kFault);
       fault.si_signo = 0;  // nothing to report
       return;
@@ -163,7 +163,7 @@ struct Cpu final : A64::UserCallbacks {
   std::optional<uint32_t> MemoryReadCode(uint64_t addr) override {
     uint32_t insn;
     if (!vm::range_in_guest(addr, 4) ||
-        idroid_guest_write(&insn, reinterpret_cast<const void*>(addr), sizeof insn) != 0)
+        idows_guest_write(&insn, reinterpret_cast<const void*>(addr), sizeof insn) != 0)
       return std::nullopt;
     note_translated(addr);
     return insn;
@@ -183,7 +183,7 @@ struct Cpu final : A64::UserCallbacks {
   // An instruction that neither the translator nor Emulation knows. CASP is done here.
   void InterpreterFallback(uint64_t pc, size_t) override {
     uint32_t insn;
-    if (idroid_guest_write(&insn, reinterpret_cast<const void*>(pc), sizeof insn) != 0) return halt(Stop::kInstruction, pc);
+    if (idows_guest_write(&insn, reinterpret_cast<const void*>(pc), sizeof insn) != 0) return halt(Stop::kInstruction, pc);
     const unsigned rd = insn & 31, rn = insn >> 5 & 31, rm = insn >> 16 & 31;
     if ((insn & 0xbfa07c00u) == 0x08207c00u && !(rm & 1) && !(rd & 1)) {
       if (!casp(insn, rm, rd, rn == 31 ? jit->GetSP() : jit->GetRegister(rn))) return;
@@ -203,11 +203,11 @@ struct Cpu final : A64::UserCallbacks {
     if (insn & 0x40000000u) {
       alignas(16) uint64_t want[2] = {x(s), x(s + 1)};
       alignas(16) const uint64_t next[2] = {x(t), x(t + 1)};
-      r = idroid_guest_cas128(reinterpret_cast<void*>(untagged(addr)), want, next);
+      r = idows_guest_cas128(reinterpret_cast<void*>(untagged(addr)), want, next);
       if (r >= 0) set_x(s, want[0]), set_x(s + 1, want[1]);
     } else {
       uint64_t want = x(s + 1) << 32 | static_cast<uint32_t>(x(s));
-      r = idroid_guest_cas64(reinterpret_cast<uint64_t*>(untagged(addr)), &want, x(t + 1) << 32 | static_cast<uint32_t>(x(t)));
+      r = idows_guest_cas64(reinterpret_cast<uint64_t*>(untagged(addr)), &want, x(t + 1) << 32 | static_cast<uint32_t>(x(t)));
       if (r >= 0) set_x(s, static_cast<uint32_t>(want)), set_x(s + 1, want >> 32);
     }
     if (r < 0) memory_fault(addr);
@@ -559,29 +559,29 @@ void after_fork(bool child) {
   g_cpus_lock.unlock();
 }
 
-}  // namespace idroid::cpu
+}  // namespace idows::cpu
 
-using idroid::GuestContext;
-using idroid::ThreadHost;
+using idows::GuestContext;
+using idows::ThreadHost;
 
-extern "C" void idroid_enter_guest_regs(const uint64_t* regs) {
-  ThreadHost* th = idroid::self_thread();
+extern "C" void idows_enter_guest_regs(const uint64_t* regs) {
+  ThreadHost* th = idows::self_thread();
   auto& m = th->fast_uc.uc_mcontext;
   m = {};
   for (int i = 0; i < 8; ++i) m.regs[i] = regs[i];
   m.sp = regs[8];
   m.pc = regs[9];
   m.regs[18] = regs[10];
-  idroid::cpu::run(th);
+  idows::cpu::run(th);
 }
 
-extern "C" void idroid_enter_guest_state(const uint64_t* state) {
-  ThreadHost* th = idroid::self_thread();
+extern "C" void idows_enter_guest_state(const uint64_t* state) {
+  ThreadHost* th = idows::self_thread();
   auto& m = th->fast_uc.uc_mcontext;
   m = {};
   for (int i = 0; i < 31; ++i) m.regs[i] = state[i];
   m.sp = state[31];
   m.pc = state[32];
   m.pstate = state[33] & 0xf0000000u;
-  idroid::cpu::run(th);
+  idows::cpu::run(th);
 }

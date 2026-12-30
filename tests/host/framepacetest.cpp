@@ -19,7 +19,7 @@ void check(bool ok, const char* what) {
   if (!ok) ++failures;
 }
 
-using idroid::FramePace;
+using idows::FramePace;
 
 constexpr uint64_t kMs = 1000000;
 constexpr uint64_t k60 = 1000000000ull / 60, k120 = 1000000000ull / 120;
@@ -51,7 +51,7 @@ struct Stream {
 
 int main() {
   {
-    using namespace idroid::gpulink;
+    using namespace idows::gpulink;
     Shown out[kShownMax]{};
     for (unsigned flags : {0u, kTimeline, kTransit, kTimeline | kTransit}) {
       const unsigned stride = shown_stride(flags);
@@ -196,7 +196,7 @@ int main() {
 
   // Closed loop: if only W of lead is needed, the spare time is L-W.
   for (uint64_t period : {k60, k120}) {
-    idroid::FramePhase phase;
+    idows::FramePhase phase;
     const uint64_t measured = period * 9 / 10;
     uint64_t now = 1000000000;
     auto frame = [&](int64_t needed, bool valid = true) {

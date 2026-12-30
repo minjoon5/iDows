@@ -10,7 +10,7 @@
 #include "method_reply.h"
 #include "trap.h"
 
-namespace idroid::mig {
+namespace idows::mig {
 
 enum class Kobj : uint8_t { kNone, kTask, kHost, kHostPriv, kThread, kClock, kSemaphore, kIoMain, kMemEntry, kIoObject, kIoIterator, kIoConnect, kFileport, kIoSurface, kVoucher, kWorkInterval, kIoInterest, kEventlink, kTaskIdentityToken, kAuditSession, kTaskInfo, kProcessorSet, kTaskName, kKcdata, kCount };
 inline constexpr int kKobjCount = static_cast<int>(Kobj::kCount);
@@ -82,4 +82,4 @@ uint64_t self_limit_bytes_remaining();
 void before_fork();
 void after_fork(bool child);
 
-}  // namespace idroid::mig
+}  // namespace idows::mig

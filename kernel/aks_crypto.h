@@ -15,7 +15,7 @@
 #include <cstring>
 #include <vector>
 
-namespace idroid::aks::crypto {
+namespace idows::aks::crypto {
 
 inline void secure_zero(void* p, size_t n) {
   volatile uint8_t* v = static_cast<volatile uint8_t*>(p);
@@ -823,4 +823,4 @@ inline bool chacha20_poly1305_open(const uint8_t key[32], const uint8_t nonce[12
   return true;
 }
 
-}  // namespace idroid::aks::crypto
+}  // namespace idows::aks::crypto

@@ -7,7 +7,7 @@
 
 #include "../../kernel/proc_stat_parse.h"
 
-using namespace idroid::proc_stat;
+using namespace idows::proc_stat;
 
 namespace {
 

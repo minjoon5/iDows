@@ -46,7 +46,7 @@ jobs:
           MAC=$(xcrun --sdk macosx --show-sdk-version)
           MAC_MIN="${MAC%%.*}.0" scripts/build-dns.sh
           mkdir -p build/gpu/bundle/guest
-          cp build/guest-dns/idroid-dns build/guest-dns/idroid-dns-mac build/gpu/bundle/guest/
+          cp build/guest-dns/idows-dns build/guest-dns/idows-dns-mac build/gpu/bundle/guest/
           # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile, whose target
           # "package" makes the bundle's directory and signs it. An experiment: iOS's goes out without it
           mkdir -p build/gpu/bundle/mac

@@ -6,7 +6,7 @@
 // (bit 62, PM_SWAP) to populate only the exact swapped pages via madvise(MADV_POPULATE_READ),
 // without faulting untouched holes in sparse arenas. MAP_SHARED mappings are excluded from the
 // generic smaps/pagemap walk because Linux clears process PTEs when swapping shmem pages; for
-// owned sparse memfds (such as gpu-host's /memfd:idroid-surfaces), warm_memfd_ranges() intersects
+// owned sparse memfds (such as gpu-host's /memfd:idows-surfaces), warm_memfd_ranges() intersects
 // caller-supplied live surface ranges with SEEK_DATA/SEEK_HOLE and mincore() so only allocated,
 // non-resident (swapped) pages are populated without ever materializing sparse holes.
 // Falls back safely to high-density private anonymous VMAs if /proc/self/pagemap is unreadable.
@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace idroid::swap_warm {
+namespace idows::swap_warm {
 
 // Linux 5.14+ MADV_POPULATE_READ: prefault readable pages synchronously without writing.
 // Returns EINVAL on older kernels, and ENOMEM/EACCES (never SIGSEGV) if a VMA changes
@@ -626,4 +626,4 @@ inline Stats warm_memfd_ranges(int fd, uint64_t base, uint64_t mapping_size,
   return warm_memfd_ranges(fd, base, mapping_size, ranges, c, cancel, defaults);
 }
 
-}  // namespace idroid::swap_warm
+}  // namespace idows::swap_warm

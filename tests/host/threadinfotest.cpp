@@ -34,7 +34,7 @@
 #include "../../kernel/threads.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 
 namespace shm {
 bool wait_raw(std::atomic<uint32_t>* w, uint32_t expect, int64_t, bool*) {
@@ -434,9 +434,9 @@ bool qos_nice_apply_policy(uint32_t port, qos_nice::PolicyAction act) {
 }
 }  // namespace threads
 
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures = 0;
 

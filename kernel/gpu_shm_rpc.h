@@ -25,7 +25,7 @@
 
 #include "gpu_link.h"
 
-namespace idroid::gpulink {
+namespace idows::gpulink {
 
 inline constexpr uint32_t kShmRpcMagic = 0x43505247;  // "GRPC" (internal shm layout magic)
 inline constexpr uint32_t kShmRpcVersion = 1;         // v1: SPSC ring + reply (kAttachShmRpc)
@@ -279,4 +279,4 @@ bool shm_rpc_exchange(ShmRpc* rpc, const Request& rq, const void* struct_in, Rep
   return true;
 }
 
-}  // namespace idroid::gpulink
+}  // namespace idows::gpulink

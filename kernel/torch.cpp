@@ -23,7 +23,7 @@
 #include "shm.h"
 #include "signals.h"
 
-namespace idroid::torch {
+namespace idows::torch {
 namespace {
 
 struct Shared {
@@ -249,7 +249,7 @@ void* device_main(void* arg) {
         msg.msg_control = cbuf.bytes;
         msg.msg_controllen = sizeof cbuf.bytes;
         ssize_t r = recvmsg(d->sock, &msg, MSG_DONTWAIT);
-        if (r == 0) break;  // guest closed /dev/idroid-torch
+        if (r == 0) break;  // guest closed /dev/idows-torch
         if (r < 0) {
           if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
           break;
@@ -632,4 +632,4 @@ void after_fork(bool child) {
   g_devs_lock.unlock();
 }
 
-}  // namespace idroid::torch
+}  // namespace idows::torch

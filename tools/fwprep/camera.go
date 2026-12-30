@@ -34,8 +34,8 @@ const cameraProfile = "System/Library/PrivateFrameworks/CMCapture.framework/D27/
 const padCameraProfile = "System/Library/PrivateFrameworks/CMCapture.framework/J310/AVCaptureSession.plist"
 
 // The lens names the app's inventory uses, and what the guest provider makes of each: the stream
-// byte its open of the kernel's device sends the app (iDroidStream) and the Fig port type its
-// stream answers (iDroidPortType). "Back Ultra Wide Camera" is the back camera at its widest zoom
+// byte its open of the kernel's device sends the app (iDowsStream) and the Fig port type its
+// stream answers (iDowsPortType). "Back Ultra Wide Camera" is the back camera at its widest zoom
 // ratio (the app's CameraLink.widestZoom); its D27 device is the profile's ultra wide one.
 const ultraWideCamera = "Back Ultra Wide Camera"
 
@@ -91,7 +91,7 @@ func cameraCmd(args []string) error {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		path = filepath.Join(root, cameraProfile)
 	}
-	original := path + ".idroid-original"
+	original := path + ".idows-original"
 	source, err := os.ReadFile(original)
 	if os.IsNotExist(err) {
 		source, err = os.ReadFile(path)
@@ -281,10 +281,10 @@ func configureCameraProfile(source []byte, lenses map[string]cameraLens, withMic
 				props[key] = *value
 			}
 		}
-		device["iDroidLensProperties"] = props
+		device["iDowsLensProperties"] = props
 		kind := cameraLensKinds[name]
-		device["iDroidStream"] = kind.stream
-		device["iDroidPortType"] = kind.port
+		device["iDowsStream"] = kind.stream
+		device["iDowsPortType"] = kind.port
 		active = append(active, device)
 	}
 	// The ultra wide lens is optional: a profile without its device keeps the other two.

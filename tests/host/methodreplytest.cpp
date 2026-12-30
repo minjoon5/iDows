@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <vector>
 
-using idroid::mig::MethodReply;
+using idows::mig::MethodReply;
 
 static std::vector<uint8_t> staged(const uint8_t* bytes, uint32_t n, const uint64_t* words,
                                    uint32_t count, uint64_t ool) {

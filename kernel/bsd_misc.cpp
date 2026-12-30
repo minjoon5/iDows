@@ -36,13 +36,13 @@
 #include "vm.h"
 #include "gen/trap_names.inc"
 
-namespace idroid { extern char g_exe_path[1024]; }
+namespace idows { extern char g_exe_path[1024]; }
 
-namespace idroid::trap {
+namespace idows::trap {
 namespace {
 
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows::gen;
+namespace d = idows::darwin;
 
 bool zero_guest(uint64_t dst, size_t n) {
   if (!n) return true;
@@ -220,7 +220,7 @@ Sys fileport_makeport(int fd, uint64_t name_out) {
     return Sys::fail(d::err(error));
   }
   uint32_t name = ipc::kobject_port(mig::Kobj::kFileport, key);
-  if (!name || idroid_guest_store32(reinterpret_cast<void*>(name_out), name) < 0) {
+  if (!name || idows_guest_store32(reinterpret_cast<void*>(name_out), name) < 0) {
     if (name) ipc::port_deallocate(name);
     else fileport::port_gone(key);
     return Sys::fail(name ? d::EFAULT_ : d::ENOMEM_);
@@ -998,4 +998,4 @@ bool misc_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
   }
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

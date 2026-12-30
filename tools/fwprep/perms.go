@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	ownerXattrName = "user.idroid.owner"
-	modeXattrName  = "user.idroid.mode"
+	ownerXattrName = "user.idows.owner"
+	modeXattrName  = "user.idows.mode"
 )
 
 type verifiedFileSpec struct {
@@ -46,7 +46,7 @@ var keychainOwnerSpec = verifiedFileSpec{
 	},
 }
 
-// Verified iOS/iPadOS daemon databases under /private/var whose missing user.idroid.owner
+// Verified iOS/iPadOS daemon databases under /private/var whose missing user.idows.owner
 // xattrs cause EACCES / SQLite shm deadlocks (e.g. securityd on keychain-2.db-shm, trustd on
 // TrustStore/valid/ocspcache/pinningrules). Only named files and directories are touched,
 // using symlink-safe openat(O_NOFOLLOW|O_NONBLOCK) + create-only Fsetxattr(XATTR_CREATE) so
@@ -200,8 +200,8 @@ const (
 	ownerSkipped
 )
 
-// createMissingOwner writes user.idroid.owner with XATTR_CREATE only when neither
-// user.idroid.owner nor user.idroid.mode is already present on fd. Existing matching owners
+// createMissingOwner writes user.idows.owner with XATTR_CREATE only when neither
+// user.idows.owner nor user.idows.mode is already present on fd. Existing matching owners
 // return ownerHealthy; conflicting/malformed owners or guest mode overrides return
 // ownerSkipped without modifying the file.
 func createMissingOwner(fd int, uid, gid uint32) (ownerAction, error) {
@@ -234,7 +234,7 @@ func createMissingOwner(fd int, uid, gid uint32) (ownerAction, error) {
 	return ownerRepaired, nil
 }
 
-// repairOwners restores the missing user.idroid.owner xattrs of specs' files and directories,
+// repairOwners restores the missing user.idows.owner xattrs of specs' files and directories,
 // and goes on past an entry that fails.
 func repairOwners(root string, specs []verifiedFileSpec) (repairResult, error) {
 	passwd := readPasswdOwners(root)
@@ -308,7 +308,7 @@ func repairOwners(root string, specs []verifiedFileSpec) (repairResult, error) {
 	return res, errors.Join(errs...)
 }
 
-// repairPermissions restores missing user.idroid.owner xattrs on verified Keychain and
+// repairPermissions restores missing user.idows.owner xattrs on verified Keychain and
 // trustd database files (without ever overwriting existing/conflicting ownership or guest
 // mode overrides) and ensures standard /private/var/tmp and /private/var/keybags directory modes.
 func repairPermissions(root string) (repairResult, error) {

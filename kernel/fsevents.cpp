@@ -16,13 +16,13 @@
 #include "proc.h"
 #include "shm.h"
 
-namespace idroid::fsevents {
+namespace idows::fsevents {
 
 std::atomic<uint32_t>* g_wanted = nullptr;
 
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 // The bytes of a queue: the paths and records of a few thousand events. The arena gives pages
 // as they are first written, so a watcher that keeps up costs little of it.
@@ -79,7 +79,7 @@ std::atomic<bool> g_have_watcher{false};
 
 // A doorbell's address: a NUL (the abstract namespace), this, and its number. The number is
 // random, so one that closed is never another's later.
-constexpr char kNamePrefix[] = "\0idroid-fsevents-";
+constexpr char kNamePrefix[] = "\0idows-fsevents-";
 constexpr size_t kPrefixBytes = sizeof kNamePrefix - 1;
 constexpr socklen_t kNameLen = offsetof(sockaddr_un, sun_path) + kPrefixBytes + sizeof(uint64_t);
 
@@ -446,4 +446,4 @@ int current_id(uint64_t name, uint64_t* id) {
   return 0;
 }
 
-}  // namespace idroid::fsevents
+}  // namespace idows::fsevents

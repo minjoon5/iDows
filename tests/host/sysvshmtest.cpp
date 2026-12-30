@@ -27,7 +27,7 @@
 #include "../../kernel/sysv_shm.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 static proc::Cred g_cred{1000, 1000, 1000, 1000, 1000, 1000};
 static int32_t g_pid = 100;
 static bool g_proc_ending = false;
@@ -118,9 +118,9 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   _exit(2);
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 namespace d = darwin;
 namespace sv = sysv_shm;
 
@@ -393,7 +393,7 @@ static void check_concurrent_fork_sync() {
 int main() {
   const char* base = getenv("TMPDIR");
   if (!base || !base[0]) base = access("/tmp", W_OK | X_OK) == 0 ? "/tmp" : "/data/local/tmp";
-  snprintf(g_shm_dir, sizeof g_shm_dir, "%s/idroid-sysvshmtest-XXXXXX", base);
+  snprintf(g_shm_dir, sizeof g_shm_dir, "%s/idows-sysvshmtest-XXXXXX", base);
   if (!mkdtemp(g_shm_dir)) return 1;
   void* arena = MAP_FAILED;
   for (uint64_t hint = vm::kAllocHint; hint + kArenaBytes <= vm::guest_hi(); hint += 0x1000000ull) {

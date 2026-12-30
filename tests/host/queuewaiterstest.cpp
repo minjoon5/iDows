@@ -8,7 +8,7 @@
 
 int main() {
   using namespace std::chrono;
-  idroid::QueueWaiters waiting;
+  idows::QueueWaiters waiting;
   std::mutex mutex;
   std::condition_variable changed;
   std::vector<std::thread> workers;
@@ -83,7 +83,7 @@ int main() {
 
   // Two backlogged queues. Earlier completions must not wake the reader.
   // Once the first queue reaches its target, the other one must still block.
-  idroid::SurfaceWrites::Targets targets;
+  idows::SurfaceWrites::Targets targets;
   for (uint64_t seq = 1; seq <= 8; ++seq) {
     targets.add({1, seq});
     targets.add({2, 9 - seq});

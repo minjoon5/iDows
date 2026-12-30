@@ -16,17 +16,17 @@
 #   scripts/test-gpu-patches.sh [series] [commits]     both where none is named
 #
 # The toolchains are the ones the sources' rust-toolchain.toml files name (rustup installs
-# them). IDROID_GPU_CHECK names another directory than build/gpu-patches.
-# IDROID_GPU_PATCH_REPOS narrows which series to check (default: "metal2vulkan reims-vgpu").
-# IDROID_GPU_PATCH_BASE names a base commit (e.g. HEAD^1 on a PR): commits before the first
+# them). IDOWS_GPU_CHECK names another directory than build/gpu-patches.
+# IDOWS_GPU_PATCH_REPOS narrows which series to check (default: "metal2vulkan reims-vgpu").
+# IDOWS_GPU_PATCH_BASE names a base commit (e.g. HEAD^1 on a PR): commits before the first
 # patch that differs from the base are skipped (all commits run if the pin, prepare files, or
 # metal2vulkan under reims-vgpu changed).
 set -eu
 . "$(dirname "$0")/../gpu/env.sh"
-SRC=${IDROID_GPU_CHECK:-$REPO/build/gpu-patches}
-REPOS=${IDROID_GPU_PATCH_REPOS:-metal2vulkan reims-vgpu}
+SRC=${IDOWS_GPU_CHECK:-$REPO/build/gpu-patches}
+REPOS=${IDOWS_GPU_PATCH_REPOS:-metal2vulkan reims-vgpu}
 [ $# -gt 0 ] || set -- series commits
-sources() { IDROID_GPU_SRC=$SRC "$REPO/scripts/gpu-sources.sh" "$@"; }
+sources() { IDOWS_GPU_SRC=$SRC "$REPO/scripts/gpu-sources.sh" "$@"; }
 has_repo() { echo " $REPOS " | grep -q " $1 "; }
 
 series() {
@@ -103,9 +103,9 @@ series_blobs() {
 }
 
 # first_changed_patch NAME: 1-based index of the first patch in gpu/patches/NAME that differs
-# from IDROID_GPU_PATCH_BASE (1 if anything earlier or external changed; 0 if unchanged).
+# from IDOWS_GPU_PATCH_BASE (1 if anything earlier or external changed; 0 if unchanged).
 first_changed_patch() {
-    local name=$1 base=${IDROID_GPU_PATCH_BASE:-}
+    local name=$1 base=${IDOWS_GPU_PATCH_BASE:-}
     if [ -z "$base" ] || ! git -C "$REPO" rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1; then
         echo 1
         return 0
@@ -166,13 +166,13 @@ commits() {
     shift
     start=$(first_changed_patch "$name")
     if [ "$start" = 0 ]; then
-        echo "$name: unchanged since $IDROID_GPU_PATCH_BASE, skipping commits"
+        echo "$name: unchanged since $IDOWS_GPU_PATCH_BASE, skipping commits"
         return 0
     fi
     if [ "$start" -gt 1 ]; then
-        echo "$name: skipping commits 1..$((start - 1)) (unchanged since $IDROID_GPU_PATCH_BASE)"
+        echo "$name: skipping commits 1..$((start - 1)) (unchanged since $IDOWS_GPU_PATCH_BASE)"
     fi
-    for c in $(git -C "$dir" rev-list --reverse refs/idroid/base..idroid); do
+    for c in $(git -C "$dir" rev-list --reverse refs/idows/base..idows); do
         n=$((n + 1))
         if [ "$n" -lt "$start" ]; then continue; fi
         git -C "$dir" checkout -q --detach "$c"
@@ -185,7 +185,7 @@ commits() {
             failed=1
         fi
     done
-    git -C "$dir" checkout -q idroid
+    git -C "$dir" checkout -q idows
     return $failed
 }
 

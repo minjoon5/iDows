@@ -1,4 +1,4 @@
-module idroid/tools/fwprep
+module idows/tools/fwprep
 
 go 1.26.0
 

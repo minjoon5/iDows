@@ -36,9 +36,9 @@
 #include "signals.h"
 #include "vm.h"
 
-namespace idroid { extern char g_exe_path[1024]; }
+namespace idows { extern char g_exe_path[1024]; }
 
-namespace idroid::gpu {
+namespace idows::gpu {
 namespace {
 
 constexpr int32_t kIOReturnBadArgument = static_cast<int32_t>(0xE00002C2);
@@ -2696,4 +2696,4 @@ uint32_t released_surfaces(std::span<const uint32_t> ids) {
   return static_cast<uint32_t>(rp.out[0]);
 }
 
-}  // namespace idroid::gpu
+}  // namespace idows::gpu

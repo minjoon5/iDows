@@ -26,7 +26,7 @@
 #include "../../kernel/signals.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_exe_path[256] = "/usr/local/bin/kcdatatest";
 bool thread_ending() { return false; }
@@ -46,7 +46,7 @@ void logf(const char* fmt, ...) {
   fputc(10, stderr);
   abort();
 }
-extern "C" int idroid_guest_write(void* dst, const void* src, size_t n) {
+extern "C" int idows_guest_write(void* dst, const void* src, size_t n) {
   memcpy(dst, src, n);
   return 0;
 }
@@ -116,9 +116,9 @@ uint64_t serve(trap::Ctx&, Kobj, const Request&, uint8_t*, uint32_t, uint32_t* o
   return 0;
 }
 }  // namespace mig
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

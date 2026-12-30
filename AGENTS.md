@@ -7,9 +7,9 @@ deeper references under `docs/` and `gpu/` only when your task touches those are
 
 iDows runs the user space of an unmodified iOS firmware (`iOS 27.2.1` / `24B156` for
 `iPhone14,7`) on x86-64 Windows PCs, in WSL2 ([README.md](README.md) has the stages). Android and
-arm64 hosts are not supported: code that only serves them can go. Names with `idroid` in them
-(environment variables, device files, the branch of `work/src`) are interfaces and stay
-([NOTICE](NOTICE) says where the code comes from). iOS code is translated by
+arm64 hosts are not supported: code that only serves them can go. The code comes from iDroid
+([NOTICE](NOTICE)); its name stays only there, in `gpu/patches/` and where a comment cites one of that
+project's issues, and `tools/fwprep/oldnames.go` renames what older installations hold. iOS code is translated by
 dynarmic (`kernel/cpu.cpp`; what it costs: [spikes/jit/README.md](spikes/jit/README.md)). The parts:
 
 - **`ikernel`** (`kernel/`, C++20) stands in for XNU, answering the guest's `svc #0x80`: BSD syscalls, Mach traps, Mach IPC/MIG, `kqueue`/`kevent`,
@@ -59,9 +59,9 @@ dynarmic (`kernel/cpu.cpp`; what it costs: [spikes/jit/README.md](spikes/jit/REA
   `fwprep cache -patch-only DIR`).
 - **GPU patches live in `gpu/patches/`,** a series per upstream source: unnumbered
   `<slug>.patch` files (one change a patch) listed in apply order in `gpu/patches/NAME/series`.
-  Work in `work/src/reims-vgpu` and `work/src/metal2vulkan` on the branch `idroid`, where each
+  Work in `work/src/reims-vgpu` and `work/src/metal2vulkan` on the branch `idows`, where each
   patch is a commit: a new change is a new commit, a change to an existing patch a `--fixup` of
-  its commit squashed in (`git rebase -i --autosquash refs/idroid/base`). Then run
+  its commit squashed in (`git rebase -i --autosquash refs/idows/base`). Then run
   `scripts/gpu-sources.sh save` to export the patches and update `series`
   ([gpu/README.md](gpu/README.md), "The patches"). Never commit anything under `work/` or
   `build/`.

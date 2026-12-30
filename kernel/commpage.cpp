@@ -22,7 +22,7 @@
 #include "quiescent.h"
 #include "vm.h"
 
-namespace idroid::commpage {
+namespace idows::commpage {
 namespace {
 
 template <typename T>
@@ -177,4 +177,4 @@ void install() {
        (unsigned long long)kTimebaseNumer, (unsigned long long)kTimebaseDenom);
 }
 
-}  // namespace idroid::commpage
+}  // namespace idows::commpage

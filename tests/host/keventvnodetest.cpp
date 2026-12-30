@@ -14,7 +14,7 @@
 
 #include "../../kernel/kevent.cpp"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask;
 void logf(const char*, ...) {}
 ThreadHost* self_thread() { return nullptr; }
@@ -123,7 +123,7 @@ bool test_vnode() {
     Watch w(kDatabase);
     ok &= check("chmod", (chmod(w.path.c_str(), 0640), w.notes()), 0);
     ok &= check("times", (futimens(w.fd, nullptr), w.notes()), 0);
-    if (!fsetxattr(w.fd, "user.idroid.owner", "12345678", 8, 0))
+    if (!fsetxattr(w.fd, "user.idows.owner", "12345678", 8, 0))
       ok &= check("owner", w.notes(), 0);
     if (!link(w.path.c_str(), (w.path + ".2").c_str())) {  // Android refuses an app this
       ok &= check("link", w.notes(), NOTE_LINK);
@@ -166,11 +166,11 @@ bool test_vnode() {
   return ok;
 }
 }  // namespace kevent
-}  // namespace idroid
+}  // namespace idows
 
 int main() {
   alarm(20);
-  if (!idroid::kevent::test_vnode()) return 1;
+  if (!idows::kevent::test_vnode()) return 1;
   puts("keventvnodetest: all ok");
   return 0;
 }

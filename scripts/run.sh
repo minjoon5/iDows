@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Runs a program of the firmware in work/local/root (or IDROID_LOCAL_DIR's) under this build's
+# Runs a program of the firmware in work/local/root (or IDOWS_LOCAL_DIR's) under this build's
 # ikernel; build/guest's test programs are put in its /usr/local/bin first:
 #   scripts/run.sh [--log trap,missing] /usr/local/bin/hello [args...]
 # Ends what an earlier run left there. No panel is listened for.
-# IDROID_PREPARE controls staging (putting ikernel and build/guest in place and running
+# IDOWS_PREPARE controls staging (putting ikernel and build/guest in place and running
 # scripts/prepare-data.sh):
 #   (unset)          stage, then run ikernel
 #   only             stage and exit without starting ikernel
@@ -30,10 +30,10 @@ case " $* " in
     mkdir -p "$run" "$D/root/usr/local/bin"
     dput build/x86_64/ikernel "$run/ikernel"
     dput "build/guest/$testname" "$D/root/usr/local/bin/$testname"
-    IDROID_PANEL_BIND=127.0.0.1 exec "$run/ikernel" --root "$D/root" --scratch "$run" --panel-port $port "$@" $port ;;
+    IDOWS_PANEL_BIND=127.0.0.1 exec "$run/ikernel" --root "$D/root" --scratch "$run" --panel-port $port "$@" $port ;;
 esac
 dkill
-if [ "${IDROID_PREPARE:-}" != skip ]; then
+if [ "${IDOWS_PREPARE:-}" != skip ]; then
   [ -e "$D/root/sbin/launchd" ] || { echo "no firmware in $D/root (fwprep install -root $D/root)" >&2; exit 1; }
   dput build/x86_64/ikernel "$IK"
   mkdir -p "$D/root/usr/local/bin"
@@ -42,9 +42,9 @@ if [ "${IDROID_PREPARE:-}" != skip ]; then
     [ -f "$f" ] && cp "$f" "$D/root/usr/local/bin/"
   done
   resolve_island_fill "$@"
-  island_fill="$IDROID_ISLAND_FILL"
-  [ -n "$IDROID_ISLAND_SCRATCH" ] && island_fill=keep
-  IDROID_ISLAND_FILL="$island_fill" scripts/prepare-data.sh >/dev/null
-  if [ "${IDROID_PREPARE:-}" = only ]; then exit 0; fi
+  island_fill="$IDOWS_ISLAND_FILL"
+  [ -n "$IDOWS_ISLAND_SCRATCH" ] && island_fill=keep
+  IDOWS_ISLAND_FILL="$island_fill" scripts/prepare-data.sh >/dev/null
+  if [ "${IDOWS_PREPARE:-}" = only ]; then exit 0; fi
 fi
 exec "$IK" --root "$D/root" --panel-port 0 "$@"

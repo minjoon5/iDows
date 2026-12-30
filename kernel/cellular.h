@@ -2,12 +2,12 @@
 
 // The Android phone's SIM cards, sent by the app (CellularLink.java) over the battery link
 // (hostlink.h) as 'IDCL' records. ikernel keeps the latest one in the shared arena, and
-// idroid-cellular (iDroid's guest/cellular) reads it with sysctl("net.idroid.cellular") to show it in
+// idows-cellular (upstream's guest/cellular) reads it with sysctl("net.idows.cellular") to show it in
 // iOS's status bar. Nothing that identifies a SIM card or its user is in it.
 #pragma once
 #include <cstdint>
 
-namespace idroid::cellular {
+namespace idows::cellular {
 
 inline constexpr uint32_t kMagic = 0x4c434449;  // 'IDCL'
 
@@ -35,4 +35,4 @@ void report(const Report& r);
 // after `timeout_ms`, or when a signal ends the wait.
 bool wait(uint32_t seen, int timeout_ms, Report* out, uint32_t* generation);
 
-}  // namespace idroid::cellular
+}  // namespace idows::cellular

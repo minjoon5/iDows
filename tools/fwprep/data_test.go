@@ -940,14 +940,14 @@ func TestSyncSpringBoardIslandFillPreservesGuestXattrs(t *testing.T) {
 	var wantOwner [8]byte
 	binary.LittleEndian.PutUint32(wantOwner[0:4], 501)
 	binary.LittleEndian.PutUint32(wantOwner[4:8], 501)
-	if err := unix.Setxattr(path, "user.idroid.mode", wantMode[:], 0); err != nil {
+	if err := unix.Setxattr(path, "user.idows.mode", wantMode[:], 0); err != nil {
 		if err == unix.ENOTSUP || err == unix.EOPNOTSUPP || err == unix.ENOSYS {
 			t.Skipf("xattrs unsupported on test filesystem: %v", err)
 		}
-		t.Fatalf("set user.idroid.mode: %v", err)
+		t.Fatalf("set user.idows.mode: %v", err)
 	}
-	if err := unix.Setxattr(path, "user.idroid.owner", wantOwner[:], 0); err != nil {
-		t.Fatalf("set user.idroid.owner: %v", err)
+	if err := unix.Setxattr(path, "user.idows.owner", wantOwner[:], 0); err != nil {
+		t.Fatalf("set user.idows.owner: %v", err)
 	}
 
 	for _, fill := range []bool{true, false} {
@@ -955,14 +955,14 @@ func TestSyncSpringBoardIslandFillPreservesGuestXattrs(t *testing.T) {
 			t.Fatalf("fill=%v: %v", fill, err)
 		}
 		var gotMode [2]byte
-		n, err := unix.Lgetxattr(path, "user.idroid.mode", gotMode[:])
+		n, err := unix.Lgetxattr(path, "user.idows.mode", gotMode[:])
 		if err != nil || n != len(wantMode) || !bytes.Equal(gotMode[:], wantMode[:]) {
-			t.Fatalf("fill=%v user.idroid.mode lost: n=%d err=%v got=%x want=%x", fill, n, err, gotMode, wantMode)
+			t.Fatalf("fill=%v user.idows.mode lost: n=%d err=%v got=%x want=%x", fill, n, err, gotMode, wantMode)
 		}
 		var gotOwner [8]byte
-		n, err = unix.Lgetxattr(path, "user.idroid.owner", gotOwner[:])
+		n, err = unix.Lgetxattr(path, "user.idows.owner", gotOwner[:])
 		if err != nil || n != len(wantOwner) || !bytes.Equal(gotOwner[:], wantOwner[:]) {
-			t.Fatalf("fill=%v user.idroid.owner lost: n=%d err=%v got=%x want=%x", fill, n, err, gotOwner, wantOwner)
+			t.Fatalf("fill=%v user.idows.owner lost: n=%d err=%v got=%x want=%x", fill, n, err, gotOwner, wantOwner)
 		}
 	}
 }
@@ -1469,8 +1469,8 @@ func TestRecordingCodecKeepsGuestMetadata(t *testing.T) {
 	if err := os.WriteFile(path, []byte("<plist><dict/></plist>"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][]byte{"user.idroid.mode": binary.LittleEndian.AppendUint16(nil, 0444),
-		"user.idroid.owner": binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 501), 501)}
+	want := map[string][]byte{"user.idows.mode": binary.LittleEndian.AppendUint16(nil, 0444),
+		"user.idows.owner": binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 501), 501)}
 	for key, value := range want {
 		if err := unix.Setxattr(path, key, value, 0); err != nil {
 			if err == unix.ENOTSUP || err == unix.EOPNOTSUPP || err == unix.ENOSYS {

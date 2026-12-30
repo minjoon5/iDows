@@ -5,7 +5,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid {
+namespace idows {
 
 struct GuestRegisters {
   uint64_t regs[31];
@@ -21,4 +21,4 @@ struct GuestContext {
   GuestRegisters uc_mcontext;
 };
 
-}  // namespace idroid
+}  // namespace idows

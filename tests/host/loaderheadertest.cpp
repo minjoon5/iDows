@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include "../../kernel/loader.h"
 
-namespace idroid::loader {
+namespace idows::loader {
 static int header_reads;
 static size_t probe_limit;
 static ssize_t pread(int fd, void* dst, size_t size, off_t offset) {
@@ -17,14 +17,14 @@ static ssize_t pread(int fd, void* dst, size_t size, off_t offset) {
 #include "../../kernel/loader.cpp"
 
 static bool test_mac;
-bool idroid::identity::mac() { return test_mac; }
-uint32_t idroid::g_log_mask;
-void idroid::logf(const char*, ...) {}
-void idroid::fatal(const char*, ...) { std::abort(); }
+bool idows::identity::mac() { return test_mac; }
+uint32_t idows::g_log_mask;
+void idows::logf(const char*, ...) {}
+void idows::fatal(const char*, ...) { std::abort(); }
 
 static void check_macho_header() {
-  using namespace idroid::loader;
-  using namespace idroid::macho;
+  using namespace idows::loader;
+  using namespace idows::macho;
   int fd = static_cast<int>(syscall(SYS_memfd_create, "header", 1));
   if (fd < 0) std::abort();
   uint8_t hdr[kHeaderSize];

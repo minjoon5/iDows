@@ -25,7 +25,7 @@ static void check(bool ok, const char* what) {
 
 namespace {
 
-using namespace idroid::aks;
+using namespace idows::aks;
 
 static uint8_t g_rng_seed = 0x10;
 bool fixed_rng(uint8_t* dst, size_t len) {

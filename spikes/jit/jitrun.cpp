@@ -153,13 +153,13 @@ struct Guest final : A64::UserCallbacks {
   }
 
   static void vectors(A64::EmulationState& s, uint32_t insn, const void* what) {
-    idroid::simd::State state{s.x, reinterpret_cast<uint64_t(*)[2]>(s.v), s.fpcr, s.nzcv};
-    reinterpret_cast<idroid::simd::Instruction>(what)(state, insn);
+    idows::simd::State state{s.x, reinterpret_cast<uint64_t(*)[2]>(s.v), s.fpcr, s.nzcv};
+    reinterpret_cast<idows::simd::Instruction>(what)(state, insn);
     s.nzcv = state.nzcv;
     s.fpsr = state.fpsr;
   }
   A64::Emulator Emulation(uint32_t insn) override {
-    if (const auto what = idroid::simd::find(insn)) return {vectors, reinterpret_cast<const void*>(what)};
+    if (const auto what = idows::simd::find(insn)) return {vectors, reinterpret_cast<const void*>(what)};
     return {};
   }
 

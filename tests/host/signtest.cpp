@@ -65,7 +65,7 @@ static bool has_sign_temp_files(const std::string& dirpath) {
   if (!d) return true;
   bool found = false;
   while (struct dirent* ent = readdir(d)) {
-    if (strncmp(ent->d_name, ".idroid-sign.", 13) == 0) {
+    if (strncmp(ent->d_name, ".idows-sign.", 12) == 0) {
       found = true;
       break;
     }
@@ -360,7 +360,7 @@ int main() {
     uint8_t *xml = nullptr, *der = nullptr;
     size_t xml_len = 0, der_len = 0;
     AdhocPlistVal *from_xml = nullptr, *from_der = nullptr;
-    check(adhoc_app_entitlements_with_group("IDROIDAPPS", "dev.demo.widget", "group.dev.demo",
+    check(adhoc_app_entitlements_with_group("IDOWSAPPS0", "dev.demo.widget", "group.dev.demo",
                                            &xml, &xml_len, &der, &der_len) &&
               adhoc_plist_parse_xml(xml, xml_len, &from_xml) &&
               adhoc_plist_parse_der(der, der_len, &from_der) &&
@@ -376,19 +376,19 @@ int main() {
   {
     uint8_t *xml = nullptr, *der = nullptr;
     size_t xml_len = 0, der_len = 0;
-    check(adhoc_app_entitlements("IDROIDAPPS", "com.example.app", &xml, &xml_len, &der, &der_len),
+    check(adhoc_app_entitlements("IDOWSAPPS0", "com.example.app", &xml, &xml_len, &der, &der_len),
           "build app entitlements");
     // What macOS codesign(1) writes as the DER entitlements for the same plist.
     check(to_hex(der, der_len) ==
-              "7081a7020101b081a130340c166170706c69636174696f6e2d6964656e7469666965720c1a4944524f4944"
-              "415050532e636f6d2e6578616d706c652e61707030310c23636f6d2e6170706c652e646576656c6f706572"
-              "2e7465616d2d6964656e7469666965720c0a4944524f49444150505330360c166b6579636861696e2d6163"
-              "636573732d67726f757073301c0c1a4944524f4944415050532e636f6d2e6578616d706c652e617070",
+              "7081a7020101b081a130340c166170706c69636174696f6e2d6964656e7469666965720c1a49444f575341"
+              "505053302e636f6d2e6578616d706c652e61707030310c23636f6d2e6170706c652e646576656c6f706572"
+              "2e7465616d2d6964656e7469666965720c0a49444f5753415050533030360c166b6579636861696e2d6163"
+              "636573732d67726f757073301c0c1a49444f575341505053302e636f6d2e6578616d706c652e617070",
           "DER entitlements match codesign's");
     std::string x(reinterpret_cast<const char*>(xml), xml_len);
-    check(x.find("<key>keychain-access-groups</key>\n\t<array>\n\t\t<string>IDROIDAPPS.com.example.app</string>") !=
+    check(x.find("<key>keychain-access-groups</key>\n\t<array>\n\t\t<string>IDOWSAPPS0.com.example.app</string>") !=
                   std::string::npos &&
-              x.find("<key>application-identifier</key>\n\t<string>IDROIDAPPS.com.example.app</string>") !=
+              x.find("<key>application-identifier</key>\n\t<string>IDOWSAPPS0.com.example.app</string>") !=
                   std::string::npos,
           "XML entitlements name the access group and application identifier");
     uint8_t *x2 = nullptr, *d2 = nullptr;
@@ -403,7 +403,7 @@ int main() {
     auto raw = make_macho(ADHOC_CPU_TYPE_ARM64, ADHOC_MH_EXECUTE, 0x8000, 0x124);
     check(write_file(p, raw.data(), raw.size()), "write entitled MH_EXECUTE");
     struct AdhocSignInfo info = {
-        "com.example.app", "IDROIDAPPS", xml, xml_len, der, der_len, false};
+        "com.example.app", "IDOWSAPPS0", xml, xml_len, der, der_len, false};
     check(adhoc_sign_file_info(p.c_str(), &info) == ADHOC_SIGN_SIGNED, "sign MH_EXECUTE with entitlements");
     std::vector<uint8_t> b;
     check(read_file(p, &b), "read entitled MH_EXECUTE");
@@ -430,7 +430,7 @@ int main() {
       const uint8_t* cd = blobs[0];
       uint32_t hash_off = adhoc_be32(cd + 16), n_spec = adhoc_be32(cd + 24), team_off = adhoc_be32(cd + 48);
       check(n_spec == 7, "CodeDirectory has 7 special slots");
-      check(team_off && strcmp(reinterpret_cast<const char*>(cd + team_off), "IDROIDAPPS") == 0,
+      check(team_off && strcmp(reinterpret_cast<const char*>(cd + team_off), "IDOWSAPPS0") == 0,
             "CodeDirectory names the team");
       check(strcmp(reinterpret_cast<const char*>(cd + adhoc_be32(cd + 20)), "com.example.app") == 0,
             "CodeDirectory keeps the identifier");
@@ -459,10 +459,10 @@ int main() {
   {
     uint8_t *xml = nullptr, *der = nullptr;
     size_t xml_len = 0, der_len = 0;
-    check(adhoc_app_entitlements("IDROIDAPPS", "com.example.app", &xml, &xml_len, &der, &der_len),
+    check(adhoc_app_entitlements("IDOWSAPPS0", "com.example.app", &xml, &xml_len, &der, &der_len),
           "2c: build app entitlements");
     struct AdhocSignInfo app_info = {
-        "com.example.app", "IDROIDAPPS", xml, xml_len, der, der_len, false};
+        "com.example.app", "IDOWSAPPS0", xml, xml_len, der, der_len, false};
 
     // 2c-1 & 2c-2: Ad-hoc signed with no entitlements -> re-signed in place, then idempotent.
     std::string p1 = std::string(dir) + "/SignedNoEnts";
@@ -477,7 +477,7 @@ int main() {
     std::vector<uint8_t> b1;
     check(read_file(p1, &b1), "2c: read re-signed MH_EXECUTE");
     check(adhoc_le32(&b1[16]) == signed_ncmds, "2c: existing LC_CODE_SIGNATURE reused");
-    check(verify_entitled_slice(b1.data(), b1.size(), "com.example.app", "IDROIDAPPS", xml, xml_len,
+    check(verify_entitled_slice(b1.data(), b1.size(), "com.example.app", "IDOWSAPPS0", xml, xml_len,
                                 der, der_len, 1),
           "2c: verify re-signed MH_EXECUTE SuperBlob, special slots, code slots, __LINKEDIT");
     check(adhoc_sign_file_info(p1.c_str(), &app_info) == ADHOC_SIGN_SKIPPED,
@@ -536,7 +536,7 @@ int main() {
           "2c: merged DER round-trips all existing and keychain entitlements");
     std::vector<uint8_t> b2;
     check(read_file(p2, &b2) &&
-              verify_entitled_slice(b2.data(), b2.size(), "com.example.app", "IDROIDAPPS", m_xml,
+              verify_entitled_slice(b2.data(), b2.size(), "com.example.app", "IDOWSAPPS0", m_xml,
                                     m_xml_len, m_der, m_der_len, 1),
           "2c: merged re-sign preserved unrelated entitlements cleanly");
     check(adhoc_sign_file_info(p2.c_str(), &app_info) == ADHOC_SIGN_SKIPPED,
@@ -613,17 +613,17 @@ int main() {
     static const char kFolderXml[] =
         "<plist version=\"1.0\"><dict>"
         "<key>com.apple.security.application-groups</key>"
-        "<array><string>group.dev.idroid.install.folder</string></array>"
+        "<array><string>group.dev.idows.install.folder</string></array>"
         "</dict></plist>\n";
     struct AdhocSignInfo folder_pre = {
-        "dev.idroid.install.folder", nullptr, reinterpret_cast<const uint8_t*>(kFolderXml),
+        "dev.idows.install.folder", nullptr, reinterpret_cast<const uint8_t*>(kFolderXml),
         strlen(kFolderXml), nullptr, 0, false};
     check(adhoc_sign_file_info(p_assist.c_str(), &folder_pre) == ADHOC_SIGN_SIGNED,
           "2c: pre-sign Assistant extension");
     std::vector<uint8_t> assist_before, assist_after;
     check(read_file(p_assist, &assist_before), "2c: read Assistant binary");
     struct AdhocSignInfo assist_keep = {
-        "dev.idroid.install.folder", "IDROIDAPPS", xml, xml_len, der, der_len, true};
+        "dev.idows.install.folder", "IDOWSAPPS0", xml, xml_len, der, der_len, true};
     check(adhoc_sign_file_info(p_assist.c_str(), &assist_keep) == ADHOC_SIGN_SKIPPED,
           "2c: skip bundled Assistant when keep_existing_signature is set");
     check(read_file(p_assist, &assist_after) && assist_after == assist_before,
@@ -665,7 +665,7 @@ int main() {
     std::vector<uint8_t> big_after;
     check(read_file(p3, &big_after) && big_after.size() < big_before.size() &&
               verify_entitled_slice(big_after.data(), big_after.size(), "com.example.app",
-                                    "IDROIDAPPS", big_mx, big_mx_len, big_md, big_md_len, 1),
+                                    "IDOWSAPPS0", big_mx, big_mx_len, big_md, big_md_len, 1),
           "2c: oversized signature shrank cleanly with valid hashes and __LINKEDIT");
     adhoc_plist_free(big_exp);
     adhoc_plist_free(app_dict2);
@@ -731,7 +731,7 @@ int main() {
     std::vector<uint8_t> cmt_after;
     check(read_file(p4_cmt, &cmt_after) &&
               verify_entitled_slice(cmt_after.data(), cmt_after.size(), "com.example.app",
-                                    "IDROIDAPPS", big_mx, big_mx_len, big_md, big_md_len, 1),
+                                    "IDOWSAPPS0", big_mx, big_mx_len, big_md, big_md_len, 1),
           "2c: commented-out keychain test merged real get-task-allow + keychain entitlements");
     free(big_mx);
     free(big_md);
@@ -786,7 +786,7 @@ int main() {
           "2c: emit DER-only merged expected");
     check(read_file(p4_der_merge, &dm_after) &&
               verify_entitled_slice(dm_after.data(), dm_after.size(), "com.example.app",
-                                    "IDROIDAPPS", dm_mx, dm_mx_len, dm_md, dm_md_len, 1),
+                                    "IDOWSAPPS0", dm_mx, dm_mx_len, dm_md, dm_md_len, 1),
           "2c: DER-only binary merged existing + keychain entitlements cleanly");
     adhoc_plist_free(der_non_kc_ast);
     adhoc_plist_free(app_dict3);
@@ -874,7 +874,7 @@ int main() {
     uint32_t new_off1 = adhoc_be32(&fat_after[36]), new_sz1 = adhoc_be32(&fat_after[40]);
     check(new_sz0 == x86.size() && memcmp(&fat_after[new_off0], x86.data(), x86.size()) == 0,
           "2c: fat x86_64 slice untouched");
-    check(verify_entitled_slice(&fat_after[new_off1], new_sz1, "com.example.app", "IDROIDAPPS", xml,
+    check(verify_entitled_slice(&fat_after[new_off1], new_sz1, "com.example.app", "IDOWSAPPS0", xml,
                                 xml_len, der, der_len, 1),
           "2c: fat arm64 slice re-signed with XML+DER entitlements");
     unlink(p6.c_str());
@@ -995,14 +995,14 @@ int main() {
     const std::string keep_str = "pre-existing sibling bundle entry must stay intact";
     const std::vector<uint8_t> keep_bytes(keep_str.begin(), keep_str.end());
 
-    // 6a. Pre-existing regular file named <binary>.idroid-sign + mode preservation
+    // 6a. Pre-existing regular file named <binary>.idows-sign + mode preservation
     std::string bin = std::string(dir) + "/Collide";
-    std::string sib = bin + ".idroid-sign";
+    std::string sib = bin + ".idows-sign";
     check(write_file(bin, raw.data(), raw.size()) && chmod(bin.c_str(), 0751) == 0,
           "write binary with custom mode");
     check(write_file(sib, keep_bytes.data(), keep_bytes.size()), "write colliding sibling file");
     check(adhoc_sign_file(bin.c_str(), "com.example.collide") == ADHOC_SIGN_SIGNED,
-          "sign binary beside existing .idroid-sign file");
+          "sign binary beside existing .idows-sign file");
     std::vector<uint8_t> signed_bin, after_sib;
     struct stat st;
     check(read_file(bin, &signed_bin) &&
@@ -1011,20 +1011,20 @@ int main() {
     check(lstat(bin.c_str(), &st) == 0 && (st.st_mode & 0777u) == 0751u,
           "signed binary preserved file mode");
     check(read_file(sib, &after_sib) && after_sib == keep_bytes,
-          "pre-existing sibling .idroid-sign file untouched");
+          "pre-existing sibling .idows-sign file untouched");
     check(!has_sign_temp_files(dir), "no temp file left after sibling-file sign");
     unlink(sib.c_str());
     unlink(bin.c_str());
 
-    // 6b. Pre-existing symlink named <binary>.idroid-sign -> victim
+    // 6b. Pre-existing symlink named <binary>.idows-sign -> victim
     std::string bin2 = std::string(dir) + "/CollideSym";
     std::string victim = std::string(dir) + "/victim";
-    std::string sib_lnk = bin2 + ".idroid-sign";
+    std::string sib_lnk = bin2 + ".idows-sign";
     check(write_file(bin2, raw.data(), raw.size()), "write binary beside sibling symlink");
     check(write_file(victim, keep_bytes.data(), keep_bytes.size()), "write symlink victim");
     check(symlink("victim", sib_lnk.c_str()) == 0, "create colliding sibling symlink");
     check(adhoc_sign_file(bin2.c_str(), "com.example.collidesym") == ADHOC_SIGN_SIGNED,
-          "sign binary beside existing .idroid-sign symlink");
+          "sign binary beside existing .idows-sign symlink");
     std::vector<uint8_t> signed_bin2, after_victim;
     check(read_file(bin2, &signed_bin2) &&
               verify_signed_slice(signed_bin2.data(), signed_bin2.size(), "com.example.collidesym", 0),
@@ -1042,7 +1042,7 @@ int main() {
     if (geteuid() != 0) {
       std::string ro_dir = std::string(dir) + "/ro";
       std::string ro_bin = ro_dir + "/Blocked";
-      std::string ro_sib = ro_bin + ".idroid-sign";
+      std::string ro_sib = ro_bin + ".idows-sign";
       check(mkdir(ro_dir.c_str(), 0755) == 0, "create read-only test subdir");
       check(write_file(ro_bin, raw.data(), raw.size()), "write binary in subdir");
       check(write_file(ro_sib, keep_bytes.data(), keep_bytes.size()), "write sibling in subdir");

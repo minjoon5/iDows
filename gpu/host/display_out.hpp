@@ -12,7 +12,7 @@
 
 class DisplayOut {
  public:
-  using Shown = idroid::gpulink::Shown;
+  using Shown = idows::gpulink::Shown;
 
   explicit DisplayOut(void (*say)(const char* fmt, ...)) : say_(say) {}
   bool start(uint32_t, uint32_t, const std::string&) {

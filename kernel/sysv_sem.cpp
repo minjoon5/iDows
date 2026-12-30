@@ -12,7 +12,7 @@
 #include "shm.h"
 #include "signals.h"
 
-namespace idroid::sysv_sem {
+namespace idows::sysv_sem {
 namespace {
 namespace d = darwin;
 using trap::Sys;
@@ -296,4 +296,4 @@ Sys operate(int id, uint64_t addr, int count) {
     if (th && guest_signal_has_pending(th)) interrupted = true;
   }
 }
-}  // namespace idroid::sysv_sem
+}  // namespace idows::sysv_sem

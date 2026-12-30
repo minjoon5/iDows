@@ -22,7 +22,7 @@
 
 #include "macho.h"
 
-namespace idroid::readahead {
+namespace idows::readahead {
 
 inline constexpr uint64_t kMadvWillneedChunk = 1ULL << 20;      // 1 MiB (Linux bdi->io_pages)
 inline constexpr uint64_t kMaxGuestMadvWillneed = 16ULL << 20;  // 16 MiB per guest hint
@@ -328,4 +328,4 @@ inline uint64_t claim_launch_file_prefetch(uint64_t file_bytes) {
   return g_launch_file_window.claim(file_bytes, monotonic_ns());
 }
 
-}  // namespace idroid::readahead
+}  // namespace idows::readahead

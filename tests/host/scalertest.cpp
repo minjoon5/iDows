@@ -18,7 +18,7 @@
 
 // The rest of the kernel is not part of this unit: the copy needs no surface of the
 // table's, and its rows' threads are plain ones here.
-namespace idroid {
+namespace idows {
 int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(void*), void* arg) {
   return pthread_create(t, attr, main, arg);
 }
@@ -28,9 +28,9 @@ void unhold(uint32_t) {}
 void cpu_reads(uint32_t) {}
 void cpu_writes(uint32_t) {}
 }  // namespace iosurface
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 namespace {
 

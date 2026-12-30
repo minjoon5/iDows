@@ -28,7 +28,7 @@ static void check(bool ok, const char* what) {
 }
 
 int main() {
-  using Result = idroid::gpulink::SwapResult;
+  using Result = idows::gpulink::SwapResult;
   struct Case { bool wait, present, copied, signal; Result result; const char* stamps; };
   const Case cases[] = {
       {false, true, true, true, Result::WaitFailed, "ns=1,2,0,0,0,0,3"},
@@ -42,7 +42,7 @@ int main() {
     lines.clear();
     FrameTrace trace(say, now, "swap", 42, 999, 17, 23, 18, 24);
     int signals = 0;
-    const auto got = idroid::gpulink::run_swap(
+    const auto got = idows::gpulink::run_swap(
         [&] { trace.mark(FrameTrace::Ready); return c.wait; },
         [&](uint64_t* copied) {
           PresentStage stage(&trace);

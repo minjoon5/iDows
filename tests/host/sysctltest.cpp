@@ -23,7 +23,7 @@
 #include "../../kernel/bsd_sysctl.cpp"
 
 // Isolate the process lookup while retaining the real reply and copyin/copyout.
-namespace idroid::proc {
+namespace idows::proc {
 static Cred caller{};
 static Info target{};
 static char executable[path::kMax];
@@ -52,21 +52,21 @@ bool exec_of(int32_t pid, char* path, size_t path_cap, uint32_t* argc, char* out
   return true;
 }
 bool start_time_of(int32_t, int64_t*, int32_t*) { return false; }
-}  // namespace idroid::proc
+}  // namespace idows::proc
 
 // copy_in and copy_out copy in place on a guest's thread only.
-namespace idroid {
+namespace idows {
 static bool guest_thread = true;
 ThreadHost* self_thread() {
   alignas(ThreadHost) static uint8_t block[sizeof(ThreadHost)];
   return guest_thread ? reinterpret_cast<ThreadHost*>(block) : nullptr;
 }
-}  // namespace idroid
+}  // namespace idows
 
 namespace {
 
-namespace d = idroid::darwin;
-using idroid::trap::sysctl_detail::write_oid_reply;
+namespace d = idows::darwin;
+using idows::trap::sysctl_detail::write_oid_reply;
 
 int failures = 0;
 
@@ -91,7 +91,7 @@ constexpr uint64_t kOidAddr = 0x10000;
 constexpr uint64_t kLenAddr = 0x20000;
 
 void check_procargs() {
-  using namespace idroid;
+  using namespace idows;
   using trap::kern_procargs2;
   // Let the real copy_in/copy_out copy these test buffers, rather than
   // reserving a guest address range in this standalone host test.
@@ -168,9 +168,9 @@ void check_procargs() {
 // is written whole or not at all, the first that does not fit is ENOMEM, and the length
 // given back is that of what was written.
 void check_name_and_format() {
-  using idroid::trap::sysctl_detail::Piece;
-  using idroid::trap::sysctl_detail::name_pieces;
-  using idroid::trap::sysctl_detail::write_pieces;
+  using idows::trap::sysctl_detail::Piece;
+  using idows::trap::sysctl_detail::name_pieces;
+  using idows::trap::sysctl_detail::write_pieces;
   auto copy_in = [](void* dst, uint64_t src, size_t n) { memcpy(dst, reinterpret_cast<const void*>(src), n); return true; };
   auto copy_out = [](uint64_t dst, const void* src, size_t n) { memcpy(reinterpret_cast<void*>(dst), src, n); return true; };
   Piece name[25];
@@ -216,7 +216,7 @@ void check_name_and_format() {
 }
 
 // Hold the guest counter at 1.75 seconds to exercise subsecond subtraction.
-uint64_t idroid::commpage::absolute_time() { return kFrequency * 7 / 4; }
+uint64_t idows::commpage::absolute_time() { return kFrequency * 7 / 4; }
 
 static int64_t wall_us() {
   timespec ts{};
@@ -225,7 +225,7 @@ static int64_t wall_us() {
 }
 
 static void test_boot_time() {
-  using namespace idroid::trap;
+  using namespace idows::trap;
   const int64_t before = wall_us();
   init_boot_session();
   const int64_t after = wall_us();
@@ -250,16 +250,16 @@ static void fault_handler(int sig, siginfo_t* si, void* ctx) {
     g_late_page = nullptr;
     return;
   }
-  if (pc >= reinterpret_cast<uint64_t>(idroid_guest_word_fault_lo) &&
-      pc < reinterpret_cast<uint64_t>(idroid_guest_word_fault_hi)) {
-    uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(idroid_guest_word_recover);
+  if (pc >= reinterpret_cast<uint64_t>(idows_guest_word_fault_lo) &&
+      pc < reinterpret_cast<uint64_t>(idows_guest_word_fault_hi)) {
+    uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(idows_guest_word_recover);
     return;
   }
   signal(sig, SIG_DFL);
 }
 
 static void check_guest_copy() {
-  using namespace idroid;
+  using namespace idows;
   const uint64_t old_hi = vm::g_guest_hi;
   vm::g_guest_hi = UINT64_MAX;
   const auto page = static_cast<size_t>(getpagesize());
@@ -329,9 +329,9 @@ static void check_guest_copy() {
 }
 
 static void test_hw_optional_features() {
-  using namespace idroid::trap;
-  const uint64_t old_hi = idroid::vm::g_guest_hi;
-  idroid::vm::g_guest_hi = UINT64_MAX;
+  using namespace idows::trap;
+  const uint64_t old_hi = idows::vm::g_guest_hi;
+  idows::vm::g_guest_hi = UINT64_MAX;
   struct Case {
     const char* name;
     int32_t expected;
@@ -368,7 +368,7 @@ static void test_hw_optional_features() {
               !r2.err && len32 == 4 && v32 == tc.expected,
           what);
   }
-  idroid::vm::g_guest_hi = old_hi;
+  idows::vm::g_guest_hi = old_hi;
 }
 
 int main() {

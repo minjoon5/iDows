@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-namespace idroid {
+namespace idows {
 
 // `host` is what the host holds pending for the thread (a guest signal that is blocked stays
 // with the host until it is unblocked); `linux_of` maps a Darwin signal number to the host's,
@@ -27,4 +27,4 @@ uint32_t sigpending_set(uint32_t thread_soft, uint32_t process_soft, const sigse
   return pending & blocked;
 }
 
-}  // namespace idroid
+}  // namespace idows

@@ -64,7 +64,7 @@ func TestRepairPermissions(t *testing.T) {
 	}
 	requireUserXattrSupport(t, kcDir)
 
-	// Verified Keychain & trustd files with missing user.idroid.owner.
+	// Verified Keychain & trustd files with missing user.idows.owner.
 	kcDB := filepath.Join(kcDir, "keychain-2.db")
 	kcWal := filepath.Join(kcDir, "keychain-2.db-wal")
 	kcShm := filepath.Join(kcDir, "keychain-2.db-shm")
@@ -102,7 +102,7 @@ func TestRepairPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 4. File with a guest mode override (user.idroid.mode) must be skipped/preserved.
+	// 4. File with a guest mode override (user.idows.mode) must be skipped/preserved.
 	modeOverrideFile := filepath.Join(trustDir, "pinningrules.sqlite3")
 	if err := os.WriteFile(modeOverrideFile, []byte("mo"), 0o600); err != nil {
 		t.Fatal(err)
@@ -182,7 +182,7 @@ func TestRepairPermissions(t *testing.T) {
 		t.Errorf("malformed owner xattr changed: n=%d err=%v, want n=4", mn, merr)
 	}
 	if _, _, ok := readOwnerXattr(t, modeOverrideFile); ok {
-		t.Error("file with user.idroid.mode override should be skipped")
+		t.Error("file with user.idows.mode override should be skipped")
 	}
 	if hardlinked {
 		if _, _, ok := readOwnerXattr(t, hardlinkTarget); ok {
@@ -283,7 +283,7 @@ func TestJobRestoresPhoneKeychainOwner(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.machine != "" {
-				write("System/Library/Caches/idroid/"+identityFile, "machine="+tc.machine+"\n", 0o644)
+				write("System/Library/Caches/idows/"+identityFile, "machine="+tc.machine+"\n", 0o644)
 			}
 			var files []string
 			for _, name := range tc.files {

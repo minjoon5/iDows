@@ -147,8 +147,8 @@ func TestBootstrapTar(t *testing.T) {
 		"usr/bin/dash":                   "dash",
 		"bin/sh":                         "/var/jb/usr/bin/dash",
 		"Applications/irisin.app/irisin": "odd",
-		"Library/dpkg/status": "Package: launchctl\nVersion: 99:1.2.0-idroid\nDepends: libiosexec1\nStatus: hold ok installed\n\n" +
-			"Package: essential\nVersion: 99:0-5-idroid\nPre-Depends: dpkg\nDepends: wiki.qaq.irisin | cydia | openssh-server\nStatus: hold ok installed\n\n" +
+		"Library/dpkg/status": "Package: launchctl\nVersion: 99:1.2.0-idows\nDepends: libiosexec1\nStatus: hold ok installed\n\n" +
+			"Package: essential\nVersion: 99:0-5-idows\nPre-Depends: dpkg\nDepends: wiki.qaq.irisin | cydia | openssh-server\nStatus: hold ok installed\n\n" +
 			"Package: dpkg\nVersion: 1.22.6\nDepends: tar\nStatus: install ok installed\n\n" +
 			"Package: wiki.qaq.irisin\nStatus: install ok installed\nVersion: 5.2.2\n",
 		"Library/dpkg/info/wiki.qaq.irisin.list": "/var\n/var/jb\n/var/jb/Applications\n" +

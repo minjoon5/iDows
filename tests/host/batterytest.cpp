@@ -92,7 +92,7 @@ bool read_all(int fd, void* buf, size_t len) {
 
 }  // namespace
 
-namespace idroid {
+namespace idows {
 
 void logf(const char* fmt, ...) {
   g_log_calls.fetch_add(1, std::memory_order_relaxed);
@@ -155,9 +155,9 @@ bool io_interest_notify(uint64_t key, uint32_t msg_id, const void* body, uint32_
 }
 
 }  // namespace ipc
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 namespace {
 

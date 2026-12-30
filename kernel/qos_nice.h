@@ -6,7 +6,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::qos_nice {
+namespace idows::qos_nice {
 
 enum : uint32_t {
   kQosUnspecified = 0, kQosMaintenance = 1, kQosBackground = 2, kQosUtility = 3,
@@ -244,4 +244,4 @@ inline PolicyAction decode_thread_policy_set(uint32_t flavor, uint32_t count, co
   }
 }
 
-}  // namespace idroid::qos_nice
+}  // namespace idows::qos_nice

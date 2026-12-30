@@ -23,7 +23,7 @@
 
 #include "signals.h"
 
-namespace idroid::bluetooth {
+namespace idows::bluetooth {
 
 bool supported(const char* machine, const char* build, const char* socket) {
   return !strcmp(machine, "iPhone14,7") && !strcmp(build, "24B156") &&
@@ -1078,4 +1078,4 @@ int open_endpoint(bool commands, int flags) {
   return fds[0];
 }
 
-}  // namespace idroid::bluetooth
+}  // namespace idows::bluetooth

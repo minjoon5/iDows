@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <map>
 
-namespace idroid {
+namespace idows {
 
 // A shared event's port, by its name: what the kext keeps of one (RgfxPortName),
 // and the display's event made of it.
@@ -48,4 +48,4 @@ class DisplayEvents {
   std::map<uint64_t, EventPort*> by_object_;
 };
 
-}  // namespace idroid
+}  // namespace idows

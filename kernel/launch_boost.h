@@ -25,7 +25,7 @@
 #include "home_cores.h"
 #include "log.h"
 
-namespace idroid::launch_boost {
+namespace idows::launch_boost {
 
 constexpr int64_t kLimitMs = 1500;
 constexpr int64_t kLimitNs = kLimitMs * 1000000LL;
@@ -371,4 +371,4 @@ class CloneGuard {
   bool reapply_ = false;
 };
 
-}  // namespace idroid::launch_boost
+}  // namespace idows::launch_boost

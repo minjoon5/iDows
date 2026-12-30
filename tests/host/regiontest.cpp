@@ -22,7 +22,7 @@
 #include "../../kernel/region_notes.h"
 #include "../../kernel/vm.h"
 
-using namespace idroid::memobj;
+using namespace idows::memobj;
 
 namespace {
 
@@ -440,29 +440,29 @@ void test_parse_and_procmap_query() {
 
 void test_mprotect_range() {
   uint64_t len = 0;
-  const uint64_t aligned = idroid::vm::kAllocHint;
+  const uint64_t aligned = idows::vm::kAllocHint;
   // Unaligned start address (e.g. 4 KiB offset inside a 16 KiB guest page) must fail with EINVAL
   // rather than silently rounding down and protecting sibling allocations.
-  check(!idroid::vm::mprotect_range(aligned + 0x1000, 0x1000, &len),
+  check(!idows::vm::mprotect_range(aligned + 0x1000, 0x1000, &len),
         "mprotect_range rejects 4 KiB-unaligned address");
-  check(!idroid::vm::mprotect_range(aligned + 0x87000, 0x1000, &len),
+  check(!idows::vm::mprotect_range(aligned + 0x87000, 0x1000, &len),
         "mprotect_range rejects guard-page address misaligned modulo 16 KiB");
-  check(!idroid::vm::mprotect_range(aligned + 0x1000, 0, &len),
+  check(!idows::vm::mprotect_range(aligned + 0x1000, 0, &len),
         "mprotect_range rejects unaligned address even when length is 0");
   // Overflowing length wraps round_up and must be rejected.
-  check(!idroid::vm::mprotect_range(aligned, UINT64_MAX - 10, &len),
+  check(!idows::vm::mprotect_range(aligned, UINT64_MAX - 10, &len),
         "mprotect_range rejects overflowing length");
   // Out-of-guest bounds must be rejected.
-  check(!idroid::vm::mprotect_range(idroid::vm::kGuestLo - idroid::vm::kPage, idroid::vm::kPage, &len),
+  check(!idows::vm::mprotect_range(idows::vm::kGuestLo - idows::vm::kPage, idows::vm::kPage, &len),
         "mprotect_range rejects below guest range");
-  check(!idroid::vm::mprotect_range(idroid::vm::guest_hi() - idroid::vm::kPage, idroid::vm::kPage * 2, &len),
+  check(!idows::vm::mprotect_range(idows::vm::guest_hi() - idows::vm::kPage, idows::vm::kPage * 2, &len),
         "mprotect_range rejects range extending past guest_hi");
   // Aligned address with sub-page non-zero length rounds length up to 16 KiB.
   len = 0;
-  check(idroid::vm::mprotect_range(aligned, 0x1000, &len) && len == idroid::vm::kPage,
+  check(idows::vm::mprotect_range(aligned, 0x1000, &len) && len == idows::vm::kPage,
         "mprotect_range accepts 16 KiB-aligned start and rounds 4 KiB length up to kPage");
   len = 123;
-  check(idroid::vm::mprotect_range(aligned, 0, &len) && len == 0,
+  check(idows::vm::mprotect_range(aligned, 0, &len) && len == 0,
         "mprotect_range accepts aligned 0-length request");
 }
 

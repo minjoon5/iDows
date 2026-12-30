@@ -19,8 +19,8 @@ import threading
 import time
 
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-STATE = os.environ.get("IDROID_LOCAL_DIR", os.path.join(REPO, "work/local"))
-PANEL = int(os.environ.get("IDROID_PANEL_PORT", "27042"))
+STATE = os.environ.get("IDOWS_LOCAL_DIR", os.path.join(REPO, "work/local"))
+PANEL = int(os.environ.get("IDOWS_PANEL_PORT", "27042"))
 FRAME, FRAME_IN_PLACE, IN_PLACE, FRAME_DONE = (int.from_bytes(tag, "little") for tag in (b"IDFB", b"IDFR", b"IDFS", b"IDFD"))
 
 

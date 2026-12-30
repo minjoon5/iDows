@@ -18,7 +18,7 @@
 #include "../../kernel/identity.h"
 #include "../../kernel/path.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -34,13 +34,13 @@ void logf(const char* fmt, ...) {
   va_end(ap);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
-// PhoneDisplay.WIDTHS, in app/src/dev/idroid/panel/PhoneDisplay.java.
+// PhoneDisplay.WIDTHS, in app/src/dev/idows/panel/PhoneDisplay.java.
 static const int kWidths[] = {320, 346, 360, 390, 406, 460, 520};
 
 // The mode PhoneDisplay makes for these points and scale on a panel of shortSide x longSide
@@ -77,8 +77,8 @@ int main() {
     perror("mkdtemp");
     return 1;
   }
-  std::string caches = std::string(dir) + "/System/Library/Caches/idroid";
-  for (const char* sub : {"/System", "/System/Library", "/System/Library/Caches", "/System/Library/Caches/idroid"})
+  std::string caches = std::string(dir) + "/System/Library/Caches/idows";
+  for (const char* sub : {"/System", "/System/Library", "/System/Library/Caches", "/System/Library/Caches/idows"})
     mkdir((std::string(dir) + sub).c_str(), 0755);
   if (FILE* f = fopen((caches + "/identity").c_str(), "w")) {
     fputs("machine=iPhone15,2\n", f);
@@ -94,7 +94,7 @@ int main() {
       char* pbase = mkdtemp(pbuf);
       if (!pbase) _exit(2);
       const std::string proot = std::string(pbase) + "/root";
-      const std::string pcaches = proot + "/System/Library/Caches/idroid";
+      const std::string pcaches = proot + "/System/Library/Caches/idows";
       const std::string mgdir =
           proot + "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches";
       const std::string mgcache = mgdir + "/com.apple.MobileGestalt.plist";

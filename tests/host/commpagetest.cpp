@@ -27,7 +27,7 @@
 #include "../../kernel/vm.h"
 
 // What commpage.cpp needs of the rest of ikernel.
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char*, ...) {}
 void fatal(const char* fmt, ...) {
@@ -42,9 +42,9 @@ bool probes_configured() { return false; }
 namespace vm {
 void mark(uint64_t, uint64_t, bool) {}
 }  // namespace vm
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 namespace {
 

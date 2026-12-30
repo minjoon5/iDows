@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Synchronizes rootless /private/var/jb/Applications/*.app bundles into containermanagerd
 // bundle containers and LaunchServices, with atomic staging, code-signing verification, and
-// rollback on registration failure. Included by idroid-installd.m and tests/guest/installtxn.m.
-#ifndef IDROID_JB_SYNC_H
-#define IDROID_JB_SYNC_H
+// rollback on registration failure. Included by idows-installd.m and tests/guest/installtxn.m.
+#ifndef IDOWS_JB_SYNC_H
+#define IDOWS_JB_SYNC_H
 
 #import <Foundation/Foundation.h>
 #include <errno.h>
@@ -445,4 +445,4 @@ static inline void syncJailbreakApps(NSString* jbAppsDir, NSString* trackingPlis
     NSLog(@"JB apps: cannot save reconciled ownership records");
 }
 
-#endif  // IDROID_JB_SYNC_H
+#endif  // IDOWS_JB_SYNC_H

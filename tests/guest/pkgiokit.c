@@ -6,10 +6,10 @@
 //
 // Not one of scripts/test-guest.sh's: it needs the service published, which takes a
 // manifest and a boot option. With build/guest/pkgiokit in the root and this manifest as
-// /var/jb/Library/idroid/IOKitServices/dev.idroid.test.plist
+// /var/jb/Library/idows/IOKitServices/dev.idows.test.plist
 //
 //   <plist version="1.0"><dict>
-//     <key>IOClass</key><string>dev_idroid_test_PackageService</string>
+//     <key>IOClass</key><string>dev_idows_test_PackageService</string>
 //     <key>Socket</key><string>/var/jb/tmp/pkgiokit.sock</string>
 //     <key>Properties</key><dict><key>Answer</key><integer>42</integer></dict>
 //   </dict></plist>
@@ -27,7 +27,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define CLASS "dev_idroid_test_PackageService"
+#define CLASS "dev_idows_test_PackageService"
 #define SOCKET "/var/jb/tmp/pkgiokit.sock"
 #define MAGIC 0x534b4449u
 

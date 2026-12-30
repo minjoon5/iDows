@@ -18,11 +18,11 @@ const (
 	macSCPrefsRelPath = "Library/Preferences/SystemConfiguration/preferences.plist"
 	// Marks an en0 IPv4 configuration this file wrote, so a later boot may move it to the
 	// next network's address while a configuration the user made stays theirs.
-	macAutoIPv4Key = "dev.idroid.auto"
+	macAutoIPv4Key = "dev.idows.auto"
 	// Records the exact DNS ServerAddresses list this file last wrote, so later boots can
 	// update or clear it (e.g. when Android Private DNS becomes active) while leaving any
 	// user-configured or user-edited DNS servers untouched.
-	macAutoDNSKey = "dev.idroid.auto-dns"
+	macAutoDNSKey = "dev.idows.auto-dns"
 )
 
 // macIPv4 is the Android default network's IPv4 address, as the app's NetworkLink writes it

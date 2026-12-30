@@ -50,12 +50,12 @@
 #include "vm.h"
 #include "gen/trap_names.inc"
 
-namespace idroid { extern char g_exe_path[1024]; }
-namespace idroid::trap {
+namespace idows { extern char g_exe_path[1024]; }
+namespace idows::trap {
 namespace {
 
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows::gen;
+namespace d = idows::darwin;
 
 std::atomic<int> g_darwin_proc_prio{0};
 }  // namespace
@@ -600,7 +600,7 @@ int clone_entry(char* src, char* dst, bool own, bool copy_acl, CloneScratch& scr
     auto& value = scratch.value;
     ssize_t n = llistxattr(src, names, sizeof names);
     for (ssize_t i = 0; i < n; i += static_cast<ssize_t>(strlen(names + i)) + 1) {
-      if (strncmp(names + i, "user.", 5) != 0 || strncmp(names + i, "user.idroid.", 12) == 0 ||
+      if (strncmp(names + i, "user.", 5) != 0 || strncmp(names + i, "user.idows.", 11) == 0 ||
           strcmp(names + i, d::kAclAttr) == 0)
         continue;
       ssize_t v = lgetxattr(src, names + i, value, sizeof value);
@@ -3798,8 +3798,8 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       size_t used = 0;
       for (char* cur = names; cur < names + bytes;) {
         size_t len = strlen(cur) + 1;
-        // Match the clone path: omit host namespaces and private iDroid metadata.
-        if (!strncmp(cur, "user.", 5) && strncmp(cur, "user.idroid.", 12)) {
+        // Match the clone path: omit host namespaces and private iDows metadata.
+        if (!strncmp(cur, "user.", 5) && strncmp(cur, "user.idows.", 11)) {
           memmove(names + used, cur + 5, len - 5);
           used += len - 5;
         }
@@ -4062,4 +4062,4 @@ Sys fsetattrlist_fd(int fd, uint64_t alist, uint64_t buf, size_t size, uint64_t 
   return res;
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

@@ -36,15 +36,15 @@
 #include "trap.h"
 #include "vm.h"
 
-namespace idroid { extern char g_exe_path[1024]; }
-namespace idroid::trap {
+namespace idows { extern char g_exe_path[1024]; }
+namespace idows::trap {
 Sys resolve4(const uint64_t* a);
 Sys dns4(const uint64_t* a);
 Sys net_mib(const int* name, unsigned n, uint64_t oldp, uint64_t oldlenp);
 Sys vfs_mib(const int* name, unsigned n, uint64_t oldp, uint64_t oldlenp, uint64_t newp);
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 enum class T { kStr, kI32, kI64, kOpaque };
 
@@ -290,9 +290,9 @@ const Entry kEntries[] = {
     {"machdep.wake_conttime", {0}, [] { return i64(0); }},
     {"security.mac.amfi.developer_mode_status", {0}, [] { return i32(1); }},
     // The package tree survives turning the package manager off. Only the boot option authorizes its service.
-    {"kern.idroid.packages", {0}, [] { return i32(proc::g_packages_enabled); }},
-    {"kern.idroid.tweaks", {0}, [] { return i32(proc::g_tweaks_enabled && !proc::safe_mode_active()); }},
-    {"kern.idroid.bluetooth", {0}, [] { return i32(bluetooth::socket_path != nullptr); }},
+    {"kern.idows.packages", {0}, [] { return i32(proc::g_packages_enabled); }},
+    {"kern.idows.tweaks", {0}, [] { return i32(proc::g_tweaks_enabled && !proc::safe_mode_active()); }},
+    {"kern.idows.bluetooth", {0}, [] { return i32(bluetooth::socket_path != nullptr); }},
     {"security.mac.sandbox.sentinel", {0}, [] { return str(".sb-00000000"); }},
 };
 constexpr int kCount = sizeof kEntries / sizeof kEntries[0];
@@ -382,13 +382,13 @@ struct Dyn { char name[96]; uint8_t val[256]; uint32_t len; bool set; };
 constexpr int kDynBase = 0x2000;  // OIDs {kDynBase + index} for these
 constexpr char kIfCountName[] = "net.link.generic.system.ifcount";
 constexpr int kIfCountOid[] = {4, 18, 0, 1, 1};  // Darwin net/if_mib.h
-constexpr int kLocationDemandOid = 0x1ff7;  // net.idroid.location.demand (bypassing g_dyn)
-constexpr int kLocationWaitOid = 0x1ff9;  // net.idroid.location.wait (futex wait, bypassing g_dyn)
-constexpr int kLocationOid = 0x1ffd;      // net.idroid.location (bypassing g_dyn)
-constexpr int kResolve4Oid = 0x1fff;  // net.idroid.resolve4 (bypassing g_dyn)
+constexpr int kLocationDemandOid = 0x1ff7;  // net.idows.location.demand (bypassing g_dyn)
+constexpr int kLocationWaitOid = 0x1ff9;  // net.idows.location.wait (futex wait, bypassing g_dyn)
+constexpr int kLocationOid = 0x1ffd;      // net.idows.location (bypassing g_dyn)
+constexpr int kResolve4Oid = 0x1fff;  // net.idows.resolve4 (bypassing g_dyn)
 constexpr int kProcCpuType = 0x1ffe;  // sysctl.proc_cputype, optionally followed by a guest PID
 constexpr char kProcCpuTypeName[] = "sysctl.proc_cputype";
-constexpr char kResolve4Name[] = "net.idroid.resolve4";
+constexpr char kResolve4Name[] = "net.idows.resolve4";
 
 Sys read_proc_cputype(int32_t target, uint64_t oldp, uint64_t oldlenp, uint64_t newp) {
   if (newp) return Sys::fail(d::EPERM_);
@@ -399,15 +399,15 @@ Sys read_proc_cputype(int32_t target, uint64_t oldp, uint64_t oldlenp, uint64_t 
   return read_value(cpu_type, oldp, oldlenp);
 }
 
-constexpr int kDns4Oid = 0x1ffa;  // net.idroid.dns4 (bypassing g_dyn)
-constexpr char kDns4Name[] = "net.idroid.dns4";
-constexpr char kMotionName[] = "net.idroid.motion";
+constexpr int kDns4Oid = 0x1ffa;  // net.idows.dns4 (bypassing g_dyn)
+constexpr char kDns4Name[] = "net.idows.dns4";
+constexpr char kMotionName[] = "net.idows.motion";
 constexpr int kMotionOid = 0x1ffb;
 
 // One foreground sample, shared by the motion and heading callbacks in the app.
 Sys motion_value(const uint64_t* a) {
   if (a[4] || !identity::phone() || !panel::motion_client(g_exe_path)) return Sys::fail(d::EPERM_);
-  uint8_t sample[152];  // iDroid's guest/panel/Motion.h
+  uint8_t sample[152];  // upstream's guest/panel/Motion.h
   uint64_t length = sizeof sample, cap = 0;
   if (!a[3]) return a[2] ? Sys::fail(d::EFAULT_) : Sys::ok();
   if (a[2] && !copy_in(&cap, a[3], sizeof cap)) return Sys::fail(d::EFAULT_);
@@ -416,7 +416,7 @@ Sys motion_value(const uint64_t* a) {
   if (cap < length) return Sys::fail(d::ENOMEM_);
   sockaddr_un addr{};
   addr.sun_family = AF_UNIX;
-  const int len = snprintf(addr.sun_path + 1, sizeof addr.sun_path - 1, "idroid.motion.%u", getuid());
+  const int len = snprintf(addr.sun_path + 1, sizeof addr.sun_path - 1, "idows.motion.%u", getuid());
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) return Sys::fail(d::EIO_);
   timeval timeout{0, 100000};
@@ -431,10 +431,10 @@ Sys motion_value(const uint64_t* a) {
   return copy_out(a[2], sample, sizeof sample) ? Sys::ok() : Sys::fail(d::EFAULT_);
 }
 
-constexpr char kCellularName[] = "net.idroid.cellular";
+constexpr char kCellularName[] = "net.idows.cellular";
 constexpr int kCellularOid = 0x1ff8;
 
-// net.idroid.cellular: the phone's SIM cards (kernel/cellular.h) for iDroid's guest/cellular, on an
+// net.idows.cellular: the phone's SIM cards (kernel/cellular.h) for upstream's guest/cellular, on an
 // iPhone and for root only. The new value is the number of the report the caller has (u32,
 // 0: none); the call waits up to a minute for another one, then fails with EAGAIN. The old
 // value: u32 number of the report, then cellular::Report.
@@ -456,9 +456,9 @@ Sys cellular_value(const uint64_t* a) {
   return copy_out(a[2], &v, sizeof v) ? Sys::ok() : Sys::fail(d::EFAULT_);
 }
 
-constexpr char kLocationName[] = "net.idroid.location";
-constexpr char kLocationWaitName[] = "net.idroid.location.wait";
-constexpr char kLocationDemandName[] = "net.idroid.location.demand";
+constexpr char kLocationName[] = "net.idows.location";
+constexpr char kLocationWaitName[] = "net.idows.location.wait";
+constexpr char kLocationDemandName[] = "net.idows.location.demand";
 
 pthread_mutex_t g_location_reader_mu = PTHREAD_MUTEX_INITIALIZER;
 char g_location_reader_checked[sizeof g_exe_path];
@@ -472,7 +472,7 @@ __attribute__((constructor)) void register_location_reader_atfork() {
   });
 }
 
-// Whether this process's program may read net.idroid.location: its signature carries
+// Whether this process's program may read net.idows.location: its signature carries
 // sensors::kReaderEntitlement. Asked again only after an exec has put another program here.
 bool location_reader() {
   pthread_mutex_lock(&g_location_reader_mu);
@@ -489,7 +489,7 @@ bool location_reader() {
   return g_location_reader_allowed;
 }
 
-// net.idroid.location: the host's last location fix (kernel/sensors.h) for iDroid's guest/location,
+// net.idows.location: the host's last location fix (kernel/sensors.h) for upstream's guest/location,
 // read only, and only by a program entitled to it (EPERM for any other: an app gets where
 // it is from locationd, as the user lets it). The value: u32 count of fixes, u32 0, i64 age
 // in ms (since Android made the fix), then sensors::Fix. ENOENT before the first fix.
@@ -542,8 +542,8 @@ Sys location_value(const uint64_t* a, bool blocking_wait, ThreadHost* th) {
   return copy_out(a[3], &sz, sizeof sz) ? Sys::ok() : Sys::fail(d::EFAULT_);
 }
 
-// net.idroid.location.demand: guest location demand tier (u32: 0 off, 1 balanced, 2 high
-// accuracy), written by iDroid's guest/location (entitled via sensors::kReaderEntitlement) and forwarded
+// net.idows.location.demand: guest location demand tier (u32: 0 off, 1 balanced, 2 high
+// accuracy), written by upstream's guest/location (entitled via sensors::kReaderEntitlement) and forwarded
 // to the host panel as 'IDSR' sensor kLocation so Android only subscribes to LocationManager
 // on demand with the requested accuracy tier.
 Sys location_demand(const uint64_t* a) {
@@ -611,14 +611,14 @@ Sys dyn_read(const Dyn& dv, uint64_t oldp, uint64_t oldlenp) {
 // so for them the host's kernel copies, which raises no fault and refuses such a page.
 bool copy_in(void* dst, uint64_t src, size_t n) {
   if (!vm::range_in_guest(src, n)) return false;
-  if (self_thread()) return idroid_guest_write(dst, reinterpret_cast<const void*>(src), n) == 0;
+  if (self_thread()) return idows_guest_write(dst, reinterpret_cast<const void*>(src), n) == 0;
   iovec local{dst, n}, remote{reinterpret_cast<void*>(src), n};
   return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(n);
 }
 
 bool copy_out(uint64_t dst, const void* src, size_t n) {
   if (!vm::range_in_guest(dst, n)) return false;
-  if (self_thread()) return idroid_guest_write(reinterpret_cast<void*>(dst), src, n) == 0;
+  if (self_thread()) return idows_guest_write(reinterpret_cast<void*>(dst), src, n) == 0;
   iovec local{const_cast<void*>(src), n}, remote{reinterpret_cast<void*>(dst), n};
   return process_vm_writev(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(n);
 }
@@ -1009,4 +1009,4 @@ void init_boot_session() {
            b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

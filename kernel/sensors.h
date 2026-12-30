@@ -3,17 +3,17 @@
 // Where the phone is (Android's LocationManager), sent from the app over the battery link
 // (hostlink.h) as a 48-byte 'IDLC' record. ikernel keeps the latest fix in the shared
 // arena (like kernel/battery.h) so every guest process sees the same one, and
-// iDroid's guest/location (idroid-location) reads it via sysctl("net.idroid.location") (or blocks
-// without polling on sysctl("net.idroid.location.wait")) and gives it to locationd as a
+// upstream's guest/location (idows-location) reads it via sysctl("net.idows.location") (or blocks
+// without polling on sysctl("net.idows.location.wait")) and gives it to locationd as a
 // simulated location. Only a program whose signature carries kReaderEntitlement may read
 // it: the raw fix bypasses CoreLocation's authorization, so an app must ask locationd,
 // which answers as the user allowed.
 #pragma once
 #include <cstdint>
 
-namespace idroid { struct ThreadHost; }
+namespace idows { struct ThreadHost; }
 
-namespace idroid::sensors {
+namespace idows::sensors {
 
 // A location fix (36 bytes), as the battery link carries it after its magic ('IDLC'), with
 // its time after it (Report).
@@ -36,8 +36,8 @@ struct __attribute__((packed)) Report {
 };
 static_assert(sizeof(Report) == 44);
 
-// The entitlement that lets a program read net.idroid.location (iDroid's guest/location's).
-inline constexpr char kReaderEntitlement[] = "dev.idroid.location.read";
+// The entitlement that lets a program read net.idows.location (upstream's guest/location's).
+inline constexpr char kReaderEntitlement[] = "dev.idows.location.read";
 
 // The shared state: made once, before the first fork.
 void init();
@@ -55,4 +55,4 @@ bool location(Fix* out, uint32_t* generation, int64_t* age_ms);
 bool wait_location(uint32_t seen_generation, int timeout_ms, Fix* out, uint32_t* generation,
                    int64_t* age_ms, ThreadHost* th = nullptr);
 
-}  // namespace idroid::sensors
+}  // namespace idows::sensors

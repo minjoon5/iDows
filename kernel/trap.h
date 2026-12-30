@@ -15,11 +15,11 @@
 #include "fsevents.h"
 #include "guest_context.h"
 
-namespace idroid {
+namespace idows {
 struct ThreadHost;
 }
 
-namespace idroid::trap {
+namespace idows::trap {
 
 struct Ctx {
   GuestContext* uc;
@@ -284,4 +284,4 @@ const char* mach_name(int num);
 bool is_internal_exec_fd(int fd);
 void reset_darwin_proc_prio();
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

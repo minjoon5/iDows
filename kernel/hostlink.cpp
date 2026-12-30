@@ -45,7 +45,7 @@
 #include "torch.h"
 #include "wifi.h"
 
-namespace idroid::hostlink {
+namespace idows::hostlink {
 
 static pid_t g_audio_owner = 0;  // the process that opened the speaker (audiomxd)
 int g_port = kDefaultPort;
@@ -548,9 +548,9 @@ std::atomic<bool> g_panel_warm_cancel{false};
 void* panel_resume_warm_main(void*) {
   (void)setpriority(PRIO_PROCESS, 0, 2);
   const auto t0 = now_us();
-  idroid::swap_warm::Config cfg;
+  idows::swap_warm::Config cfg;
   cfg.max_warm_bytes = 128ULL << 20;
-  const auto st = idroid::swap_warm::warm_swapped_pages(cfg, &g_panel_warm_cancel);
+  const auto st = idows::swap_warm::warm_swapped_pages(cfg, &g_panel_warm_cancel);
   const bool cancelled = st.cancelled || g_panel_warm_cancel.load(std::memory_order_relaxed);
   if (!cancelled) {
     pthread_mutex_lock(&g_lock);
@@ -817,7 +817,7 @@ void* serve_client(void* arg) {
 }
 
 in_addr_t panel_bind_addr(const char** label) {
-  const char* env = getenv("IDROID_PANEL_BIND");
+  const char* env = getenv("IDOWS_PANEL_BIND");
   if (env && *env) {
     in_addr a{};
     if (inet_pton(AF_INET, env, &a) == 1) {
@@ -1233,7 +1233,7 @@ bool g_torch_watcher_valid = false;
 uint32_t g_torch_watch_start_gen = 0;
 std::atomic<bool> g_torch_stop{false};
 
-// Wakes torch_main whenever any guest process writes a new request to /dev/idroid-torch.
+// Wakes torch_main whenever any guest process writes a new request to /dev/idows-torch.
 void* torch_cmd_watch(void* arg) {
   const int wake = static_cast<int>(reinterpret_cast<intptr_t>(arg));
   auto* gen = torch::cmd_generation();
@@ -2356,4 +2356,4 @@ bool is_internal_fd(int fd) {
   return false;
 }
 
-}  // namespace idroid::hostlink
+}  // namespace idows::hostlink

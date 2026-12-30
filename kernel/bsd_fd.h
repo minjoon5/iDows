@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace idroid::bsd_fd {
+namespace idows::bsd_fd {
 
 // getdirentries64(2): reads fd's directory entries into out (cap bytes), each packed as
 // Darwin's struct dirent (64-bit inode). base, when given, is set to the directory
@@ -38,4 +38,4 @@ bool listed_is_dot(const Listed& e);
 // host does not say where a file's room ends (an Android app may not ask for its extents).
 int reserve(int fd, int64_t length, int64_t* got);
 
-}  // namespace idroid::bsd_fd
+}  // namespace idows::bsd_fd

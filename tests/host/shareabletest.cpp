@@ -29,7 +29,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
@@ -63,9 +63,9 @@ void reset_local() {}
 bool region(uint64_t, Region*) { return false; }
 }  // namespace memobj
 
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int g_fails = 0;
 static void check(bool ok, const char* what) {

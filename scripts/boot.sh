@@ -10,7 +10,7 @@
 #   scripts/boot.sh stop
 #   scripts/boot.sh watch               waits until the window is closed for good, then ends iOS
 #   scripts/boot.sh status              what runs, and the last of the log
-# The log is boot.log beside root/ (scripts/device.sh). IDROID_PANEL_PORT and IDROID_WEB_PORT
+# The log is boot.log beside root/ (scripts/device.sh). IDOWS_PANEL_PORT and IDOWS_WEB_PORT
 # are the ports of the panel link and the browser's page.
 #
 # With build/gpu/bundle (the Metal driver: gpu/README.md) iOS draws with Vulkan, through gpu-host,
@@ -19,14 +19,14 @@
 # on this system's with build/gpu/host. HOST_FLAGS are its options.
 #
 # iOS is on the PC's network, and finds the Wi-Fi and Bluetooth devices that Windows does, through
-# scripts/radio.py, whose log is radio.log beside root/. IDROID_RADIO=0 goes without. When a touch in the
+# scripts/radio.py, whose log is radio.log beside root/. IDOWS_RADIO=0 goes without. When a touch in the
 # window is followed by nothing, scripts/stalls.py notes why in stalls.log there.
 set -e
 cd "$(dirname "$0")/.."
 . scripts/device.sh
 . scripts/root.sh
-PANEL=${IDROID_PANEL_PORT:-27042}
-WEB=${IDROID_WEB_PORT:-8080}
+PANEL=${IDOWS_PANEL_PORT:-27042}
+WEB=${IDOWS_WEB_PORT:-8080}
 LOG=$D/boot.log
 VIEWER=$D/viewer.pid
 GPU=build/gpu/windows
@@ -92,11 +92,11 @@ fi
 # iOS runs from these from its first moment on: read them while the rest gets ready
 if [ -f "$D/translations" ]; then cat "$D/translations" >/dev/null & fi
 # The name server for programs that ask for one (guest/dns), which comes with the Metal driver
-DNS=build/gpu/bundle/guest/idroid-dns${MAC:+-mac}
-if [ -f $DNS ] && ! cmp -s $DNS "$D/root/usr/libexec/idroid-dns"; then
-  cp $DNS "$D/root/usr/libexec/idroid-dns.new"
-  chmod 755 "$D/root/usr/libexec/idroid-dns.new"
-  mv "$D/root/usr/libexec/idroid-dns.new" "$D/root/usr/libexec/idroid-dns"
+DNS=build/gpu/bundle/guest/idows-dns${MAC:+-mac}
+if [ -f $DNS ] && ! cmp -s $DNS "$D/root/usr/libexec/idows-dns"; then
+  cp $DNS "$D/root/usr/libexec/idows-dns.new"
+  chmod 755 "$D/root/usr/libexec/idows-dns.new"
+  mv "$D/root/usr/libexec/idows-dns.new" "$D/root/usr/libexec/idows-dns"
 fi
 # (what a root made by an older version lacks: its settings, daemons of hardware that is not there)
 {
@@ -163,10 +163,10 @@ if [ -x $GPU/gpu-host ] && [ -d $BUNDLE ]; then
   done
   # Core Animation without its offline pipelines, one of which reads the framebuffer it draws into
   # in a way that metal2vulkan refuses, and without images kept compressed as an iPhone's GPU has
-  # them. SwiftUI's RenderBox on the processor (IDROID_RENDERBOX=1 has it on the GPU, which draws the
+  # them. SwiftUI's RenderBox on the processor (IDOWS_RENDERBOX=1 has it on the GPU, which draws the
   # same with llvmpipe, and no faster; its shaders read what they draw into as well). Blurs
   # as render passes: as kernels they keep tiles in imageblocks, which Vulkan has not.
-  [ "${IDROID_RENDERBOX:-0}" = 1 ] || set -- --system-env RB_DISABLE_GPU=1 "$@"
+  [ "${IDOWS_RENDERBOX:-0}" = 1 ] || set -- --system-env RB_DISABLE_GPU=1 "$@"
   set -- --gpu "$SOCKET" --gpu-not cameracaptured \
     --system-env CA_DISABLE_PRECOMPILED_PIPELINES=1 --system-env CA_DISABLE_COMPRESSED_CG_IMAGES=1 \
     --system-env CA_DISABLE_COMPUTE_BLUR=1 \
@@ -191,7 +191,7 @@ find "$D/root/private/var/mobile" -path '*/SplashBoard/Snapshots/*' -name '*.ktx
 wait $PREPARING
 set -- --battery-socket "$D/battery.sock" "$@"
 # (a Mac's network is a cable to it, with no radios: tools/fwprep/macnet.go)
-if [ "${IDROID_RADIO:-1}" != 0 ] && [ -z "$MAC" ]; then
+if [ "${IDOWS_RADIO:-1}" != 0 ] && [ -z "$MAC" ]; then
   set -- --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock" "$@"
 fi
 setsid "$IK" --root "$D/root" --panel-port "$PANEL" --translations "$D/translations" "$@" /sbin/launchd >"$LOG" 2>&1 </dev/null &

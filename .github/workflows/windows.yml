@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           # (the runner has none, so what counts is that Windows' part is built from WSL, runs and is heard)
-          $r = wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'mkdir -p /tmp/home; IDROID_LOCAL_DIR=/tmp/home timeout 40 scripts/radio.sh 2>&1; ls -l build/windows /tmp/home'
+          $r = wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'mkdir -p /tmp/home; IDOWS_LOCAL_DIR=/tmp/home timeout 40 scripts/radio.sh 2>&1; ls -l build/windows /tmp/home'
           $r
           if (-not ($r -match 'Bluetooth: off')) { exit 1 }
       - name: The shortcut

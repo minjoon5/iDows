@@ -17,7 +17,7 @@
 #include "log.h"
 #include "signals.h"
 
-namespace idroid::scaler {
+namespace idows::scaler {
 namespace {
 
 constexpr int32_t kIOReturnBadArgument = static_cast<int32_t>(0xe00002c2);
@@ -736,4 +736,4 @@ int32_t method(uint32_t selector, const std::string& in) {
   }
 }
 
-}  // namespace idroid::scaler
+}  // namespace idows::scaler

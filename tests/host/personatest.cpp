@@ -9,7 +9,7 @@
 
 #include "../../kernel/persona.h"
 
-using idroid::persona_for_receiver;
+using idows::persona_for_receiver;
 
 static int failures;
 static uint8_t table[32][348];

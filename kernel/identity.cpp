@@ -14,7 +14,7 @@
 
 #include "path.h"
 
-namespace idroid::identity {
+namespace idows::identity {
 namespace {
 
 Identity g_id;
@@ -48,7 +48,7 @@ const Identity& get() {
   if (g_loaded) return g_id;
   g_loaded = true;
   char hp[path::kMax];
-  if (path::resolve("/System/Library/Caches/idroid/identity", true, hp) != 0) return g_id;
+  if (path::resolve("/System/Library/Caches/idows/identity", true, hp) != 0) return g_id;
   int fd = open(hp, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return g_id;
   char buf[2048];
@@ -180,4 +180,4 @@ bool mac() { get(); return strncmp(g_root_machine, "Mac", 3) == 0; }
 
 bool ios() { return phone() || strncmp(g_root_machine, "iPad", 4) == 0; }
 
-}  // namespace idroid::identity
+}  // namespace idows::identity

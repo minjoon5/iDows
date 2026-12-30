@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Per-installation device identity persisted on the writable Data volume
-// (/private/var/db/idroid/device-identity) and shared by every kernel consumer:
+// (/private/var/db/idows/device-identity) and shared by every kernel consumer:
 // IOKit / DeviceTree (serial, MLB, IOPlatformUUID, unique-chip-id, MAC addresses),
 // gethostuuid(), and network interface link addresses (en0).
 #pragma once
@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace idroid::device_id {
+namespace idows::device_id {
 
 struct Data {
   char serial[33] = {};            // uppercase ASCII alphanumeric (12 chars when generated)
@@ -22,7 +22,7 @@ struct Data {
   uint8_t mac_eth[6] = {};         // LAA unicast Ethernet MAC
 };
 
-// Loads <root>/private/var/db/idroid/device-identity, generating and atomically persisting
+// Loads <root>/private/var/db/idows/device-identity, generating and atomically persisting
 // a fresh clean-room identity if absent or confirmed malformed (only when <root>/private/var
 // exists). Filesystem read/write failures preserve any existing file and keep the legacy
 // fallback inactive rather than activating an unpersisted temporary identity. Call once at
@@ -61,4 +61,4 @@ bool parse(const char* text, size_t len, Data* out);
 bool format(const Data& id, char* out, size_t cap);
 bool generate(Data* out);
 
-}  // namespace idroid::device_id
+}  // namespace idows::device_id

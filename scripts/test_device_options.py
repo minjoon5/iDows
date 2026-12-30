@@ -11,7 +11,7 @@ class DeviceOptionsTest(unittest.TestCase):
             ["sh", "-ec", """
                 . ./device.sh
                 resolve_island_fill "$@"
-                printf '%s,%s,%s' "$IDROID_ISLAND_FILL" "$IDROID_ISLAND_SCRATCH" "$IDROID_ISLAND_PACKAGES"
+                printf '%s,%s,%s' "$IDOWS_ISLAND_FILL" "$IDOWS_ISLAND_SCRATCH" "$IDOWS_ISLAND_PACKAGES"
             """, "sh", *args],
             cwd=Path(__file__).resolve().parent, capture_output=True, text=True, check=True,
         )

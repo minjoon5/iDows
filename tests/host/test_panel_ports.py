@@ -12,7 +12,7 @@ import panel
 
 class PanelPortsTest(unittest.TestCase):
     def test_panel_and_audio_ports(self):
-        for env, base in (({}, 27042), ({"IDROID_PANEL_PORT": "27142"}, 27142)):
+        for env, base in (({}, 27042), ({"IDOWS_PANEL_PORT": "27142"}, 27142)):
             for argv, port in (([], base), (["listen", "out.wav"], base + 1)):
                 with self.subTest(env=env, argv=argv), patch.dict(os.environ, env, clear=True), \
                         patch.object(panel.socket, "create_connection", side_effect=ConnectionRefusedError) as connect:

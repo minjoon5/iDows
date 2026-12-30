@@ -32,7 +32,7 @@
 #include "../../kernel/threads.h"
 #include "../../kernel/trap.h"
 
-namespace idroid {
+namespace idows {
 // signals.cpp's: no thread here is being ended by thread_terminate.
 bool thread_ending() { return false; }
 
@@ -122,7 +122,7 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
 }
 }  // namespace trap
 
-}  // namespace idroid
+}  // namespace idows
 
 namespace {
 
@@ -195,7 +195,7 @@ struct DarwinTimespec {
 
 // Each filter that depends on a helper thread fires: a timer, a descriptor and a process event.
 bool filters_fire(uint64_t kq) {
-  using namespace idroid;
+  using namespace idows;
   int pipe_fds[2];
   if (pipe(pipe_fds) || write(pipe_fds[1], "x", 1) != 1) return false;
   Kevent64 ch[3]{}, out{};
@@ -239,7 +239,7 @@ void check_in_child(bool (*fn)(int), int arg, const char* what) {
 
 // Helper thread `n` cannot be made the first time.
 bool helper_retried(int n) {
-  using namespace idroid;
+  using namespace idows;
   g_fail_creation = n;
   auto first = kevent::kqueue_create();
   auto second = kevent::kqueue_create();
@@ -253,7 +253,7 @@ bool helper_retried(int n) {
 // The same for the calls on the workqueue's kqueue and on a workloop, which make no kqueue
 // first: the change is not made, and made when the call is repeated.
 bool helper_retried_by_kevent(int which) {
-  using namespace idroid;
+  using namespace idows;
   KeventQos ch{}, out{};
   ch.ident = 7;
   ch.filter = -10;                   // EVFILT_USER
@@ -279,7 +279,7 @@ bool helper_retried_by_kevent(int which) {
 
 // No descriptor is left for the epoll instance.
 bool epoll_retried(int) {
-  using namespace idroid;
+  using namespace idows;
   rlimit was{};
   getrlimit(RLIMIT_NOFILE, &was);
   rlimit none{0, was.rlim_max};
@@ -296,7 +296,7 @@ bool epoll_retried(int) {
 
 // Route changes are told while another helper thread is missing.
 bool network_without(int n) {
-  using namespace idroid;
+  using namespace idows;
   g_fail_creation = n;
   int fds[2];
   if (pipe2(fds, O_CLOEXEC | O_NONBLOCK) || !kevent::watch_network(fds[0])) return false;
@@ -308,7 +308,7 @@ bool network_without(int n) {
 
 // Without an epoll instance routes are still looked at every 3 s.
 bool network_without_epoll(int) {
-  using namespace idroid;
+  using namespace idows;
   int fds[2];
   if (pipe2(fds, O_CLOEXEC | O_NONBLOCK)) return false;
   rlimit was{};
@@ -324,7 +324,7 @@ bool network_without_epoll(int) {
 
 // A process that has only some of its helpers forks: the child has none and makes them all.
 bool partial_then_fork(int n) {
-  using namespace idroid;
+  using namespace idows;
   g_fail_creation = n;
   if (!kevent::kqueue_create().err) return false;
   pid_t pid = fork();
@@ -344,7 +344,7 @@ bool partial_then_fork(int n) {
 }  // namespace
 
 int main() {
-  using namespace idroid;
+  using namespace idows;
   // 0. In children, before this process has kevent threads of its own.
   for (int n = 0; n < 3; ++n) check_in_child(helper_retried, n, "a helper thread that failed is made by the next call");
   check_in_child(helper_retried_by_kevent, 374, "kevent_qos fails without its helpers, then works");

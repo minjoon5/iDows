@@ -33,7 +33,7 @@ import (
 // Nothing is deleted, and only a Clock configuration with no identifier is touched, one that is
 // ambient or about to be.
 const (
-	brokenPostersDir  = "private/var/mobile/Library/iDroidBrokenPosters"
+	brokenPostersDir  = "private/var/mobile/Library/iDowsBrokenPosters"
 	clockPosterID     = "com.apple.ClockPoster.ClockPosterExtension"
 	ambientPosterRole = "PRPosterRoleAmbient"
 	posterRoleFile    = "com.apple.posterkit.role.identifier"
