@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include <commctrl.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <dwmapi.h>
@@ -1054,6 +1055,7 @@ void window_main() {
 
 int show_running() {
   HWND w = FindWindowW(L"iDows", nullptr);
+  if (!w) w = FindWindowW(L"#32770", L"iDows");  // (choose_system's, or a message)
   if (!w) return 1;
   if (IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);
   SetForegroundWindow(w);
@@ -1074,6 +1076,68 @@ int show_error() {
   if (start) wide = std::wstring(say(L"시작하지 못했습니다.", L"It could not be started.")) + L"\n" + wide;
   MessageBoxW(nullptr, wide.c_str(), L"iDows", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
   return 0;
+}
+
+int choose_system(bool mac_installed, const char* update) {
+  enum { kIos = 10, kMac = 11, kInstallMac = 12, kUpdate = 13 };  // (scripts/launch.sh reads them)
+  SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  using Show = HRESULT(WINAPI*)(const TASKDIALOGCONFIG*, int*, int*, BOOL*);
+  const auto show = reinterpret_cast<Show>(
+      reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "TaskDialogIndirect")));
+  if (!show) return kIos;
+
+  const std::wstring update_words = std::wstring(say(L"새 버전으로 업데이트\n", L"Update iDows\n")) +
+      std::wstring(update, update + strlen(update)) +  // (a tag of this project's: ASCII)
+      say(L" 버전이 나왔습니다. 설치된 앱과 데이터는 그대로 남습니다.", L" is out. Apps and data stay as they are.");
+  std::vector<TASKDIALOG_BUTTON> buttons = {{kIos, L"iOS"}};
+  if (mac_installed) buttons.push_back({kMac, say(L"macOS\n실험 기능입니다.", L"macOS\nAn experiment.")});
+  else buttons.push_back({kInstallMac, say(L"macOS 설치\n실험 기능입니다. 14 GB를 내려받고, 디스크 여유 공간이 48 GB 필요합니다.",
+                                           L"Install macOS\nAn experiment. Downloads 14 GB, and needs 48 GB of free disk.")});
+  if (*update) buttons.push_back({kUpdate, update_words.c_str()});
+
+  DWORD last = kIos, size = sizeof last;
+  RegGetValueW(HKEY_CURRENT_USER, kSettings, L"System", RRF_RT_REG_DWORD, nullptr, &last, &size);
+  TASKDIALOGCONFIG c = {};
+  c.cbSize = sizeof c;
+  c.hInstance = GetModuleHandleW(nullptr);
+  c.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION;
+  c.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+  c.pszWindowTitle = L"iDows";
+  c.pszMainIcon = MAKEINTRESOURCEW(1);  // (windows/iDows.rc)
+  c.pszMainInstruction = say(L"무엇을 켤까요?", L"What would you like to start?");
+  c.cButtons = static_cast<UINT>(buttons.size());
+  c.pButtons = buttons.data();
+  c.nDefaultButton = last == kMac && mac_installed ? kMac : kIos;
+  c.pfCallback = [](HWND w, UINT what, WPARAM, LPARAM, LONG_PTR) -> HRESULT {
+    if (what == TDN_CREATED) SetForegroundWindow(w);
+    return S_OK;
+  };
+  int chosen = 0;
+  if (FAILED(show(&c, &chosen, nullptr, nullptr))) return kIos;
+  if (chosen == kIos || chosen == kMac) {
+    const DWORD kept = static_cast<DWORD>(chosen);
+    RegSetKeyValueW(HKEY_CURRENT_USER, kSettings, L"System", REG_DWORD, &kept, sizeof kept);
+  }
+  return chosen >= kIos ? chosen : 0;
+}
+
+int run_in_terminal(const char* distro, const char* user, const char* dir, const char* command) {
+  const auto wide = [](const char* text) {
+    std::wstring w(strlen(text), 0);
+    w.resize(MultiByteToWideChar(CP_UTF8, 0, text, static_cast<int>(strlen(text)), w.data(), static_cast<int>(w.size())));
+    return w;
+  };
+  // (wsl.exe takes the quotes around a distribution's name for a part of it)
+  std::wstring line = L"cmd.exe /c wsl.exe -d " + wide(distro) + L" -u " + wide(user) + L" --cd \"" + wide(dir) +
+      L"\" -e bash -lc \"" + wide(command) + L"\" && (echo. & echo " +
+      say(L"끝났습니다. iDows를 다시 실행해 주세요.", L"Done. Start iDows again.") + L" & pause) || (echo. & echo " +
+      say(L"끝내지 못했습니다. 위의 내용을 확인해 주세요.", L"It was not finished: see above.") + L" & pause)";
+  STARTUPINFOW start = {};
+  start.cb = sizeof start;
+  PROCESS_INFORMATION made = {};
+  wchar_t windows[MAX_PATH];
+  GetWindowsDirectoryW(windows, MAX_PATH);  // (cmd.exe takes no \\wsl.localhost for its folder)
+  return CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, windows, &start, &made) ? 0 : 1;
 }
 
 void show_window(const void* ram, uint64_t ram_length, int port) {
