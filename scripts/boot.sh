@@ -163,11 +163,13 @@ if [ -x $GPU/gpu-host ] && [ -d $BUNDLE ]; then
   done
   # Core Animation without its offline pipelines, one of which reads the framebuffer it draws into
   # in a way that metal2vulkan refuses, and without images kept compressed as an iPhone's GPU has
-  # them. SwiftUI's RenderBox on the processor: its shaders read what they draw into as well. Blurs
+  # them. SwiftUI's RenderBox on the processor (IDROID_RENDERBOX=1 has it on the GPU, which draws the
+  # same with llvmpipe, and no faster; its shaders read what they draw into as well). Blurs
   # as render passes: as kernels they keep tiles in imageblocks, which Vulkan has not.
+  [ "${IDROID_RENDERBOX:-0}" = 1 ] || set -- --system-env RB_DISABLE_GPU=1 "$@"
   set -- --gpu "$SOCKET" --gpu-not cameracaptured \
     --system-env CA_DISABLE_PRECOMPILED_PIPELINES=1 --system-env CA_DISABLE_COMPRESSED_CG_IMAGES=1 \
-    --system-env RB_DISABLE_GPU=1 --system-env CA_DISABLE_COMPUTE_BLUR=1 \
+    --system-env CA_DISABLE_COMPUTE_BLUR=1 \
     --system-env CA_DISABLE_BACKDROP_COMPUTE=1 --system-env CA_DISABLE_COMPUTE_COPY_BASE_MIP=1 \
     --system-env CA_DISABLE_COMPUTE_DOWNSAMPLE_BLUR=1 --system-env CA_VIBRANT_CLAMP_LIMIT=1 "$@"
 else
