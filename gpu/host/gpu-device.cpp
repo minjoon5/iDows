@@ -159,6 +159,8 @@ void end_device() {
 int main(int argc, char** argv) {
   if (argc == 2 && !strcmp(argv[1], "--show")) return show_running();
   if (argc == 2 && !strcmp(argv[1], "--error")) return show_error();
+  if (argc == 4 && !strcmp(argv[1], "--choose")) return choose_system(!strcmp(argv[2], "mac"), argv[3]);
+  if (argc == 6 && !strcmp(argv[1], "--terminal")) return run_in_terminal(argv[2], argv[3], argv[4], argv[5]);
   setvbuf(stderr, nullptr, _IONBF, 0);
   if (argc != 5 && argc != 6) {
     fprintf(stderr, "usage: gpu-device CONTROL REGION RAM PORT [PANEL] (gpu-host starts it)\n");

@@ -7,9 +7,9 @@
 #
 # The archive is the Metal driver that iOS loads, which only a Mac can build: the artifact
 # "reims-graphics-..." of a run of the GitHub workflow "GPU bundle", or reims-graphics.tar.gz of a
-# release. Without the argument it is looked for among Windows' downloads, the newest one there, if
-# it is newer than the last used; else the latest release's is downloaded. The
-# rest is built here: some minutes the first time, and about 8 GB of disk. scripts/boot.sh then uses it (and --sw goes without).
+# release. Without the argument it is the latest release's, or one among Windows' downloads if that is
+# newer, and nothing changes where the last used is as new. The rest is built here: some minutes the
+# first time, and about 8 GB of disk. scripts/boot.sh then uses it (and --sw goes without).
 set -e
 cd "$(dirname "$0")/.."
 . scripts/root.sh
@@ -36,26 +36,28 @@ if [ -z "$ZIP" ]; then
     NEWEST=${ONE%%.*}
     ZIP=${ONE#* }
   done
-  if [ -f $B/reims-graphics ] && [ -n "$ZIP" ] && [ -f $USED ] && [ ! "$ZIP" -nt $USED ]; then ZIP=; fi
-  if [ -z "$ZIP" ] && { [ ! -f $B/reims-graphics ] || [ -f $GOT ]; }; then
-    echo "== the Metal driver of the latest release"
-    mkdir -p build/gpu
-    if python3 -I - "$RELEASE" $GOT.new <<'PY'
-import sys, urllib.request
+  # (the time of the release's file is kept as the archive's own)
+  mkdir -p build/gpu
+  if python3 -I - "$RELEASE" $GOT.new <<'PY'
+import email.utils, os, sys, urllib.request
 try:
     with urllib.request.urlopen(sys.argv[1], timeout=60) as r:
-        data = r.read()
+        data, made = r.read(), r.headers["Last-Modified"]
 except OSError as e:
     sys.exit("%s: %s" % (sys.argv[1], e))
 open(sys.argv[2], "wb").write(data)
+if made:
+    at = email.utils.parsedate_to_datetime(made).timestamp()
+    os.utime(sys.argv[2], (at, at))
 PY
-    then
-      if [ ! -f $B/reims-graphics ] || ! cmp -s $GOT.new $GOT; then ZIP=$GOT; fi
-      mv $GOT.new $GOT
-    elif [ ! -f $B/reims-graphics ]; then
-      echo "download reims-graphics.tar.gz from the project's releases, and give its path" >&2
-      exit 1
-    fi
+  then
+    if cmp -s $GOT.new $GOT; then rm $GOT.new; else mv $GOT.new $GOT; fi
+  fi
+  if [ -f $GOT ] && { [ -z "$ZIP" ] || [ $GOT -nt "$ZIP" ]; }; then ZIP=$GOT; fi
+  if [ -f $B/reims-graphics ] && [ -n "$ZIP" ] && [ -f $USED ] && [ ! "$ZIP" -nt $USED ]; then ZIP=; fi
+  if [ ! -f $B/reims-graphics ] && [ -z "$ZIP" ]; then
+    echo "download reims-graphics.tar.gz from the project's releases, and give its path" >&2
+    exit 1
   fi
 fi
 

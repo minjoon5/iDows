@@ -26,8 +26,17 @@ if [ -f "$D/root/.system-volume" ] && [ -f "$D/root/private/var/.data-volume" ];
   echo "macOS is there already ($D/root): scripts/mac.sh"
   exit
 fi
+if [ -d build/gpu/windows ] && [ ! -d build/gpu/bundle/mac/reims-graphics.bundle ]; then
+  echo "the Metal driver here has none for macOS: update iDows first (scripts/update.sh), then run this again" >&2
+  exit 1
+fi
 free=$(($(df -Pk "$D" | awk 'NR==2 {print $4}') / 1048576))
 [ "$free" -ge 48 ] || { echo "$free GB of disk are free, and unpacking macOS needs 48" >&2; exit 1; }
+# (WSL's disk grows on Windows' as it fills, and says nothing of what is free there)
+if mountpoint -q /mnt/c 2>/dev/null; then
+  free=$(($(df -Pk /mnt/c | awk 'NR==2 {print $4}') / 1048576))
+  [ "$free" -ge 48 ] || { echo "$free GB are free on Windows' disk C:, and unpacking macOS needs 48" >&2; exit 1; }
+fi
 echo "== downloading macOS from Apple (14 GB)"
 python3 docker/fetch-firmware.py --device MacBookAir10,1 --out "$D/dl"
 echo "== unpacking it"

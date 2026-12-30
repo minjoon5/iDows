@@ -14,5 +14,12 @@ int show_running();
 // A message with what is on the standard input.
 int show_error();
 
+// Asks which system to start. Exits with 10 for iOS, 11 for macOS, 12 to install macOS, 13 to update to
+// `update` (a version, or empty for none), 0 for nothing.
+int choose_system(bool mac_installed, const char* update);
+
+// Runs a command of a WSL distribution in a console window of its own, which stays until a key is pressed.
+int run_in_terminal(const char* distro, const char* user, const char* dir, const char* command);
+
 // (gpu-device.cpp) Writes what the device keeps and ends the program.
 [[noreturn]] void end_device();

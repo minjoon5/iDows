@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Runs windows/iDows-Setup.cmd on Windows as far as it goes without a firmware: WSL, the Linux it
-# makes, the shortcuts, and root's work in it without a password.
+# makes, the shortcuts, and root's work in it without a password; the question that starts iOS or macOS; and
+# the uninstaller.
 name: Windows setup
 
 on:
   push:
-    paths: ['.github/workflows/windows.yml', 'windows/**', 'scripts/root.sh', 'scripts/launch.sh', 'scripts/radio.*']
+    paths: ['.github/workflows/windows.yml', 'windows/**', 'scripts/root.sh', 'scripts/launch.sh', 'scripts/version.sh', 'scripts/radio.*', 'gpu/host/window.*']
   workflow_dispatch:
 
 permissions:
@@ -62,3 +63,63 @@ jobs:
           $r = wsl.exe -d iDows -u idows -e sh -c 'cat /tmp/ran; pgrep -x sleep >/dev/null && echo stays'
           $r
           if (($r -join ' ') -ne '/home/idows/iDows idows stays') { exit 1 }
+      - name: After an update
+        shell: pwsh
+        run: |
+          $menu = "$([Environment]::GetFolderPath('Programs'))\iDows"
+          Remove-Item "$menu\*.lnk"
+          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e scripts/version.sh windows
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem $menu | ForEach-Object Name
+          if (@(Get-ChildItem "$menu\*.lnk").Count -ne 3) { exit 1 }
+          $t = Get-Date
+          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e scripts/version.sh windows
+          if ((Get-ChildItem "$menu\iDows.lnk").LastWriteTime -gt $t) { 'made again for nothing'; exit 1 }
+          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'scripts/version.sh check; scripts/version.sh new; echo asked'
+      - name: The question
+        shell: pwsh
+        run: |
+          $w = "$env:RUNNER_TEMP\q"; mkdir $w | Out-Null
+          @'
+          #include <windows.h>
+          #include <cstring>
+          #include "window.h"
+          void end_device() { ExitProcess(0); }
+          int main(int, char** v) { return !strcmp(v[1], "--choose") ? choose_system(!strcmp(v[2], "mac"), v[3]) : run_in_terminal(v[2], v[3], v[4], v[5]); }
+          '@ | Set-Content "$w\main.cpp"
+          windres -I windows windows/iDows.rc "$w\icon.o"
+          g++ -std=c++20 -O1 -static -I gpu/host "$w\main.cpp" gpu/host/window.cpp "$w\icon.o" -o "$w\q.exe" -lws2_32 -lole32 -loleaut32 -lgdi32 -luser32 -ladvapi32 -lshell32 -luuid -ld3d11 -ldxgi -ld3dcompiler_47 -ldwmapi -lhid -lpropsys
+          if ($LASTEXITCODE) { exit 1 }
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, IntPtr b);'
+          foreach ($want in 10, 11, 13, 0) {
+            $p = Start-Process "$w\q.exe" -ArgumentList '--choose', 'mac', 'v9.9.9' -PassThru
+            $null = $p.Handle
+            $d = [IntPtr]::Zero
+            for ($i = 0; $i -lt 100 -and $d -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100; $d = [W.U]::FindWindow('#32770', 'iDows') }
+            if ($d -eq [IntPtr]::Zero) { 'no window'; exit 1 }
+            # TDM_CLICK_BUTTON (2: Cancel)
+            $null = [W.U]::SendMessage($d, 0x466, [IntPtr]$(if ($want) { $want } else { 2 }), [IntPtr]::Zero)
+            if (-not $p.WaitForExit(10000)) { 'it stays'; exit 1 }
+            "asked for ${want}: $($p.ExitCode)"
+            if ($p.ExitCode -ne $want) { exit 1 }
+          }
+          & "$w\q.exe" --terminal iDows idows /home/idows/iDows 'pwd > /tmp/term; whoami >> /tmp/term'
+          Start-Sleep 10
+          $r = (wsl.exe -d iDows -u idows -e cat /tmp/term) -join ' '
+          $r
+          if ($r -ne '/home/idows/iDows idows') { exit 1 }
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\iDows'
+          Get-ItemProperty $entry
+          # as Settings runs it
+          $line = (Get-ItemProperty $entry).UninstallString
+          $at = $line.IndexOf(' ')
+          Start-Process $line.Substring(0, $at) -ArgumentList $line.Substring($at + 1) -Wait -NoNewWindow
+          $left = @(wsl.exe --list --quiet | Where-Object { $_ -eq 'iDows' })
+          $left += @("$env:LOCALAPPDATA\iDows", $entry, 'HKCU:\Software\iDows', "$([Environment]::GetFolderPath('Desktop'))\iDows.lnk",
+            "$([Environment]::GetFolderPath('Programs'))\iDows") | Where-Object { Test-Path $_ }
+          if ($left) { 'left:'; $left; exit 1 }
+          'nothing is left'
+          exit 0
