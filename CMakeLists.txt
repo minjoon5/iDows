@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.22)
-project(idroid LANGUAGES CXX ASM)
+project(idows LANGUAGES CXX ASM)
 
 # x86-64 Linux (WSL2) only, after scripts/build-dynarmic.sh: scripts/build.sh does both.
 set(CMAKE_CXX_STANDARD 20)

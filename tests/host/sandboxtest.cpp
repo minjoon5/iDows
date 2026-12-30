@@ -14,7 +14,7 @@
 
 #include "../../kernel/sandbox.h"
 
-namespace sb = idroid::sandbox;
+namespace sb = idows::sandbox;
 
 static int failures;
 
@@ -459,8 +459,8 @@ static void test_macos_sip_protected_paths() {
         !sb::is_macos_sip_protected_path("/private/var/protected/other"));
   check("/Library/ApplePie sibling is not SIP-protected", !sb::is_macos_sip_protected_path("/Library/ApplePie"));
   check("/Library/Preferences is not SIP-protected", !sb::is_macos_sip_protected_path("/Library/Preferences"));
-  check("/Users/darwin/Downloads is not SIP-protected",
-        !sb::is_macos_sip_protected_path("/Users/darwin/Downloads/zoomusInstallerFull.pkg"));
+  check("/Users/kimmi/Downloads is not SIP-protected",
+        !sb::is_macos_sip_protected_path("/Users/kimmi/Downloads/zoomusInstallerFull.pkg"));
   check("/Applications is not SIP-protected", !sb::is_macos_sip_protected_path("/Applications/zoom.us.app"));
   check("SIP write denied on macOS",
         sb::should_deny_macos_sip_write(true, "/Library/Apple/System/Library/CoreServices/XProtect.bundle", true));

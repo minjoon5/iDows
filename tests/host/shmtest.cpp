@@ -20,7 +20,7 @@
 
 #include "../../kernel/shm.h"
 
-namespace idroid {
+namespace idows {
 void logf(const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
@@ -36,9 +36,9 @@ void logf(const char* fmt, ...) {
   fputc(10, stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

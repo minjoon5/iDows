@@ -15,7 +15,7 @@
 
 #include "path.h"
 
-namespace idroid::darwin {
+namespace idows::darwin {
 
 int err(int e) {
   if (e >= 1 && e <= 34 && e != 11) return e;
@@ -159,12 +159,12 @@ int set_guest_mode(const char* host_path, int fd, uint32_t mode, bool follow) {
   return 0;
 }
 
-constexpr const char* kOwnerAttr = "user.idroid.owner";
-constexpr const char* kFlagsAttr = "user.idroid.flags";
-constexpr const char* kDocumentAttr = "user.idroid.docid";
+constexpr const char* kOwnerAttr = "user.idows.owner";
+constexpr const char* kFlagsAttr = "user.idows.flags";
+constexpr const char* kDocumentAttr = "user.idows.docid";
 
 // Files on the immutable System volume or /dev default to root:wheel and normally carry no
-// user.idroid.* xattrs. Set-ID firmware files are the exception: extraction records their
+// user.idows.* xattrs. Set-ID firmware files are the exception: extraction records their
 // APFS owner/group so exec does not collapse a nonzero setgid group to wheel. Skipping the
 // owner query for ordinary immutable paths avoids xattr syscalls during scans.
 bool is_immutable_system_path(const char* host_path) {
@@ -193,7 +193,7 @@ bool is_immutable_system_path(const char* host_path) {
 // tracking starts, under a lock shared even between independent boots of
 // the same tree. A gap after an interrupted allocation is harmless.
 static int new_document_id(uint32_t* document) {
-  constexpr const char* last = "user.idroid.lastdocid";
+  constexpr const char* last = "user.idows.lastdocid";
   int root = open(path::root(), O_RDONLY | O_CLOEXEC | O_DIRECTORY);
   if (root < 0) return err(errno);
   int e = 0;
@@ -300,7 +300,7 @@ int set_guest_flags(const char* host_path, int fd, uint32_t flags, bool follow) 
 }
 
 namespace {
-constexpr const char* kCrtimeAttr = "user.idroid.crtime";
+constexpr const char* kCrtimeAttr = "user.idows.crtime";
 }
 
 // Where no creation time is kept: on a macOS guest the sealed System volume only (its
@@ -623,7 +623,7 @@ uint32_t get_guest_flags(const char* host_path, int fd, bool follow, uint32_t* d
 
 // Without a recorded owner: the user's home is the user's, the rest root:wheel. On iOS that is
 // mobile:mobile (501:501). On a Mac a user's primary group is staff (20): fwprep provisions
-// darwin as 501:20 (its passwd line and dslocal record), and XNU reports /Users/darwin so.
+// kimmi as 501:20 (its passwd line and dslocal record), and XNU reports /Users/kimmi so.
 Owner default_owner(const char* host_path, int fd) {
   constexpr uint32_t kUser = 501, kStaff = 20;
   const Owner user{kUser, g_macos_ssv ? kStaff : kUser};
@@ -727,7 +727,7 @@ int set_owner(const char* host_path, int fd, uint32_t uid, uint32_t gid, bool fo
   if (host_path ? is_read_only_host_path(host_path) : is_read_only_fd(fd)) return EROFS_;
   uint32_t v[2] = {uid, gid};
   // Only a pair apply_guest_mode reports where nothing is recorded may go unrecorded, and on a
-  // Mac only root's. XNU keeps a file's owner across a rename, and darwin's files move out of
+  // Mac only root's. XNU keeps a file's owner across a rename, and the user's files move out of
   // the home (Finder, mv) to where the default is root's: they are recorded, as they were while
   // the home defaulted to 501:501. On iOS mobile's are not: its apps' files stay in its home,
   // and they are most of what is written.
@@ -757,15 +757,15 @@ int set_owner(const char* host_path, int fd, uint32_t uid, uint32_t gid, bool fo
   return 0;
 }
 
-}  // namespace idroid::darwin
+}  // namespace idows::darwin
 
-namespace idroid::proc {
+namespace idows::proc {
 // proc.cpp's; weak, so that a program built with this file and not that one (the host
 // tests) shows a terminal as any other device.
 uint32_t pty_owner(unsigned n) __attribute__((weak));
-}  // namespace idroid::proc
+}  // namespace idows::proc
 
-namespace idroid::darwin {
+namespace idows::darwin {
 
 void apply_guest_mode(struct ::stat& st, const char* host_path, int fd, bool follow,
                       bool need_owner, bool need_mode) {
@@ -778,7 +778,7 @@ void apply_guest_mode(struct ::stat& st, const char* host_path, int fd, bool fol
                           ? host_path + rl
                           : host_path;
     for (const char* b = strchr(rel, 'B'); b; b = strchr(b + 1, 'B')) {
-      if (b > rel && b[-1] == '/' && strncmp(b, "Blobs/.idroid/", 14) == 0) {
+      if (b > rel && b[-1] == '/' && strncmp(b, "Blobs/.idows/", 13) == 0) {
         uint32_t links;
         ssize_t n = fd >= 0 ? fgetxattr(fd, kBlobLinks, &links, sizeof links)
                             : lgetxattr(host_path, kBlobLinks, &links, sizeof links);
@@ -834,4 +834,4 @@ void apply_guest_mode(struct ::stat& st, const char* host_path, int fd, bool fol
                       : (follow ? getxattr(host_path, kModeAttr, &v, 2) : lgetxattr(host_path, kModeAttr, &v, 2));
   if (n == 2) st.st_mode = (st.st_mode & S_IFMT) | (v & 07777);
 }
-}  // namespace idroid::darwin
+}  // namespace idows::darwin

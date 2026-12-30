@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace idroid::vm {
+namespace idows::vm {
 
 inline constexpr uint64_t kPage = 0x4000;
 inline constexpr uint64_t kGuestLo = 0x100000000ull;    // 4 GiB: end of __PAGEZERO
@@ -172,4 +172,4 @@ bool share_at(uint64_t src, uint64_t len, uint64_t dst);
 // returns once the memory is writable again, and the instruction is to be run again.
 bool write_held(uint64_t addr);
 
-}  // namespace idroid::vm
+}  // namespace idows::vm

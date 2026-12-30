@@ -19,7 +19,7 @@
 
 #include "../../kernel/readahead.h"
 
-namespace ra = idroid::readahead;
+namespace ra = idows::readahead;
 
 static int failures;
 
@@ -184,8 +184,8 @@ int main() {
     append_seg64_cmd(cmds, "__LINKEDIT", 0x190290000ull, 0x10000, 1);
 
     std::vector<uint8_t> mh;
-    append_u32(mh, idroid::macho::kMagic64);
-    append_u32(mh, idroid::macho::kCpuTypeArm64);
+    append_u32(mh, idows::macho::kMagic64);
+    append_u32(mh, idows::macho::kCpuTypeArm64);
     append_u32(mh, 0);
     append_u32(mh, 6);  // MH_DYLIB
     append_u32(mh, 9);  // ncmds

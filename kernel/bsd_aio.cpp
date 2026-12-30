@@ -28,11 +28,11 @@
 #include "signals.h"
 #include "gen/trap_names.inc"
 
-namespace idroid::bsd_aio {
+namespace idows::bsd_aio {
 namespace {
 
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows::gen;
+namespace d = idows::darwin;
 using trap::Sys;
 
 constexpr size_t kMaxEntries = 256;
@@ -503,4 +503,4 @@ void reset() {
   g_seq.fetch_add(1, std::memory_order_relaxed);
 }
 
-}  // namespace idroid::bsd_aio
+}  // namespace idows::bsd_aio

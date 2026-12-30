@@ -360,7 +360,7 @@ class FrameHint {
     auto send = [&](void* session, int64_t duration) {
       if (!session) return 0;
       if (resume && seams_.notify_workload_increase)
-        seams_.notify_workload_increase(session, true, true, "idroid-resume");
+        seams_.notify_workload_increase(session, true, true, "idows-resume");
       return seams_.report(session, duration);
     };
     int64_t guest_ns = reported_ns;
@@ -444,8 +444,8 @@ class FrameHint {
                                                       : kSecondNs / 60;
     const int64_t boost_ns = boost_target * 2;
     if (seams_.notify_workload_increase) {
-      seams_.notify_workload_increase(guest_session_, true, true, "idroid-launch");
-      if (session_) seams_.notify_workload_increase(session_, true, true, "idroid-launch");
+      seams_.notify_workload_increase(guest_session_, true, true, "idows-launch");
+      if (session_) seams_.notify_workload_increase(session_, true, true, "idows-launch");
     }
     if (seams_.report(guest_session_, boost_ns) && seams_.guest_runtime) ++guest_errors_;
   }

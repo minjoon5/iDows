@@ -16,7 +16,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace idroid::memobj {
+namespace idows::memobj {
 
 class RegionNotes {
  public:
@@ -83,4 +83,4 @@ class RegionNotes {
   std::atomic_flag lock_ = ATOMIC_FLAG_INIT;
 };
 
-}  // namespace idroid::memobj
+}  // namespace idows::memobj

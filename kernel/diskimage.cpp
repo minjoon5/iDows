@@ -32,12 +32,12 @@
 #include "proc.h"
 #include "trap.h"
 
-namespace idroid { extern char g_exe_path[1024]; }
+namespace idows { extern char g_exe_path[1024]; }
 
-namespace idroid::diskimage {
+namespace idows::diskimage {
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 // MNT_RDONLY, NOSUID, NODEV, LOCAL, DOVOLFS, IGNORE_OWNERSHIP: as a disk image's volume is
 // mounted (owners ignored: its files are the user's). MNT_DONTBROWSE for -nobrowse.
@@ -647,10 +647,10 @@ std::string info(bool plist) {
     out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
           "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
           "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-          "<plist version=\"1.0\">\n<dict>\n\t<key>framework</key>\n\t<string>idroid</string>\n"
+          "<plist version=\"1.0\">\n<dict>\n\t<key>framework</key>\n\t<string>idows</string>\n"
           "\t<key>images</key>\n\t<array>\n";
   } else {
-    out = "framework       : idroid (ikernel disk images: unpacked, read-only)\n";
+    out = "framework       : idows (ikernel disk images: unpacked, read-only)\n";
   }
   for (int i = 0; i < n; ++i) {
     const trap::AttachedVolume& v = vols[i];
@@ -911,4 +911,4 @@ void boot() {
   }
 }
 
-}  // namespace idroid::diskimage
+}  // namespace idows::diskimage

@@ -17,7 +17,7 @@
 
 #include "log.h"
 
-namespace idroid::cpu_topo {
+namespace idows::cpu_topo {
 
 struct Info {
   int total = 1;
@@ -360,4 +360,4 @@ inline uint32_t thread_cpu(const Info& t, uint32_t n) {
   return 0;
 }
 
-}  // namespace idroid::cpu_topo
+}  // namespace idows::cpu_topo

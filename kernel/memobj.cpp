@@ -42,7 +42,7 @@
 #include "signals.h"
 #include "vm.h"
 
-namespace idroid::memobj {
+namespace idows::memobj {
 namespace {
 
 // An entry (a VM object, in XNU's terms) lives while a port names it or a process has it
@@ -1223,7 +1223,7 @@ bool can_store(uint64_t addr) {
   auto* word = reinterpret_cast<uint32_t*>(addr);
   uint32_t seen = 0;
   for (int faults = 0;;) {
-    const int r = idroid_guest_cas32(word, &seen, seen);
+    const int r = idows_guest_cas32(word, &seen, seen);
     if (r > 0) return true;
     // Once more: another thread may have made it writable right before our fault was looked at.
     if (r < 0 && ++faults >= 2) return false;
@@ -3203,4 +3203,4 @@ bool on_remote_fault(uint64_t fault_addr) {
   return retry_completed_mapping(fault_addr, PROT_READ);
 }
 
-}  // namespace idroid::memobj
+}  // namespace idows::memobj

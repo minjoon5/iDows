@@ -29,7 +29,7 @@
 #include "../../kernel/trap.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_exe_path[1024];
 void logf(const char* fmt, ...) {
@@ -47,9 +47,9 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-namespace idroid::trap {
+namespace idows::trap {
 bool copy_in(void* dst, uint64_t src, size_t n) {
   memcpy(dst, reinterpret_cast<const void*>(src), n);
   return true;
@@ -60,10 +60,10 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
 }
 int clone_tree(char (&src)[path::kMax], char (&dst)[path::kMax], bool own);
 int clone_tree(char (&src)[path::kMax], char (&dst)[path::kMax], bool own, bool copy_acl);
-}  // namespace idroid::trap
+}  // namespace idows::trap
 
-using namespace idroid;
-using namespace idroid::trap;
+using namespace idows;
+using namespace idows::trap;
 
 static int failures;
 

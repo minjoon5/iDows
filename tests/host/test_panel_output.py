@@ -25,7 +25,7 @@ class OutputDirectoryTest(unittest.TestCase):
         return outcome, png
 
     def test_watch_refuses_a_directory_that_is_not_there(self):
-        missing = "/nonexistent-idroid-dir"
+        missing = "/nonexistent-idows-dir"
         with patch.object(panel.time, "sleep") as sleep:
             exit_, png = self.run_command(["watch", missing])
         self.assertIsNotNone(exit_)
@@ -34,7 +34,7 @@ class OutputDirectoryTest(unittest.TestCase):
         sleep.assert_not_called()
 
     def test_save_refuses_a_directory_that_is_not_there(self):
-        missing = "/nonexistent-idroid-dir"
+        missing = "/nonexistent-idows-dir"
         exit_, png = self.run_command(["rec", "save", missing])
         self.assertIsNotNone(exit_)
         self.assertIn(missing, str(exit_.code))

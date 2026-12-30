@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace idroid::memobj {
+namespace idows::memobj {
 
 // Creates the shared table (first process, before any fork).
 void init();
@@ -175,4 +175,4 @@ void reset_lock_after_fork();
 // temporarily write-protected for CoW). O(1) fast exit when no CoW mappings exist.
 int logical_prot(uint64_t addr, int host_prot);
 
-}  // namespace idroid::memobj
+}  // namespace idows::memobj

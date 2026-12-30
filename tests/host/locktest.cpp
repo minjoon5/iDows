@@ -31,7 +31,7 @@
 
 static std::atomic<int> g_recoveries{0};
 
-namespace idroid {
+namespace idows {
 void logf(const char* fmt, ...) {
   if (fmt && strstr(fmt, "recovered a lock")) g_recoveries.fetch_add(1, std::memory_order_relaxed);
   va_list ap;
@@ -60,9 +60,9 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
   return process_vm_writev(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(n);
 }
 }  // namespace trap
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 struct Shared {
   shm::Lock lock;
@@ -185,7 +185,7 @@ static int wait_atomic_nonzero(const std::atomic<int>& v, double timeout_s) {
 }
 
 struct LockErrnoState {
-  idroid::Lock lock;
+  idows::Lock lock;
   std::atomic<int> w1_tid{0};
   std::atomic<int> w1_acquired{0};
   std::atomic<int> w1_release_go{0};
@@ -237,7 +237,7 @@ static void test_kernel_lock_errno(int& failures) {
 
   // Uncontended lock/unlock and Hold must not disturb errno.
   {
-    idroid::Lock lock;
+    idows::Lock lock;
     errno = kErrnoUncontendedLock;
     lock.lock();
     if (errno != kErrnoUncontendedLock) ok = false;
@@ -246,7 +246,7 @@ static void test_kernel_lock_errno(int& failures) {
 
     errno = kErrnoUncontendedHold;
     {
-      idroid::Hold h(lock);
+      idows::Hold h(lock);
       if (errno != kErrnoUncontendedHold) ok = false;
     }
     if (errno != kErrnoUncontendedHold) ok = false;
@@ -338,7 +338,7 @@ static void test_kernel_lock_errno(int& failures) {
   // Verify the lock remains usable after contended/interrupted acquisition and release.
   {
     errno = kErrnoUncontendedLock;
-    idroid::Hold h(st.lock);
+    idows::Hold h(st.lock);
     if (errno != kErrnoUncontendedLock) ok = false;
   }
   if (errno != kErrnoUncontendedLock) ok = false;
@@ -556,7 +556,7 @@ int main() {
       "/usr/libexec/pboard",
       "/usr/libexec/xpcproxy",
       "/usr/sbin/coreaudiod",
-      "/usr/libexec/idroid-dns",
+      "/usr/libexec/idows-dns",
   };
   for (const char* p : must_protect) {
     if (!proc::is_protected_daemon(p)) {
@@ -588,8 +588,8 @@ int main() {
       proc::is_early_shed_appex("") ||
       proc::is_early_shed_appex("/System/Library/ExtensionKit/Extensions/Wallpaper.appex/Contents/MacOS/Wallpaper") ||
       proc::is_early_shed_appex("/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/PhotosPosterProvider") ||
-      proc::is_early_shed_appex("/Applications/iDroidAssistant.app/PlugIns/Share.appex/Share") ||
-      proc::is_early_shed_appex("/Applications/iDroidAssistant.app/PlugIns/Folder.appex/Folder") ||
+      proc::is_early_shed_appex("/Applications/iDowsAssistant.app/PlugIns/Share.appex/Share") ||
+      proc::is_early_shed_appex("/Applications/iDowsAssistant.app/PlugIns/Folder.appex/Folder") ||
       proc::is_early_shed_appex("/System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.WebContent.appex/com.apple.WebKit.WebContent") ||
       proc::is_early_shed_appex("/Applications/MobileSafari.app/MobileSafari")) {
     printf("is_early_shed_appex(interactive/webkit/app): FAILED (expected false)\n");
@@ -645,7 +645,7 @@ int main() {
     // interactive extension in use (a Share sheet confirming an IPA, Files reading an
     // Android folder) and the WebKit helper of the page in use stay, as on a larger host.
     const char* widget = "/private/var/containers/Bundle/Application/X/Weather.app/PlugIns/WeatherWidget.appex/WeatherWidget";
-    const char* share = "/private/var/containers/Bundle/Application/X/iDroid.app/PlugIns/Share.appex/Share";
+    const char* share = "/private/var/containers/Bundle/Application/X/iDows.app/PlugIns/Share.appex/Share";
     const char* folder = "/Applications/Files.app/PlugIns/Folder.appex/Folder";
     const char* webkit = "/System/Library/ExtensionKit/Extensions/com.apple.WebKit.WebContent.appex/com.apple.WebKit.WebContent";
     const char* daemon = "/usr/libexec/duetexpertd";
@@ -752,11 +752,11 @@ int main() {
                fg16.keep_suspended_apps, bg16.keep_suspended_apps);
         failures++;
       }
-      if (!proc::is_protected_daemon("/usr/libexec/idroid-location") ||
-          !proc::is_protected_daemon("/usr/libexec/idroid-cellular") ||
-          !proc::is_protected_daemon("/usr/libexec/idroid-anisette") ||
-          !proc::is_protected_daemon("/usr/libexec/idroid-nacd")) {
-        printf("is_protected_daemon(idroid bridges): FAILED\n");
+      if (!proc::is_protected_daemon("/usr/libexec/idows-location") ||
+          !proc::is_protected_daemon("/usr/libexec/idows-cellular") ||
+          !proc::is_protected_daemon("/usr/libexec/idows-anisette") ||
+          !proc::is_protected_daemon("/usr/libexec/idows-nacd")) {
+        printf("is_protected_daemon(idows bridges): FAILED\n");
         failures++;
       }
       if (!proc::is_resume_warm_shell("/System/Library/CoreServices/SpringBoard.app/SpringBoard") ||
@@ -798,7 +798,7 @@ int main() {
             proc::is_early_shed_idle_daemon("/usr/libexec/duetexpertd", launching, now) ||
             proc::is_early_shed_idle_daemon("/usr/libexec/duetexpertd", recent, now) ||
             proc::is_early_shed_idle_daemon("/usr/libexec/duetexpertd", dirty_d, now) ||
-            proc::is_early_shed_idle_daemon("/usr/libexec/idroid-location", idle_d, now) ||
+            proc::is_early_shed_idle_daemon("/usr/libexec/idows-location", idle_d, now) ||
             proc::is_early_shed_idle_daemon("/Applications/Photos.app/Photos", idle_d, now) ||
             !proc::is_early_shed_idle_daemon("/usr/libexec/duetexpertd", idle_d, now)) {
           printf("is_early_shed_idle_daemon: FAILED\n");
@@ -900,7 +900,7 @@ int main() {
             proc::is_reapable_idle_exit("/usr/libexec/passd", deferred, ms_default, now, 120 * kSec) ||
             !proc::is_reapable_idle_exit("/usr/libexec/passd", deferred_old, ms_default, now, 120 * kSec) ||
             proc::is_reapable_idle_exit("/usr/libexec/passd", launching_ie, ms_default, now, 120 * kSec) ||
-            proc::is_reapable_idle_exit("/usr/libexec/idroid-dns", ready_ie, ms_default, now, 120 * kSec) ||
+            proc::is_reapable_idle_exit("/usr/libexec/idows-dns", ready_ie, ms_default, now, 120 * kSec) ||
             proc::is_reapable_idle_exit("/usr/libexec/chronod", ready_ie, ms_promoted, now, 120 * kSec) ||
             proc::is_reapable_idle_exit("/usr/libexec/chronod", ready_ie, ms_assert, now, 120 * kSec) ||
             proc::is_reapable_idle_exit("/usr/libexec/chronod", ready_ie, ms_elev_now, now, 120 * kSec) ||
@@ -921,7 +921,7 @@ int main() {
             !proc::is_reapable_idle_exit("/usr/libexec/passd", ready_ie, ms_low, now, 120 * kSec) ||
             proc::is_reapable_idle_exit("/Applications/Photos.app/Photos", ready_ie, ms_default, now,
                                         120 * kSec) ||
-            proc::is_reapable_idle_exit("/Applications/iDroidAssistant.app/PlugIns/Share.appex/Share",
+            proc::is_reapable_idle_exit("/Applications/iDowsAssistant.app/PlugIns/Share.appex/Share",
                                         ready_ie, ms_default, now, 120 * kSec) ||
             proc::is_reapable_idle_exit(
                 "/System/Library/ExtensionKit/Extensions/CollectionsPoster.appex/CollectionsPoster",
@@ -1659,7 +1659,7 @@ int main() {
   printf("reset_after_fork: %s\n", reset_ok ? "ok" : "FAILED");
   if (!reset_ok) failures++;
 
-  // 8. idroid::Lock preserves host errno across uncontended and contended/interrupted waits.
+  // 8. idows::Lock preserves host errno across uncontended and contended/interrupted waits.
   test_kernel_lock_errno(failures);
 
   printf(failures ? "FAILED\n" : "done\n");

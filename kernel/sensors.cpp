@@ -11,7 +11,7 @@
 #include "shm.h"
 #include "signals.h"
 
-namespace idroid::sensors {
+namespace idows::sensors {
 namespace {
 
 struct Shared {
@@ -99,4 +99,4 @@ bool wait_location(uint32_t seen_generation, int timeout_ms, Fix* out, uint32_t*
   return true;
 }
 
-}  // namespace idroid::sensors
+}  // namespace idows::sensors

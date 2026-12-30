@@ -7,9 +7,9 @@
 #include <netinet/in.h>
 
 // A fixed destination. Even a server redirect must not trigger a second request.
-@interface IDroidNetworkCheck : NSObject <NSURLSessionTaskDelegate>
+@interface IDowsNetworkCheck : NSObject <NSURLSessionTaskDelegate>
 @end
-@implementation IDroidNetworkCheck
+@implementation IDowsNetworkCheck
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
     willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
     completionHandler:(void (^)(NSURLRequest *))completionHandler {
@@ -43,7 +43,7 @@ static char httpsResult(NSURLResponse *response, NSError *error) {
 
 // 每次检查只打开一次结果文件。即使 Android 超时后重试，迟到的写入也只会落到旧文件。
 static void checkNetwork(void) {
-  int fd = open("/dev/idroid-network-report", O_WRONLY | O_CLOEXEC);
+  int fd = open("/dev/idows-network-report", O_WRONLY | O_CLOEXEC);
   if (fd < 0) return;
   static dispatch_semaphore_t idle;
   static dispatch_once_t once;
@@ -79,11 +79,11 @@ static void checkNetwork(void) {
       config.URLCache = nil;
       config.timeoutIntervalForRequest = 8;
       config.timeoutIntervalForResource = 10;
-      NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:[IDroidNetworkCheck new]
+      NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:[IDowsNetworkCheck new]
                                                        delegateQueue:nil];
       NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://example.com/"]];
       req.HTTPMethod = @"HEAD";
-      [req setValue:@"iDroid" forHTTPHeaderField:@"User-Agent"];
+      [req setValue:@"iDows" forHTTPHeaderField:@"User-Agent"];
       [req setValue:@"*" forHTTPHeaderField:@"Accept-Language"];
       [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         finish(httpsResult(response, error));

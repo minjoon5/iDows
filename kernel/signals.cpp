@@ -52,7 +52,7 @@
 
 thread_local siginfo_t t_guest_word_fault;
 
-namespace idroid {
+namespace idows {
 namespace d = darwin;
 
 static void signal_entry(int sig, siginfo_t* si, void* ctx);
@@ -1938,12 +1938,12 @@ static void memory_fault(int sig, siginfo_t* si, greg_t* regs) {
       return;
   }
   // A fault of one of entry.S's accesses to guest memory: it returns -1.
-  if (pc >= reinterpret_cast<uint64_t>(idroid_guest_word_fault_lo) &&
-      pc < reinterpret_cast<uint64_t>(idroid_guest_word_fault_hi)) {
+  if (pc >= reinterpret_cast<uint64_t>(idows_guest_word_fault_lo) &&
+      pc < reinterpret_cast<uint64_t>(idows_guest_word_fault_hi)) {
     t_guest_word_fault = *si;
-    regs[REG_RIP] = reinterpret_cast<greg_t>(pc == reinterpret_cast<uint64_t>(idroid_guest_cas128_site)
-                                                 ? idroid_guest_cas128_recover
-                                                 : idroid_guest_word_recover);
+    regs[REG_RIP] = reinterpret_cast<greg_t>(pc == reinterpret_cast<uint64_t>(idows_guest_cas128_site)
+                                                 ? idows_guest_cas128_recover
+                                                 : idows_guest_word_recover);
     return;
   }
   // Translated code's: the access is done again, or found to fault, by a callback (cpu.cpp).
@@ -1980,10 +1980,10 @@ static void signal_entry(int sig, siginfo_t* si, void* ctx) {
     if (th) {
       wake_location_wait(th);
       const auto pc = static_cast<uint64_t>(regs[REG_RIP]);
-      if (pc >= reinterpret_cast<uint64_t>(idroid_cancel_syscall_lo) &&
-          pc < reinterpret_cast<uint64_t>(idroid_cancel_syscall_hi) &&
+      if (pc >= reinterpret_cast<uint64_t>(idows_cancel_syscall_lo) &&
+          pc < reinterpret_cast<uint64_t>(idows_cancel_syscall_hi) &&
           pthread_cancel::should_cancel_active(&th->cancel_flags))
-        regs[REG_RIP] = reinterpret_cast<greg_t>(idroid_cancel_syscall_eintr);
+        regs[REG_RIP] = reinterpret_cast<greg_t>(idows_cancel_syscall_eintr);
     }
     return;
   }
@@ -2093,7 +2093,7 @@ void install_signal_handlers() {
   one.sa_flags |= SA_RESTART;
   if (sigaction(kSuspendSignal, &one, nullptr) != 0) fatal("sigaction %d", kSuspendSignal);
   if (sigaction(kCancelSignal, &sa, nullptr) != 0) fatal("sigaction %d", kCancelSignal);
-  pthread_cancel::g_cancel_syscall = idroid_cancel_syscall;
+  pthread_cancel::g_cancel_syscall = idows_cancel_syscall;
   pthread_cancel::g_wait_cancel_wake = wait_cancel_wake;
   pthread_cancel::g_notify_cancel_wake = notify_cancel_wake;
   pthread_cancel::g_drain_cancel_signal = drain_cancel_signal;
@@ -2604,4 +2604,4 @@ void guest_signals_on_exec(ThreadHost* th) {
   }
 }
 
-}  // namespace idroid
+}  // namespace idows

@@ -29,10 +29,10 @@
 #define MADV_WIPEONFORK 18
 #endif
 
-namespace idroid::trap {
+namespace idows::trap {
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 // Which file a signature was read from. A binary replaced at its path (an app reinstalled
 // into its container) is another file, with a signature of its own; as on XNU, a process
@@ -572,4 +572,4 @@ Sys csops(Ctx&, const uint64_t* a, bool with_audit_token) {
   }
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

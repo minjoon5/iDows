@@ -16,6 +16,11 @@ scripts/boot.sh stop
 
 In WSL2 a browser of Windows opens that address too (`scripts/boot.sh --web` in place of the window). The rest of this page is what `setup.sh` does.
 
+`boot.sh` also starts `scripts/radio.py`, the PC's end of the Wi-Fi and Bluetooth links, and builds
+its Windows part, `windows/radio.cs`, with the C# compiler that every Windows has (log: `radio.log`
+beside `root/`). With the window, `scripts/stalls.py` waits for a touch that no frame follows and then
+notes in `stalls.log` what the system was busy with; `scripts/diag.sh` prints both.
+
 ## Requirements
 
 - An x86-64 processor with AVX2 (`-march=x86-64-v3`), Linux 5.13 or later.
@@ -77,7 +82,7 @@ build/host/fwprep ota OTA.aea DEST [DEVICETREE]   # the System volume of a full 
 
 For a Mac download, **Settings → Apps and files → Extract apps from a DMG**
 uses a separate command. Its first argument is the Mac instance directory,
-the parent of `root`. The second is a filename in `root/Users/darwin/Downloads`.
+the parent of `root`. The second is a filename in `root/Users/kimmi/Downloads`.
 
 ```sh
 build/host/fwprep mac-apps MAC_HOME Example.dmg

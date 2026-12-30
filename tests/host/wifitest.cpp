@@ -41,7 +41,7 @@
 #include "../../kernel/vm.h"
 #include "../../kernel/wifi.h"
 
-namespace idroid {
+namespace idows {
 namespace identity { bool mac() { return false; } bool phone() { return true; } }
 bool g_carplay = false;
 char g_exe_path[1024]{};
@@ -116,9 +116,9 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
 }
 }  // namespace trap
 
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 namespace {
 

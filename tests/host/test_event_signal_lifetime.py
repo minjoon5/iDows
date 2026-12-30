@@ -46,8 +46,8 @@ PREAMBLE = r'''
 #include "reims_graphics_wire.h"
 #include "RgfxSharedEventPorts.hpp"
 #include "gpu/host/display_events.hpp"
-using idroid::EventPort;
-using idroid::DisplayEvents;
+using idows::EventPort;
+using idows::DisplayEvents;
 using namespace std::chrono_literals;
 constexpr int32_t kIOReturnSuccess = 0, kIOReturnNotReady = -3;
 #define VERBOSE(...) ((void)0)

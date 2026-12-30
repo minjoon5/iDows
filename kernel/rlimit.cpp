@@ -5,7 +5,7 @@
 
 #include <sys/resource.h>
 
-namespace idroid::rlimit {
+namespace idows::rlimit {
 
 // Darwin's numbers are not the host's: on Linux, AS is 9 (RSS is 5), MEMLOCK 8,
 // NPROC 6 and NOFILE 7.
@@ -30,4 +30,4 @@ SetResult check_set(uint64_t cur, uint64_t max, uint64_t old_max, bool superuser
   return SetResult::kOk;
 }
 
-}  // namespace idroid::rlimit
+}  // namespace idows::rlimit

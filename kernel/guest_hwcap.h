@@ -6,7 +6,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::guest_hwcap {
+namespace idows::guest_hwcap {
 
 struct Caps {
   bool fp16 = false;
@@ -43,4 +43,4 @@ struct Caps {
 };
 inline constexpr Caps kCaps{};
 
-}  // namespace idroid::guest_hwcap
+}  // namespace idows::guest_hwcap

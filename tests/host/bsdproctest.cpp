@@ -30,7 +30,7 @@
 #include "../../kernel/trap.h"
 #include "../../kernel/wifi.h"
 
-namespace idroid {
+namespace idows {
 
 char g_exe_path[1024] = "/sbin/launchd";
 uint32_t g_log_mask = 0;
@@ -238,9 +238,9 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
 }
 }  // namespace trap
 
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 namespace d = darwin;
 
 namespace {

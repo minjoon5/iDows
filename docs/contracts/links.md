@@ -18,14 +18,14 @@ headers are the normative text; this table is the index. All integers are little
 | Link | `ikernel` argument | Listens | Carries | Specified in |
 | --- | --- | --- | --- | --- |
 | Panel | `--panel-socket PATH`, `--panel-port N` | `ikernel` (the process that owns the framebuffer, `backboardd`) | out: frames, panel power and refresh rate, sensor rates, cursor, colour matrix, keyboard and controller feedback. in: touch, buttons, keyboard, mouse, stylus, controllers, sensor samples | `kernel/hostlink.h` |
-| Audio | `--audio-socket PATH`, or the TCP port after the panel's | `ikernel` (the process that opens `/dev/idroid-audio`, `audiomxd`) | out: a 16-byte format record, then PCM while there is sound | `kernel/hostlink.h` |
+| Audio | `--audio-socket PATH`, or the TCP port after the panel's | `ikernel` (the process that opens `/dev/idows-audio`, `audiomxd`) | out: a 16-byte format record, then PCM while there is sound | `kernel/hostlink.h` |
 | Volume | a socket beside the root | `ikernel` | out: 8-byte volume records | `kernel/hostlink.h` |
 | Battery | `--battery-socket PATH` | `ikernel` (the first process) | in: battery readings (`IDBT`), location fixes (`IDLC`), SIM state (`IDCL`) | `kernel/hostlink.h`, `battery.h`, `sensors.h`, `cellular.h` |
 | Torch | `--torch-socket PATH` | `ikernel` (the first process) | in: status. out: requests | `kernel/hostlink.h`, `torch.h` |
 | Wi-Fi | `--wifi-socket PATH` | `ikernel` (the first process) | in: state and scan tables. out: scan requests and other commands | `kernel/wifi.h` |
 | Bluetooth | `--bluetooth-socket PATH` | see [architecture.md](../architecture.md#bluetooth-discovery-pairing-and-gatt) | discovery, pairing, GATT, audio | `kernel/bluetooth.h`, `bluetooth_audio.h` |
 | GPU | `--gpu SOCKET` | the GPU host | the Metal driver's calls, memory grants, swaps | `kernel/gpu_link.h`, [gpu.md](gpu.md) |
-| Display | none (abstract socket `idroid-display`) | the host backend | GPU frames as buffer handles, with fences and timing | `kernel/display_link.h`, [gpu.md](gpu.md) |
+| Display | none (abstract socket `idows-display`) | the host backend | GPU frames as buffer handles, with fences and timing | `kernel/display_link.h`, [gpu.md](gpu.md) |
 
 ### What holds for every link
 
@@ -113,6 +113,7 @@ These are facts about the present, and the reason for the planned work below.
 `tests/host`: `test_panel_*.py`, `panelreadtest.cpp`, `audiolinktest.cpp`,
 `batterytest.cpp`, `test_location_link.py`, `test_wifi_link.py`, `wifitest.cpp`,
 `torchtest.cpp`, `TorchLinkTest.java`, `PanelOutputTest.java`, `PanelOutboxTest.java`.
+`test_radio.py` runs `scripts/radio.py`, the PC's end of the Wi-Fi and Bluetooth links.
 `tools/panel.py` is a complete client of the panel and audio links and serves as the
 reference host for them.
 

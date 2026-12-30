@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace idroid {
+namespace idows {
 
 // The guest's beat precedes its target refresh by lead(). Move it later only
 // where the work repeatedly finishes early. Given a lead L and D ns left at
@@ -73,4 +73,4 @@ class FramePhase {
   bool active_ = false;
 };
 
-}  // namespace idroid
+}  // namespace idows

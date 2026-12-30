@@ -52,7 +52,7 @@ func TestPreferMacLoginJPEG(t *testing.T) {
 	if _, err := os.Lstat(heic); !os.IsNotExist(err) {
 		t.Fatal("HEIC still selected", err)
 	}
-	if target, err := os.Readlink(heic + ".idroid-original"); err != nil || target != aerial+".heic" {
+	if target, err := os.Readlink(heic + ".idows-original"); err != nil || target != aerial+".heic" {
 		t.Fatalf("original link = %q, %v", target, err)
 	}
 }
@@ -112,7 +112,7 @@ func TestEnsureOwnJobsNoCache(t *testing.T) {
 func TestDNSJob(t *testing.T) {
 	root := t.TempDir()
 	cache := filepath.Join(root, "System/Library/xpc/launchd.plist")
-	daemon := filepath.Join(root, "usr/libexec/idroid-dns")
+	daemon := filepath.Join(root, "usr/libexec/idows-dns")
 	for _, file := range []string{cache, daemon} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
@@ -185,7 +185,7 @@ func TestJobRepruneOldRoot(t *testing.T) {
 	t.Run("broken-staged-app", func(t *testing.T) { repruneRoot(t, "p1-2-v14\n", false, true) })
 }
 
-// pruneLaunchdCache alone, as a failure after it would leave the cache: iDroid's jobs are in it.
+// pruneLaunchdCache alone, as a failure after it would leave the cache: iDows's jobs are in it.
 func TestPruneKeepsOwnJobs(t *testing.T) {
 	root := t.TempDir()
 	xpc := filepath.Join(root, "System/Library/xpc")
@@ -895,7 +895,7 @@ func TestCachePatchesAreRefreshedOnce(t *testing.T) {
 		return root
 	}
 	stamp := func(root string) string {
-		b, _ := os.ReadFile(filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version"))
+		b, _ := os.ReadFile(filepath.Join(root, "System/Library/Caches/idows/cache-patches.version"))
 		return string(b)
 	}
 	for _, c := range []struct {
@@ -921,7 +921,7 @@ func TestCachePatchesAreRefreshedOnce(t *testing.T) {
 
 	// An existing installation must pick up new patches on upgrade.
 	root := mk("iPhone OS", true)
-	old := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+	old := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 	if err := os.MkdirAll(filepath.Dir(old), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1979,7 +1979,7 @@ func TestPrepareMacOSDataUmaskAndLaunchAgents(t *testing.T) {
 		{"private/var/db/.AppleSetupDone", 0o644},
 		{"Library/Preferences/com.apple.windowserver.plist", 0o644},
 		{"Library/Preferences/com.apple.WindowServer.plist", 0o644},
-		{"private/var/db/dslocal/nodes/Default/users/darwin.plist", 0o600},
+		{"private/var/db/dslocal/nodes/Default/users/" + macDefaultUser + ".plist", 0o600},
 		{"Library/Preferences/com.apple.loginwindow.plist", 0o644},
 	} {
 		st, err := os.Stat(filepath.Join(root, check.rel))
@@ -1999,15 +1999,15 @@ func TestPrepareMacOSDataUmaskAndLaunchAgents(t *testing.T) {
 	if _, err := plist.Unmarshal(adminRaw, &adminGroup); err != nil {
 		t.Fatalf("unmarshal admin group: %v", err)
 	}
-	if members := macPlistStrings(adminGroup["users"]); !reflect.DeepEqual(members, []string{"darwin"}) {
-		t.Fatalf("admin users = %#v, want [darwin]", members)
+	if members := macPlistStrings(adminGroup["users"]); !reflect.DeepEqual(members, []string{macDefaultUser}) {
+		t.Fatalf("admin users = %#v, want the user", members)
 	}
 	if guids := macPlistStrings(adminGroup["groupmembers"]); !reflect.DeepEqual(guids, []string{"DAC00501-0000-4000-8000-000000000501"}) {
-		t.Fatalf("admin groupmembers = %#v, want darwin GUID", guids)
+		t.Fatalf("admin groupmembers = %#v, want its GUID", guids)
 	}
 
 	// Apps is only useful if the launcher has a service to handle its request.
-	dock, err := os.ReadFile(filepath.Join(root, "Users/darwin/Library/Preferences/com.apple.dock.plist"))
+	dock, err := os.ReadFile(filepath.Join(root, macHome+"/Library/Preferences/com.apple.dock.plist"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2091,10 +2091,10 @@ func TestPrepareMacOSDataUmaskAndLaunchAgents(t *testing.T) {
 		t.Errorf("non-core agent was not stripped to on-demand: %#v", other)
 	}
 	for _, retired := range []string{
-		"System/Library/LaunchAgents/dev.idroid.macos.desktop.plist",
-		"Library/LaunchAgents/dev.idroid.macos.desktop.plist",
-		"Library/Application Support/iDroid/desktop-init.rb",
-		"Library/Application Support/iDroid/wallpaper.jpg",
+		"System/Library/LaunchAgents/dev.idows.macos.desktop.plist",
+		"Library/LaunchAgents/dev.idows.macos.desktop.plist",
+		"Library/Application Support/iDows/desktop-init.rb",
+		"Library/Application Support/iDows/wallpaper.jpg",
 	} {
 		if _, err := os.Stat(filepath.Join(root, retired)); err == nil {
 			t.Errorf("retired desktop backdrop artifact still created: %s", retired)
@@ -2109,7 +2109,7 @@ func TestPrepareMacOSDataUmaskAndLaunchAgents(t *testing.T) {
 		t.Fatalf("unmarshal launchd.plist: %v", err)
 	}
 	lds, _ := cacheDoc["LaunchDaemons"].(map[string]any)
-	if lds["/System/Library/LaunchAgents/dev.idroid.macos.desktop.plist"] != nil {
+	if lds["/System/Library/LaunchAgents/dev.idows.macos.desktop.plist"] != nil {
 		t.Error("retired desktop backdrop agent should not be registered in launchd.plist")
 	}
 	if lds["/System/Library/LaunchAgents/com.apple.Siri.plist"] != nil {
@@ -2226,7 +2226,7 @@ func checkMacLaunchdUpgrade(t *testing.T, previous string) {
 		"Library/Apple/System/Library/LaunchAgents",
 		"Library/Apple/System/Library/PrivateFrameworks/DeviceInterface.framework/Support",
 		"Library/LaunchAgents",
-		"Library/Application Support/iDroid",
+		"Library/Application Support/iDows",
 		"System/Library/Audio/Plug-Ins/HAL/BTAudioHALPlugin.driver/Contents",
 	} {
 		if err := os.MkdirAll(filepath.Join(root, rel), 0o755); err != nil {
@@ -2240,13 +2240,13 @@ func checkMacLaunchdUpgrade(t *testing.T, previous string) {
 	if err := os.WriteFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist"), sysVer, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "Library/Application Support/iDroid/desktop-init.rb"), []byte("#!/usr/bin/ruby\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "Library/Application Support/iDows/desktop-init.rb"), []byte("#!/usr/bin/ruby\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "Library/Application Support/iDroid/wallpaper.jpg"), []byte("legacy-jpg"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "Library/Application Support/iDows/wallpaper.jpg"), []byte("legacy-jpg"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "Library/LaunchAgents/dev.idroid.macos.desktop.plist"), []byte("<plist/>"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "Library/LaunchAgents/dev.idows.macos.desktop.plist"), []byte("<plist/>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2287,8 +2287,8 @@ func checkMacLaunchdUpgrade(t *testing.T, previous string) {
 			"/System/Library/LaunchAgents/com.apple.accessibility.axassetsd.plist": map[string]any{
 				"Label": "com.apple.accessibility.axassetsd", "MachServices": map[string]any{"com.apple.axassetsd": true},
 			},
-			"/System/Library/LaunchAgents/dev.idroid.macos.desktop.plist": map[string]any{
-				"Label": "dev.idroid.macos.desktop", "KeepAlive": true,
+			"/System/Library/LaunchAgents/dev.idows.macos.desktop.plist": map[string]any{
+				"Label": "dev.idows.macos.desktop", "KeepAlive": true,
 			},
 		},
 	}
@@ -2338,7 +2338,7 @@ func checkMacLaunchdUpgrade(t *testing.T, previous string) {
 			"Label": "com.apple.linkd", "RunAtLoad": true, "MachServices": map[string]any{"com.apple.linkd.autoShortcut": true},
 		},
 		"com.apple.accessibility.axassetsd.plist": {"Label": "com.apple.accessibility.axassetsd"},
-		"dev.idroid.macos.desktop.plist":          {"Label": "dev.idroid.macos.desktop", "KeepAlive": true},
+		"dev.idows.macos.desktop.plist":           {"Label": "dev.idows.macos.desktop", "KeepAlive": true},
 	} {
 		b, err := plist.Marshal(job, plist.XMLFormat)
 		if err != nil {
@@ -2479,7 +2479,7 @@ func checkMacLaunchdUpgrade(t *testing.T, previous string) {
 		"/System/Library/LaunchDaemons/com.apple.PowerUIAgent.plist",
 		"/System/Library/LaunchAgents/com.apple.replayd.plist",
 		"/System/Library/LaunchAgents/com.apple.accessibility.axassetsd.plist",
-		"/System/Library/LaunchAgents/dev.idroid.macos.desktop.plist",
+		"/System/Library/LaunchAgents/dev.idows.macos.desktop.plist",
 	} {
 		if lds[removed] != nil {
 			t.Errorf("expected %s pruned from launchd.plist", removed)
@@ -2512,11 +2512,11 @@ func checkMacLaunchdUpgrade(t *testing.T, previous string) {
 		t.Error("Finder was unexpectedly removed")
 	}
 	for _, removed := range []string{
-		"System/Library/LaunchAgents/dev.idroid.macos.desktop.plist",
-		"Library/LaunchAgents/dev.idroid.macos.desktop.plist",
-		"Library/Application Support/iDroid/desktop-init.rb",
-		"Library/Application Support/iDroid/wallpaper.jpg",
-		"Library/Application Support/iDroid",
+		"System/Library/LaunchAgents/dev.idows.macos.desktop.plist",
+		"Library/LaunchAgents/dev.idows.macos.desktop.plist",
+		"Library/Application Support/iDows/desktop-init.rb",
+		"Library/Application Support/iDows/wallpaper.jpg",
+		"Library/Application Support/iDows",
 		"System/Library/LaunchAgents/com.apple.replayd.plist",
 		"Library/Apple/System/Library/LaunchDaemons/com.apple.usbmuxd.plist",
 	} {
@@ -3039,13 +3039,13 @@ func TestRefreshMacLoginHint(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec := map[string]any{
-			"name":           []string{"darwin"},
+			"name":           []string{macDefaultUser},
 			"ShadowHashData": [][]byte{shadowBytes},
 		}
 		if withHint {
 			rec["hint"] = []string{"custom hint"}
 		}
-		p := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist")
+		p := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -3058,17 +3058,17 @@ func TestRefreshMacLoginHint(t *testing.T) {
 		return p
 	}
 
-	// 1. Existing root with re-salted "darwin" hash and prior loginwindow keys upgrades once under umask 0077.
+	// 1. Existing root with re-salted macDefaultUser hash and prior loginwindow keys upgrades once under umask 0077.
 	t.Run("upgrades default password once and respects later opt-out", func(t *testing.T) {
 		root := mkMacRoot(t)
-		userPath := writeDarwinUser(t, root, "darwin", []byte("resalted-by-opendirectoryd-32byt"), 1024, false)
+		userPath := writeDarwinUser(t, root, macDefaultPassword, []byte("resalted-by-opendirectoryd-32byt"), 1024, false)
 		lwPath := filepath.Join(root, "Library/Preferences/com.apple.loginwindow.plist")
 		if err := os.MkdirAll(filepath.Dir(lwPath), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := writePlist(lwPath, map[string]any{
-			"lastUserName": "darwin",
-			"RecentUsers":  []string{"darwin"},
+			"lastUserName": macDefaultUser,
+			"RecentUsers":  []string{macDefaultUser},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -3088,7 +3088,7 @@ func TestRefreshMacLoginHint(t *testing.T) {
 		if _, err := plist.Unmarshal(rawLW, &lw); err != nil {
 			t.Fatal(err)
 		}
-		if lw["LoginwindowText"] != macPasswordHint || lw["lastUserName"] != "darwin" {
+		if lw["LoginwindowText"] != macPasswordHint || lw["lastUserName"] != macDefaultUser {
 			t.Errorf("com.apple.loginwindow.plist = %#v", lw)
 		}
 		if st, err := os.Stat(lwPath); err != nil || st.Mode().Perm() != 0o644 {
@@ -3104,10 +3104,10 @@ func TestRefreshMacLoginHint(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !plistNonEmptyStringSlice(user["hint"]) {
-			t.Errorf("darwin.plist hint not set: %#v", user)
+			t.Errorf("user record hint not set: %#v", user)
 		}
 		if st, err := os.Stat(userPath); err != nil || st.Mode().Perm() != 0o600 {
-			t.Errorf("darwin.plist mode = %v (%v), want 0600", st, err)
+			t.Errorf("user record mode = %v (%v), want 0600", st, err)
 		}
 		if b, _ := os.ReadFile(filepath.Join(root, macLoginHintStamp)); string(b) != macLoginHintVersion {
 			t.Errorf("stamp = %q, want %q", b, macLoginHintVersion)
@@ -3153,7 +3153,7 @@ func TestRefreshMacLoginHint(t *testing.T) {
 	// 3. Existing custom LoginwindowText is preserved.
 	t.Run("preserves custom LoginwindowText", func(t *testing.T) {
 		root := mkMacRoot(t)
-		writeDarwinUser(t, root, "darwin", []byte("salt-12345678901"), 1024, true)
+		writeDarwinUser(t, root, macDefaultPassword, []byte("salt-12345678901"), 1024, true)
 		lwPath := filepath.Join(root, "Library/Preferences/com.apple.loginwindow.plist")
 		if err := os.MkdirAll(filepath.Dir(lwPath), 0o755); err != nil {
 			t.Fatal(err)
@@ -3175,7 +3175,7 @@ func TestRefreshMacLoginHint(t *testing.T) {
 	// 4. Corrupt loginwindow plist returns an error without clobbering or stamping.
 	t.Run("corrupt loginwindow plist fails without mutating", func(t *testing.T) {
 		root := mkMacRoot(t)
-		userPath := writeDarwinUser(t, root, "darwin", []byte("salt-12345678901"), 1024, false)
+		userPath := writeDarwinUser(t, root, macDefaultPassword, []byte("salt-12345678901"), 1024, false)
 		lwPath := filepath.Join(root, "Library/Preferences/com.apple.loginwindow.plist")
 		if err := os.MkdirAll(filepath.Dir(lwPath), 0o755); err != nil {
 			t.Fatal(err)
@@ -3194,28 +3194,28 @@ func TestRefreshMacLoginHint(t *testing.T) {
 		var user map[string]any
 		_, _ = plist.Unmarshal(rawUser, &user)
 		if plistNonEmptyStringSlice(user["hint"]) {
-			t.Errorf("darwin.plist was mutated before loginwindow validation failed")
+			t.Errorf("user record was mutated before loginwindow validation failed")
 		}
 		if _, err := os.Stat(filepath.Join(root, macLoginHintStamp)); !os.IsNotExist(err) {
 			t.Errorf("stamp created despite error")
 		}
 	})
 
-	// 5. Uninitialized root without darwin.plist is a no-op and does not stamp.
-	t.Run("missing darwin.plist does not stamp", func(t *testing.T) {
+	// 5. Uninitialized root without user record is a no-op and does not stamp.
+	t.Run("missing user record does not stamp", func(t *testing.T) {
 		root := mkMacRoot(t)
 		if err := refreshMacLoginHint(root); err != nil {
 			t.Fatalf("refreshMacLoginHint: %v", err)
 		}
 		if _, err := os.Stat(filepath.Join(root, macLoginHintStamp)); !os.IsNotExist(err) {
-			t.Errorf("stamp created before darwin.plist exists")
+			t.Errorf("stamp created before user record exists")
 		}
 	})
 
 	// 6. Existing explicitly empty LoginwindowText is preserved (not replaced).
 	t.Run("preserves explicitly empty LoginwindowText", func(t *testing.T) {
 		root := mkMacRoot(t)
-		writeDarwinUser(t, root, "darwin", []byte("salt-12345678901"), 1024, true)
+		writeDarwinUser(t, root, macDefaultPassword, []byte("salt-12345678901"), 1024, true)
 		lwPath := filepath.Join(root, "Library/Preferences/com.apple.loginwindow.plist")
 		if err := os.MkdirAll(filepath.Dir(lwPath), 0o755); err != nil {
 			t.Fatal(err)
@@ -3238,7 +3238,7 @@ func TestRefreshMacLoginHint(t *testing.T) {
 	// 7. A corrupt loginwindow plist must not block refreshMacCachePatches / repairMacOSData in jobCmd.
 	t.Run("jobCmd runs cache repairs before failing on corrupt loginwindow plist", func(t *testing.T) {
 		root := mkMacRoot(t)
-		writeDarwinUser(t, root, "darwin", []byte("salt-12345678901"), 1024, false)
+		writeDarwinUser(t, root, macDefaultPassword, []byte("salt-12345678901"), 1024, false)
 		lwPath := filepath.Join(root, "Library/Preferences/com.apple.loginwindow.plist")
 		if err := os.MkdirAll(filepath.Dir(lwPath), 0o755); err != nil {
 			t.Fatal(err)
@@ -3254,7 +3254,7 @@ func TestRefreshMacLoginHint(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dyldDir, "dyld_shared_cache_arm64e"), []byte("not-a-cache"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		stampPath := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+		stampPath := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 		if err := os.MkdirAll(filepath.Dir(stampPath), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -3385,21 +3385,21 @@ func TestEnsureMacDNSJob(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Without /usr/libexec/idroid-dns, mDNSResponder keeps com.apple.dnssd.service.
+	// 1. Without /usr/libexec/idows-dns, mDNSResponder keeps com.apple.dnssd.service.
 	if err := jobCmd([]string{"-root", root}); err != nil {
-		t.Fatalf("jobCmd without idroid-dns: %v", err)
+		t.Fatalf("jobCmd without idows-dns: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idroid.dns.plist")); !os.IsNotExist(err) {
-		t.Fatalf("dev.idroid.dns.plist unexpectedly created without binary")
+	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idows.dns.plist")); !os.IsNotExist(err) {
+		t.Fatalf("dev.idows.dns.plist unexpectedly created without binary")
 	}
 
-	// 2. Installing /usr/libexec/idroid-dns hands com.apple.dnssd.service to dev.idroid.dns.
-	dnsBin := filepath.Join(root, "usr/libexec/idroid-dns")
+	// 2. Installing /usr/libexec/idows-dns hands com.apple.dnssd.service to dev.idows.dns.
+	dnsBin := filepath.Join(root, "usr/libexec/idows-dns")
 	if err := os.WriteFile(dnsBin, []byte("dns"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := jobCmd([]string{"-root", root}); err != nil {
-		t.Fatalf("jobCmd with idroid-dns: %v", err)
+		t.Fatalf("jobCmd with idows-dns: %v", err)
 	}
 	raw, err := os.ReadFile(cachePath)
 	if err != nil {
@@ -3421,16 +3421,16 @@ func TestEnsureMacDNSJob(t *testing.T) {
 	if mdnsServices["com.apple.mDNSResponder.control"] != true {
 		t.Error("mDNSResponder lost unrelated MachService")
 	}
-	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idroid.dns.plist")); err != nil {
-		t.Errorf("missing dev.idroid.dns.plist on disk: %v", err)
+	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idows.dns.plist")); err != nil {
+		t.Errorf("missing dev.idows.dns.plist on disk: %v", err)
 	}
 
-	// 3. Removing /usr/libexec/idroid-dns restores mDNSResponder's service and removes plist.
+	// 3. Removing /usr/libexec/idows-dns restores mDNSResponder's service and removes plist.
 	if err := os.Remove(dnsBin); err != nil {
 		t.Fatal(err)
 	}
 	if err := jobCmd([]string{"-root", root}); err != nil {
-		t.Fatalf("jobCmd after removing idroid-dns: %v", err)
+		t.Fatalf("jobCmd after removing idows-dns: %v", err)
 	}
 	raw, err = os.ReadFile(cachePath)
 	if err != nil {
@@ -3442,18 +3442,18 @@ func TestEnsureMacDNSJob(t *testing.T) {
 	}
 	lds = doc["LaunchDaemons"].(map[string]any)
 	if lds[dnsJobKey] != nil {
-		t.Error("dev.idroid.dns still in launchd.plist after binary removed")
+		t.Error("dev.idows.dns still in launchd.plist after binary removed")
 	}
 	mdnsServices = lds[mdnsJobKey].(map[string]any)["MachServices"].(map[string]any)
 	if mdnsServices["com.apple.dnssd.service"] != true {
 		t.Error("mDNSResponder did not regain com.apple.dnssd.service")
 	}
-	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idroid.dns.plist")); !os.IsNotExist(err) {
-		t.Errorf("dev.idroid.dns.plist still exists after binary removed (err=%v)", err)
+	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idows.dns.plist")); !os.IsNotExist(err) {
+		t.Errorf("dev.idows.dns.plist still exists after binary removed (err=%v)", err)
 	}
 
 	// 4. An outdated cache-patches.version triggers repairMacOSData -> applyMacLaunchdPruning
-	// inside refreshMacCachePatches; jobCmd must still leave dev.idroid.dns registered in a
+	// inside refreshMacCachePatches; jobCmd must still leave dev.idows.dns registered in a
 	// single invocation (not wiped by re-pruning from launchd.plist.orig).
 	if err := os.WriteFile(dnsBin, []byte("dns"), 0o755); err != nil {
 		t.Fatal(err)
@@ -3465,7 +3465,7 @@ func TestEnsureMacDNSJob(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dyldDir, "dyld_shared_cache_arm64e"), []byte("not-a-cache"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stampPath := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
+	stampPath := filepath.Join(root, "System/Library/Caches/idows/cache-patches.version")
 	if err := os.MkdirAll(filepath.Dir(stampPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -3485,22 +3485,22 @@ func TestEnsureMacDNSJob(t *testing.T) {
 	}
 	lds = doc["LaunchDaemons"].(map[string]any)
 	if lds[dnsJobKey] == nil {
-		t.Error("dev.idroid.dns was wiped from launchd.plist after refreshMacCachePatches")
+		t.Error("dev.idows.dns was wiped from launchd.plist after refreshMacCachePatches")
 	}
 	mdnsServices = lds[mdnsJobKey].(map[string]any)["MachServices"].(map[string]any)
 	if mdnsServices["com.apple.dnssd.service"] != nil {
 		t.Error("mDNSResponder regained com.apple.dnssd.service after refreshMacCachePatches")
 	}
-	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idroid.dns.plist")); err != nil {
-		t.Errorf("dev.idroid.dns.plist missing after refreshMacCachePatches: %v", err)
+	if _, err := os.Stat(filepath.Join(root, "System/Library/LaunchDaemons/dev.idows.dns.plist")); err != nil {
+		t.Errorf("dev.idows.dns.plist missing after refreshMacCachePatches: %v", err)
 	}
 
-	// 5. Removing both the binary and the standalone plist while dev.idroid.dns remains in
+	// 5. Removing both the binary and the standalone plist while dev.idows.dns remains in
 	// launchd.plist must still clean launchd.plist and restore mDNSResponder's service.
 	if err := os.Remove(dnsBin); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(root, "System/Library/LaunchDaemons/dev.idroid.dns.plist")); err != nil {
+	if err := os.Remove(filepath.Join(root, "System/Library/LaunchDaemons/dev.idows.dns.plist")); err != nil {
 		t.Fatal(err)
 	}
 	if err := jobCmd([]string{"-root", root}); err != nil {
@@ -3516,7 +3516,7 @@ func TestEnsureMacDNSJob(t *testing.T) {
 	}
 	lds = doc["LaunchDaemons"].(map[string]any)
 	if lds[dnsJobKey] != nil {
-		t.Error("dev.idroid.dns still in launchd.plist after both binary and standalone plist removed")
+		t.Error("dev.idows.dns still in launchd.plist after both binary and standalone plist removed")
 	}
 	mdnsServices = lds[mdnsJobKey].(map[string]any)["MachServices"].(map[string]any)
 	if mdnsServices["com.apple.dnssd.service"] != true {
@@ -3530,7 +3530,7 @@ func TestRefreshMacDefaultWallpaper(t *testing.T) {
 		root := t.TempDir()
 		for _, rel := range []string{
 			"System/Library/CoreServices",
-			"Users/darwin/Library",
+			macHome + "/Library",
 		} {
 			if err := os.MkdirAll(filepath.Join(root, rel), 0o755); err != nil {
 				t.Fatal(err)
@@ -3832,7 +3832,7 @@ func TestRefreshMacDefaultWallpaper(t *testing.T) {
 func TestLocationJob(t *testing.T) {
 	root := t.TempDir()
 	cache := filepath.Join(root, "System/Library/xpc/launchd.plist")
-	daemon := filepath.Join(root, "usr/libexec/idroid-location")
+	daemon := filepath.Join(root, "usr/libexec/idows-location")
 	for _, file := range []string{cache, daemon} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
@@ -3888,7 +3888,7 @@ func TestLocationJob(t *testing.T) {
 func TestCellularJob(t *testing.T) {
 	root := t.TempDir()
 	cache := filepath.Join(root, "System/Library/xpc/launchd.plist")
-	daemon := filepath.Join(root, "usr/libexec/idroid-cellular")
+	daemon := filepath.Join(root, "usr/libexec/idows-cellular")
 	for _, file := range []string{cache, daemon} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
@@ -3941,10 +3941,10 @@ func TestEnsureMacDisplayOverride(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist"), sysVer, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "System/Library/Caches/idroid"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "System/Library/Caches/idows"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version"), []byte(macCachePatchVersion), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "System/Library/Caches/idows/cache-patches.version"), []byte(macCachePatchVersion), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -3999,7 +3999,7 @@ func TestEnsureMacDisplayOverride(t *testing.T) {
 		t.Helper()
 		base := t.TempDir()
 		root := filepath.Join(base, "root")
-		if err := os.MkdirAll(filepath.Join(root, "System/Library/Caches/idroid"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, "System/Library/Caches/idows"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if macPanel != "" {
@@ -4008,7 +4008,7 @@ func TestEnsureMacDisplayOverride(t *testing.T) {
 			}
 		}
 		if identity != "" {
-			if err := os.WriteFile(filepath.Join(root, "System/Library/Caches/idroid/identity"), []byte(identity), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(root, "System/Library/Caches/idows/identity"), []byte(identity), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -4449,10 +4449,10 @@ func TestRefreshMacLaunchdKeepsBiometrickitd(t *testing.T) {
 	}
 
 	job := map[string]any{
-		"Label":       "com.apple.biometrickitd",
-		"Program":     program,
-		"RunAtLoad":   true,
-		"KeepAlive":   map[string]any{"Crashed": true},
+		"Label":        "com.apple.biometrickitd",
+		"Program":      program,
+		"RunAtLoad":    true,
+		"KeepAlive":    map[string]any{"Crashed": true},
 		"MachServices": map[string]any{"com.apple.biometrickitd": true},
 	}
 	raw, err := plist.Marshal(job, plist.XMLFormat)
@@ -4653,10 +4653,10 @@ func TestPruneSpaceAttributiondClearsDeviceTreeLimit(t *testing.T) {
 	doc := map[string]any{
 		"LaunchDaemons": map[string]any{
 			"/System/Library/LaunchDaemons/com.apple.spaceattributiond.plist": map[string]any{
-				"Label":                   "com.apple.spaceattributiond",
-				"MachServices":            map[string]any{"com.apple.spaceattributiond": true},
-				"_LimitLoadToDeviceTree":  []any{"filesystems:e-apfs"},
-				"LaunchEvents":            map[string]any{"com.apple.bg.system.task": map[string]any{}},
+				"Label":                  "com.apple.spaceattributiond",
+				"MachServices":           map[string]any{"com.apple.spaceattributiond": true},
+				"_LimitLoadToDeviceTree": []any{"filesystems:e-apfs"},
+				"LaunchEvents":           map[string]any{"com.apple.bg.system.task": map[string]any{}},
 			},
 			"/System/Library/LaunchDaemons/com.apple.otherd.plist": map[string]any{
 				"Label":                  "com.apple.otherd",

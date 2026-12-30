@@ -15,7 +15,7 @@
 #include "cpu_topo.h"
 #include "shm.h"
 
-namespace idroid::home_cores {
+namespace idows::home_cores {
 
 inline std::atomic<uint32_t>* until;  // in the shared arena, null unless requested
 constexpr uint32_t kLimitMs = 80;
@@ -116,4 +116,4 @@ inline void* watch(void* arg) {
   }
 }
 
-}  // namespace idroid::home_cores
+}  // namespace idows::home_cores

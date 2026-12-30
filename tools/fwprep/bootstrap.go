@@ -2,7 +2,7 @@
 
 package main
 
-// The rootless bootstrap of the opt-in package manager setting. iDroid carries neither
+// The rootless bootstrap of the opt-in package manager setting. iDows carries neither
 // Procursus's bootstrap nor the package manager, Irisin: the app downloads both from their
 // projects when the user turns the setting on, and this file says which files those are
 // (bootstrapInputs: where each comes from, its size and its SHA-256) and makes of the two one
@@ -11,7 +11,7 @@ package main
 // The archive is the bootstrap's var/jb, then the package's var/jb over it, with the
 // package entered in dpkg's status database, its file list and its maintainer scripts, as
 // dpkg would have left them. The package's postinst is not run: launchd gets Irisin's daemon
-// from pkgjobs.go, and idroid-installd registers the app.
+// from pkgjobs.go, and idows-installd registers the app.
 
 import (
 	"archive/tar"
@@ -265,7 +265,7 @@ func tarFile(tw *tar.Writer, name string, mode int64, body []byte) error {
 // which wants one of the package managers it knows of or else an SSH server. The one that is
 // installed counts too, and like the others is kept from being the last to go.
 func pinStatus(status []byte, manager string) []byte {
-	versions := map[string]string{"launchctl": "99:1.2.0-idroid", "essential": "99:0-5-idroid"}
+	versions := map[string]string{"launchctl": "99:1.2.0-idows", "essential": "99:0-5-idows"}
 	lines := strings.Split(string(status), "\n")
 	pkg := ""
 	for i, line := range lines {
@@ -286,11 +286,11 @@ func pinStatus(status []byte, manager string) []byte {
 	return []byte(strings.Join(lines, "\n"))
 }
 
-// updateTrigger gives the held launchctl package a dpkg trigger that has idroid-installd look
+// updateTrigger gives the held launchctl package a dpkg trigger that has idows-installd look
 // at the apps when Irisin was updated, which irisind's replacement says. Irisin leaves its own
 // app out of what it registers, for the updated app to ask for as it exits; but irisind serves
 // the app only while its bundle is the package's, and here the app that asks still runs from
-// idroid-installd's copy of the one before. Until that copy is made again, Irisin can install
+// idows-installd's copy of the one before. Until that copy is made again, Irisin can install
 // nothing. dpkg itself reads the interests from triggers/File, which the bootstrap does not
 // have, so uikittools' goes there too.
 func updateTrigger(tw *tar.Writer) error {

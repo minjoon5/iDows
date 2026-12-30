@@ -13,7 +13,7 @@
 
 #include "shm.h"
 
-namespace idroid::tcp_endpoints {
+namespace idows::tcp_endpoints {
 struct Tuple {
   int32_t family;
   uint8_t state;
@@ -116,4 +116,4 @@ inline void connected(int fd) {
   }
   bucket.entries[bucket.next++ % 4] = snapshot;
 }
-}  // namespace idroid::tcp_endpoints
+}  // namespace idows::tcp_endpoints

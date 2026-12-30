@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// /dev/idroid-torch: device metadata, initial status read, request writes, fork safety,
+// /dev/idows-torch: device metadata, initial status read, request writes, fork safety,
 // and rejection of malformed requests.
 #include <errno.h>
 #include <fcntl.h>
@@ -15,7 +15,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define TORCH_DEV "/dev/idroid-torch"
+#define TORCH_DEV "/dev/idows-torch"
 #define REQ_MAGIC 0x52544449u  // 'IDTR'
 #define ST_MAGIC  0x53544449u  // 'IDTS'
 

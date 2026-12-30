@@ -14,7 +14,7 @@ import (
 
 func TestSyncPackageServices(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "private/var/jb/Library/idroid/IOKitServices")
+	dir := filepath.Join(root, "private/var/jb/Library/idows/IOKitServices")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestSyncPackageServices(t *testing.T) {
 func TestPackageServiceRestoresJobs(t *testing.T) {
 	root := t.TempDir()
 	xpc := filepath.Join(root, "System/Library/xpc")
-	manifests := filepath.Join(root, "private/var/jb/Library/idroid/IOKitServices")
+	manifests := filepath.Join(root, "private/var/jb/Library/idows/IOKitServices")
 	db := filepath.Join(root, "private/var/db/com.apple.xpc.launchd")
 	for _, d := range []string{xpc, manifests} {
 		if err := os.MkdirAll(d, 0o755); err != nil {

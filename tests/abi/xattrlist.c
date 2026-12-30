@@ -25,7 +25,7 @@ int main(void) {
   n = listxattr(name, names, sizeof names, 0);
   int found = 0;
   for (ssize_t i = 0; i < n; i += strlen(names + i) + 1) {
-    if (!strncmp(names + i, "idroid.", 7)) return 1;
+    if (!strncmp(names + i, "idows.", 6)) return 1;
     if (!strcmp(names + i, a)) found |= 1;
     if (!strcmp(names + i, b)) found |= 2;
   }

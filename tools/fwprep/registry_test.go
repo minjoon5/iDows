@@ -347,7 +347,7 @@ func TestMigrateLegacyBatteryRegistry(t *testing.T) {
 				id, _ := node.get("id")
 				props, _ := node.get("props")
 				serial, _ := props.(vDict).get("Serial")
-				if serial != vStr("IDROIDBATTERY001") || (tc.hasBattery && id != vNum(batteryID)) {
+				if serial != vStr("IDOWSBATTERY0001") || (tc.hasBattery && id != vNum(batteryID)) {
 					t.Fatalf("unexpected battery identity: id %v, serial %v", id, serial)
 				}
 			}

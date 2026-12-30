@@ -9,27 +9,27 @@
 
 // Observe the extracting thread's real lock acquisitions only in this translation
 // unit. The production futex Lock deliberately exposes no lock-state accessor.
-namespace idroid::memobj {
+namespace idows::memobj {
 namespace {
-thread_local idroid::Lock* g_test_held_lock = nullptr;
+thread_local idows::Lock* g_test_held_lock = nullptr;
 thread_local bool g_test_notify_lock = false;
-idroid::Lock* g_test_local_lock = nullptr;
+idows::Lock* g_test_local_lock = nullptr;
 std::atomic<bool> g_test_lock_attempt{false};
-static idroid::Lock& observe_lock(idroid::Lock& lock) {
+static idows::Lock& observe_lock(idows::Lock& lock) {
   if (g_test_notify_lock && &lock == g_test_local_lock)
     g_test_lock_attempt.store(true, std::memory_order_release);
   return lock;
 }
 struct Hold {
-  idroid::Hold real;
-  idroid::Lock* previous;
-  explicit Hold(idroid::Lock& lock) : real(observe_lock(lock)), previous(g_test_held_lock) {
+  idows::Hold real;
+  idows::Lock* previous;
+  explicit Hold(idows::Lock& lock) : real(observe_lock(lock)), previous(g_test_held_lock) {
     g_test_held_lock = &lock;
   }
   ~Hold() { g_test_held_lock = previous; }
 };
 }  // namespace
-}  // namespace idroid::memobj
+}  // namespace idows::memobj
 
 static void* shared_handoff_mmap(void*, size_t, int, int, int, off_t);
 #define mmap shared_handoff_mmap

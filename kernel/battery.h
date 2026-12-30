@@ -9,7 +9,7 @@
 #include <chrono>
 #include <cstdint>
 
-namespace idroid::battery {
+namespace idows::battery {
 
 // A reading, as the battery link carries it.
 struct Report {
@@ -50,4 +50,4 @@ uint64_t add_interest(uint32_t port, const uint64_t refs[8], uint64_t service_no
 void before_fork();
 void after_fork(bool child);
 
-}  // namespace idroid::battery
+}  // namespace idows::battery

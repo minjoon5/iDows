@@ -4,7 +4,7 @@ package main
 
 // IOKit services of packages (experimental; kernel/iokit_package.h has the other half).
 // A package of the rootless bootstrap publishes an IOKit service with a manifest, a
-// property list in /var/jb/Library/idroid/IOKitServices:
+// property list in /var/jb/Library/idows/IOKitServices:
 //
 //	IOClass            the service's class, by which clients match it (required)
 //	Socket             the Unix socket, under /var/jb, on which the package's daemon answers
@@ -34,8 +34,8 @@ import (
 )
 
 const (
-	packageServiceDir   = "/var/jb/Library/idroid/IOKitServices"
-	packageServicesPath = "System/Library/Caches/idroid/package-services.bin"
+	packageServiceDir   = "/var/jb/Library/idows/IOKitServices"
+	packageServicesPath = "System/Library/Caches/idows/package-services.bin"
 	// A manifest is small; so is a class's name, and a socket's path has to fit an address.
 	packageServiceMaxSize = 256 << 10
 	packageServiceMaxName = 127

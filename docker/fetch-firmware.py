@@ -45,6 +45,20 @@ DEVICES = {
             "141-08453-168.dmg.aea": 5033164800,
         },
     },
+    "MacBookAir10,1": {
+        "name": "MacBook Air (macOS 27.2.1 / 26B131)",
+        "url": (
+            "https://updates.cdn-apple.com/2026FallFCS/"
+            "c202a724-db7e-4d56-917b-110aa0226507/"
+            "UniversalMac_27.2.1_26B131_Restore.ipsw"
+        ),
+        "members": {
+            "Firmware/all_flash/DeviceTree.j313ap.im4p": 43125,
+            "141-12233-179.dmg": 32865328,
+            "141-12293-176.dmg.aea": 2415919104,
+            "141-12228-174.dmg.aea": 11274289152,
+        },
+    },
 }
 
 

@@ -4,7 +4,7 @@
 #include "../../kernel/cpu.h"
 #include "../../kernel/signals.h"
 
-namespace idroid {
+namespace idows {
 [[gnu::weak]] ThreadHost* self_thread() {
   static thread_local ThreadHost block{};
   return &block;
@@ -18,4 +18,4 @@ namespace cpu {
 [[gnu::weak]] void share(const vm::Range*, int, const uint64_t*, int) {}
 [[gnu::weak]] void changes(uint64_t, uint64_t) {}
 }  // namespace cpu
-}  // namespace idroid
+}  // namespace idows

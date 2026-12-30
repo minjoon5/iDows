@@ -17,7 +17,7 @@
 #include "../../kernel/device_id.h"
 #include "../../kernel/path.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -33,9 +33,9 @@ void logf(const char* fmt, ...) {
   va_end(ap);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -143,7 +143,7 @@ int main() {
   memcpy(wifi1, device_id::mac_wifi(), 6);
 
   struct stat st{};
-  check(stat((root1 + "/private/var/db/idroid/device-identity").c_str(), &st) == 0 && (st.st_mode & 0777) == 0644,
+  check(stat((root1 + "/private/var/db/idows/device-identity").c_str(), &st) == 0 && (st.st_mode & 0777) == 0644,
         "persisted file exists with mode 0644");
   check(stat((root1 + "/private/xarts/" + uuid1 + ".gl").c_str(), &st) == 0,
         "matching xART gigalocker created");
@@ -169,7 +169,7 @@ int main() {
 
   // 5. Unreadable existing identity file in a writable directory must be preserved (never clobbered).
   if (geteuid() != 0) {
-    std::string id_path = root1 + "/private/var/db/idroid/device-identity";
+    std::string id_path = root1 + "/private/var/db/idows/device-identity";
     check(chmod(id_path.c_str(), 0000) == 0, "chmod 0000 existing identity");
     device_id::reset_for_test();
     path::set_root(root1.c_str());
@@ -211,12 +211,12 @@ int main() {
     mkdir((ro_dir_root + "/private").c_str(), 0755);
     mkdir((ro_dir_root + "/private/var").c_str(), 0755);
     mkdir((ro_dir_root + "/private/var/db").c_str(), 0755);
-    mkdir((ro_dir_root + "/private/var/db/idroid").c_str(), 0555);
+    mkdir((ro_dir_root + "/private/var/db/idows").c_str(), 0555);
     device_id::reset_for_test();
     path::set_root(ro_dir_root.c_str());
     device_id::init(&created);
-    check(!device_id::active() && !created, "read-only idroid dir keeps identity inactive");
-    chmod((ro_dir_root + "/private/var/db/idroid").c_str(), 0755);
+    check(!device_id::active() && !created, "read-only idows dir keeps identity inactive");
+    chmod((ro_dir_root + "/private/var/db/idows").c_str(), 0755);
     std::error_code ro_ec;
     std::filesystem::remove_all(ro_dir_root, ro_ec);
   }

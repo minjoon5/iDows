@@ -53,7 +53,7 @@ static void* gated_ticket_helper(void*) {
   return ticket_helper(ticket_arg);
 }
 
-namespace idroid {
+namespace idows {
 // signals.cpp's: no thread here is being ended by thread_terminate.
 static thread_local bool ending;
 bool thread_ending() { return ending; }
@@ -85,7 +85,7 @@ void logf(const char* fmt, ...) {
 
 // What kernel/ipc.cpp uses from the rest of ikernel; this test links it with shm.cpp only.
 int g_guest_write_fail_after = -1;
-extern "C" int idroid_guest_write(void* dst, const void* src, size_t n) {
+extern "C" int idows_guest_write(void* dst, const void* src, size_t n) {
   if (g_guest_write_fail_after == 0) return -1;
   if (g_guest_write_fail_after > 0) --g_guest_write_fail_after;
   memcpy(dst, src, n);
@@ -182,9 +182,9 @@ uint64_t serve(trap::Ctx&, Kobj kind, const Request& rq, uint8_t* out, uint32_t 
   return 0;
 }
 }  // namespace mig
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -1821,7 +1821,7 @@ static void qlimit_and_send_timeout() {
     sa.remote = dp;
     sa.id = 0x5301;
     sa.buf = reinterpret_cast<uint64_t>(msg);
-    idroid::g_sig_hook = [](ThreadHost* cur) {
+    idows::g_sig_hook = [](ThreadHost* cur) {
       check(cur && __atomic_load_n(&cur->location_wait, __ATOMIC_ACQUIRE) != nullptr,
             "wait_boundary: pre-sleep hook sees published location_wait");
       __atomic_store_n(&cur->pending_sigs, 1u, __ATOMIC_RELEASE);
@@ -2338,9 +2338,9 @@ int main(int argc, char** argv) {
   ipc::eventlink_create(ends);
   check(!ipc::eventlink_associate(ends[0], ipc::kEventlinkOnWait), "associate eventlink on wait");
   uint64_t count = 0;
-  idroid::ending = true;
+  idows::ending = true;
   check(ipc::eventlink_wait(ends[0], &count, false, -1) == 37, "termination ends an eventlink wait");
-  idroid::ending = false;
+  idows::ending = false;
   check(!ipc::eventlink_signal(ends[1]) && !ipc::eventlink_wait(ends[0], &count, false, 0) && count == 1,
         "terminated waiter releases the eventlink claim");
   ipc::eventlink_destroy(ends[0]);

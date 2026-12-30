@@ -2,12 +2,14 @@
 
 # Sourced by the scripts that run a guest, on this machine (x86-64 Linux, WSL2's included).
 # Defines
-#   D       the directory holding root/ (the firmware) and logs: IDROID_LOCAL_DIR, or work/local
+#   D       the directory holding root/ (the firmware) and logs: IDOWS_LOCAL_DIR, or work/local
 #   IK      ikernel there
 #   dput LOCAL REMOTE   puts a program in place whole, only where the one there differs (a
 #                       process running the old one keeps it)
-#   dkill               ends every process that runs this directory's ikernel
-D="${IDROID_LOCAL_DIR:-$(pwd)/work/local}"
+#   dkill               ends every process that runs this directory's ikernel, but for one that writes
+#                       what was translated to a file (kernel/cpu.cpp), which ends by itself
+#   dwritten            waits for that one, a minute at most
+D="${IDOWS_LOCAL_DIR:-$(pwd)/work/local}"
 mkdir -p "$D"
 D="$(cd "$D" && pwd)"
 IK=$D/ikernel
@@ -26,21 +28,35 @@ dkill() {
     for p in $(ps -o pid= -u "$(id -u)"); do
       for t in /proc/"$p"/task/*; do
         case "$(readlink "$t/exe" 2>/dev/null)" in
-          "$IK"|"$IK (deleted)") kill -9 "$p" 2>/dev/null || true; n=$((n + 1)); break ;;
+          "$IK"|"$IK (deleted)")
+            [ "$(cat "$t/comm" 2>/dev/null)" != translations ] || break
+            kill -9 "$p" 2>/dev/null || true; n=$((n + 1)); break ;;
         esac
       done
     done
   done
 }
 
+dwritten() {
+  i=0
+  while [ $i -lt 120 ]; do
+    p=$(pgrep -u "$(id -u)" -x translations) || return 0
+    for w in $p; do
+      case "$(readlink "/proc/$w/exe" 2>/dev/null)" in "$IK"|"$IK (deleted)") i=$((i + 1)); sleep 0.5; continue 2 ;; esac
+    done
+    return 0
+  done
+  for w in $p; do kill -9 "$w" 2>/dev/null || true; done
+}
+
 # Scans ikernel CLI options up to the guest executable and sets:
-#   IDROID_ISLAND_FILL     "1" when the last --dynamic-island is "always", else ""
-#   IDROID_ISLAND_SCRATCH  "1" when --scratch is given (leave shared root plist alone)
-#   IDROID_ISLAND_PACKAGES    "1" when --packages is given
+#   IDOWS_ISLAND_FILL     "1" when the last --dynamic-island is "always", else ""
+#   IDOWS_ISLAND_SCRATCH  "1" when --scratch is given (leave shared root plist alone)
+#   IDOWS_ISLAND_PACKAGES    "1" when --packages is given
 resolve_island_fill() {
-  IDROID_ISLAND_FILL=""
-  IDROID_ISLAND_SCRATCH=""
-  IDROID_ISLAND_PACKAGES=""
+  IDOWS_ISLAND_FILL=""
+  IDOWS_ISLAND_SCRATCH=""
+  IDOWS_ISLAND_PACKAGES=""
   while [ $# -gt 0 ]; do
     opt=$1
     case "$opt" in
@@ -49,7 +65,7 @@ resolve_island_fill() {
     esac
     case "$opt" in
       --packages)
-        IDROID_ISLAND_PACKAGES=1
+        IDOWS_ISLAND_PACKAGES=1
         ;;
       --direct-lookup|--carplay|--carplay-bluetooth|--home-cores|--adaptive-phase|--no-frame-pace|--tweaks|--no-qos-nice)
         ;;
@@ -59,12 +75,12 @@ resolve_island_fill() {
         ;;
       --dynamic-island)
         [ $# -gt 0 ] || break
-        if [ "$1" = "always" ]; then IDROID_ISLAND_FILL=1; else IDROID_ISLAND_FILL=""; fi
+        if [ "$1" = "always" ]; then IDOWS_ISLAND_FILL=1; else IDOWS_ISLAND_FILL=""; fi
         shift
         ;;
       --scratch)
         [ $# -gt 0 ] || break
-        IDROID_ISLAND_SCRATCH=1
+        IDOWS_ISLAND_SCRATCH=1
         shift
         ;;
       *)

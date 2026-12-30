@@ -2331,10 +2331,10 @@ void test_guest_cold_launch_boost() {
               std::binary_search(fake.set_to.back().begin(), fake.set_to.back().end(), 600),
           "cold-launching app joins guest ADPF session immediately without waiting for next frame");
     check(fake.workload_increases.size() == 2 &&
-              fake.workload_increases[0].name == "idroid-launch" &&
+              fake.workload_increases[0].name == "idows-launch" &&
               fake.workload_increases[0].cpu && fake.workload_increases[0].gpu &&
-              fake.workload_increases[1].name == "idroid-launch",
-          "cold launch fires idroid-launch workload increase on both guest and host sessions");
+              fake.workload_increases[1].name == "idows-launch",
+          "cold launch fires idows-launch workload increase on both guest and host sessions");
     check(fake.reports.size() == 1 && fake.reports.back() == target * 2,
           "cold launch immediately reports boosted duration to guest session");
 

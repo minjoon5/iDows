@@ -101,7 +101,7 @@ static long test_syscall(long number, ...) {
   abort();
 }
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char*, ...) {}
 static int g_mock_internal_fd = -1;
@@ -135,9 +135,9 @@ int close_guest_slot(int fd) { return ::close(fd); }
 ''' + reconcile_block + r'''
 #undef syscall
 }  // namespace trap
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static void check(bool ok, const char* msg) {
   if (!ok) {

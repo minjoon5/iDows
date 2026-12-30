@@ -6,7 +6,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::kcdata {
+namespace idows::kcdata {
 
 struct CrashInfo {
   int32_t darwin_sig = 0;
@@ -43,4 +43,4 @@ void port_gone(uint64_t slot);
 // Safe to call from a fatal signal handler (no heap allocation).
 bool report_crash(const CrashInfo& info);
 
-}  // namespace idroid::kcdata
+}  // namespace idows::kcdata

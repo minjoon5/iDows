@@ -3,7 +3,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::commpage {
+namespace idows::commpage {
 // Maps and fills both commpages. Call after vm::reserve_all().
 void install();
 // mach_timebase_info: ticks * numer / denom = nanoseconds.
@@ -40,4 +40,4 @@ void quiescent_tick();
 // The host's clock ikernel measures with, and its ticks per second.
 uint64_t host_ticks();
 uint64_t host_frequency();
-}  // namespace idroid::commpage
+}  // namespace idows::commpage

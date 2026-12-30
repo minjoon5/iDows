@@ -7,7 +7,7 @@
 #include <initializer_list>
 #include "../../kernel/qos_nice.h"
 
-namespace qn = idroid::qos_nice;
+namespace qn = idows::qos_nice;
 namespace {
 int failures = 0;
 void check(bool ok, const char* what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); failures += !ok; }

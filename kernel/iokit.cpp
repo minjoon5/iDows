@@ -63,9 +63,9 @@
 #include "vm.h"
 #include "wifi.h"
 
-namespace idroid { extern char g_exe_path[1024]; }
+namespace idows { extern char g_exe_path[1024]; }
 
-namespace idroid::iokit {
+namespace idows::iokit {
 
 // Optional CLI override for the built-in panel geometry (--panel WxH[@PPI]); 0 falls back to identity::get().
 uint32_t g_panel_width = 0;
@@ -657,7 +657,7 @@ bool published(const Node& n) {
   if (!n.planes) return false;
   // The registry outlives gpu-host. A restarted cameracaptured would otherwise
   // match the bridge again and abort building its Metal preview graph (#4886).
-  if (n.cls == "AppleCamera" && n.name == "iDroidCamera" && !gpu::has_host()) return false;
+  if (n.cls == "AppleCamera" && n.name == "iDowsCamera" && !gpu::has_host()) return false;
   if (!n.hotplug()) return true;
   shm::Hold hold(g_inputs->lock);
   return g_inputs->device(n).flags & 1;
@@ -703,7 +703,7 @@ int add_node(const Value& v, int parent) {
       // accelerator for cameracaptured, announcing the camera makes the
       // service abort repeatedly ("Output can't be nil", #1672).
       const Value* name = c.get("name");
-      if (name && name->s == "iDroidCamera") {
+      if (name && name->s == "iDowsCamera") {
         const Value* cls = c.get("class");
         if (cls && cls->s == "AppleCamera" &&
             (!gpu::present() || gpu::kept_from("cameracaptured"))) continue;
@@ -806,7 +806,7 @@ bool accepting(const std::string& cls);
 void add_package_services() {
   if (!proc::g_packages_enabled) return;
   char hp[path::kMax];
-  if (path::resolve("/System/Library/Caches/idroid/package-services.bin", true, hp) != 0) return;
+  if (path::resolve("/System/Library/Caches/idows/package-services.bin", true, hp) != 0) return;
   int fd = open(hp, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return;
   std::vector<uint8_t> buf;
@@ -1063,7 +1063,7 @@ void add_network_stack() {
 
       int ctl_idx = static_cast<int>(g_nodes.size());
       Node ctl;
-      ctl.name = "iDroidWLANController";
+      ctl.name = "iDowsWLANController";
       ctl.cls = "IO80211Controller";
       ctl.chain = {"IO80211Controller", "IOEthernetController", "IONetworkController",
                    "IOService", "IORegistryEntry", "OSObject"};
@@ -1110,7 +1110,7 @@ void add_network_stack() {
     const uint8_t* en0_mac = device_id::mac_wifi();
     int bus_idx = static_cast<int>(g_nodes.size());
     Node bus;
-    bus.name = "idroid-net";
+    bus.name = "idows-net";
     bus.cls = "IOService";
     bus.chain = {"IOService", "IORegistryEntry", "OSObject"};
     bus.id = ++top;
@@ -1633,7 +1633,7 @@ void load() {
   // Another thread goes by g_loaded alone, so it is set when every node is there.
   struct Done { ~Done() { g_loaded.store(true, std::memory_order_release); } } done;
   char hp[path::kMax];
-  path::resolve("/System/Library/Caches/idroid/registry.bin", true, hp);
+  path::resolve("/System/Library/Caches/idows/registry.bin", true, hp);
   int fd = open(hp, O_RDONLY | O_CLOEXEC);
   if (fd < 0) {
     logf("ikernel: no IOKit registry at %s", hp);
@@ -1863,8 +1863,8 @@ void pad_properties(const hostlink::DeviceInfo& info, const PadSettings& setting
     text("JoyConControllerType", "Pro Controller");
     text("JoyConInputMode", "STANDARD-FULL");
   }
-  set_prop(props, "iDroidGamepadFlags", make_num(info.flags, 32));
-  if (info.flags & kPadRGB) set_prop(props, "iDroidGamepadColor", make_num(std::max(0, settings.color), 32));
+  set_prop(props, "iDowsGamepadFlags", make_num(info.flags, 32));
+  if (info.flags & kPadRGB) set_prop(props, "iDowsGamepadColor", make_num(std::max(0, settings.color), 32));
   auto element = [](unsigned page, unsigned usage) {
     Value e;
     set_prop(e, "UsagePage", make_num(page));
@@ -1877,7 +1877,7 @@ void pad_properties(const hostlink::DeviceInfo& info, const PadSettings& setting
         for (unsigned u = 13; u <= 16; ++u) list.arr.push_back(element(9, u));
   }
   if (info.flags & (kPadAccel | kPadGyro)) {
-    set_prop(props, "iDroidGamepadMotion", make_num(settings.motion, 32));
+    set_prop(props, "iDowsGamepadMotion", make_num(settings.motion, 32));
     auto sensor = [&](const char* key, unsigned first) {
       Value collection, axes;
       axes.t = Value::kArray;
@@ -2065,7 +2065,7 @@ uint64_t read_gpu_utilization(bool allow_sample) {
 // HomeView has one extra, directory-backed User volume. newfs_apfs and
 // usermanagerd run in separate processes. Store its name on the root directory
 // so it survives a reboot but is removed with the installed system.
-constexpr char kUserLabel[] = "user.idroid.apfs-guest";
+constexpr char kUserLabel[] = "user.idows.apfs-guest";
 constexpr uint32_t kUserVolume = 7;
 
 bool persona_label(const char* s) {
@@ -4742,11 +4742,11 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
   if (int slot = g_nodes[node].gamepad; slot >= 0) {
     std::lock_guard<std::mutex> hold(g_hid_lock);
     if (!current_input(g_nodes[node], generation)) return;
-    if (const Value* motor = v.get("iDroidGamepadMotor"); motor && motor->t == Value::kNumber) {
+    if (const Value* motor = v.get("iDowsGamepadMotor"); motor && motor->t == Value::kNumber) {
       hostlink::gamepad_motor(slot, motor->num);
       return;
     }
-    if (const Value* rgb = v.get("iDroidGamepadColor"); rgb && rgb->t == Value::kNumber) {
+    if (const Value* rgb = v.get("iDowsGamepadColor"); rgb && rgb->t == Value::kNumber) {
       shm::Hold guard(g_inputs->lock);
       if (g_inputs->gamepads[slot].flags & kPadRGB) {
         auto& color = g_inputs->settings[slot].color;
@@ -4755,7 +4755,7 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
       }
       return;
     }
-    if (const Value* motion = v.get("iDroidGamepadMotion"); motion && motion->t == Value::kNumber) {
+    if (const Value* motion = v.get("iDowsGamepadMotion"); motion && motion->t == Value::kNumber) {
       shm::Hold guard(g_inputs->lock);
       if (g_inputs->gamepads[slot].flags & (kPadAccel | kPadGyro)) {
         g_inputs->settings[slot].motion = motion->num != 0;
@@ -5400,12 +5400,36 @@ void panel_key(uint32_t key, bool down) {
   }
 }
 
+void key_from_host(const hostlink::Input& in) {
+  const uint32_t page = in.a >> 16, usage = in.a & 0xffff;
+  // Track the keyboard and consumer ranges sent by panel clients. Keep repeated
+  // downs, but don't release a key still held on another connection.
+  if ((page == kUsagePageKeyboard && usage <= 0xff) ||
+      (page == kUsagePageConsumer && usage <= 0x3ff)) {
+    if (in.b) {
+      g_key_sources[in.a].insert(in.source);
+    } else if (auto it = g_key_sources.find(in.a); it != g_key_sources.end()) {
+      it->second.erase(in.source);
+      if (!it->second.empty()) return;
+      g_key_sources.erase(it);
+    }
+  }
+  panel_key(in.a, in.b != 0);
+}
+
 void input_from_host(const hostlink::Input& in) {
   std::lock_guard<std::mutex> hold(g_hid_lock);
   if (in.kind == hostlink::Input::kKeyboard) return hotplug_device(g_keyboards[in.slot], in.source, in.device);
   if (in.kind == hostlink::Input::kKeyboardKey) {
-    if (valid_key(in.a)) submit_report(g_keyboards[in.slot], in);
-    return;
+    if (!valid_key(in.a)) return;
+    if (g_keyboards[in.slot].node >= 0) return submit_report(g_keyboards[in.slot], in);
+    // A Mac has no slots for keyboards (add_devices): its built-in one types what the host's does,
+    // and macOS makes the repeats, as of any keyboard.
+    if (const auto it = g_key_sources.find(in.a); in.b && it != g_key_sources.end() && it->second.count(in.source))
+      return;
+    hostlink::Input key = in;
+    key.kind = hostlink::Input::kKey;
+    return key_from_host(key);
   }
   if (in.kind == hostlink::Input::kMouseDevice) return hotplug_device(g_mice[in.slot], in.source, in.device);
   if (in.kind == hostlink::Input::kGamepadDevice) return hotplug_device(g_gamepads[in.slot], in.source, in.device, in.a);
@@ -5664,20 +5688,7 @@ void input_from_host(const hostlink::Input& in) {
         enqueue_key(*d, kUsagePageTelephony, kUsageRinger, g_ringer_on);
     }
   } else if (in.kind == hostlink::Input::kKey) {
-    const uint32_t page = in.a >> 16, usage = in.a & 0xffff;
-    // Track the keyboard and consumer ranges sent by panel clients. Keep repeated
-    // downs, but don't release a key still held on another connection.
-    if ((page == kUsagePageKeyboard && usage <= 0xff) ||
-        (page == kUsagePageConsumer && usage <= 0x3ff)) {
-      if (in.b) {
-        g_key_sources[in.a].insert(in.source);
-      } else if (auto it = g_key_sources.find(in.a); it != g_key_sources.end()) {
-        it->second.erase(in.source);
-        if (!it->second.empty()) return;
-        g_key_sources.erase(it);
-      }
-    }
-    panel_key(in.a, in.b != 0);
+    key_from_host(in);
   } else if (in.kind == hostlink::Input::kPointer) {
     if (HidService* p = pointer_service()) {
       // A mouse slot (an iPhone's or an iPad's, a pen's own included) takes the report once its
@@ -8006,4 +8017,4 @@ void init() {
   g_latest_compass_motion = shm::make<LatestCompassMotion>();
 }
 
-}  // namespace idroid::iokit
+}  // namespace idows::iokit

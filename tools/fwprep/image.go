@@ -21,7 +21,7 @@ import (
 	"github.com/blacktop/go-apfs/types"
 	"golang.org/x/sys/unix"
 
-	"idroid/tools/fwprep/aea"
+	"idows/tools/fwprep/aea"
 )
 
 // image is an APFS image open for reading: a plain one, an AEA archive of one
@@ -554,7 +554,7 @@ func (e *extractor) file(r volumeReader, buf []byte, id uint64, path string) err
 		var owner [8]byte
 		binary.LittleEndian.PutUint32(owner[0:4], f.UID)
 		binary.LittleEndian.PutUint32(owner[4:8], f.GID)
-		if err := unix.Setxattr(path, "user.idroid.owner", owner[:], 0); err != nil {
+		if err := unix.Setxattr(path, "user.idows.owner", owner[:], 0); err != nil {
 			return fmt.Errorf("set set-id owner xattr %s: %w", path, err)
 		}
 	}
@@ -564,7 +564,7 @@ func (e *extractor) file(r volumeReader, buf []byte, id uint64, path string) err
 
 // applyMeta gives an unpacked file or folder its extended attributes (as ikernel keeps a
 // guest's: user.NAME) and, where the host's mode has more bits than the guest's, the guest's
-// in user.idroid.mode (darwin.cpp set_guest_mode).
+// in user.idows.mode (darwin.cpp set_guest_mode).
 func (e *extractor) applyMeta(r volumeReader, id uint64, path string, m fs.FileMode, dir bool) {
 	if mr, ok := r.(metaReader); ok {
 		if list, err := mr.Xattrs(id, hfsMaxAttr); err == nil {
@@ -595,7 +595,7 @@ func (e *extractor) applyMeta(r volumeReader, id uint64, path string, m fs.FileM
 	if host != guest {
 		var b [2]byte
 		binary.LittleEndian.PutUint16(b[:], uint16(guest))
-		unix.Setxattr(path, "user.idroid.mode", b[:], 0)
+		unix.Setxattr(path, "user.idows.mode", b[:], 0)
 	}
 }
 

@@ -21,7 +21,7 @@
 
 #include "../../kernel/log.h"
 
-using namespace idroid;
+using namespace idows;
 
 static int checks = 0;
 static int failures = 0;
@@ -140,7 +140,7 @@ static void test_log_init_and_is_log_file() {
   check(is_log_file(-1, p1), "is_log_file matches log file by path");
   check(!is_log_file(fd2, nullptr), "is_log_file rejects different file by fd");
   check(!is_log_file(-1, p2), "is_log_file rejects different file by path");
-  check(!is_log_file(-1, "/nonexistent/idroid-logtest-missing"), "is_log_file returns false for missing path");
+  check(!is_log_file(-1, "/nonexistent/idows-logtest-missing"), "is_log_file returns false for missing path");
 
   // Non-regular stderr (pipe) makes is_log_file return false and still receives logf() output.
   int pfd[2];

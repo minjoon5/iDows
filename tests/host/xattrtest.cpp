@@ -27,7 +27,7 @@
 #include "../../kernel/darwin.h"
 #include "../../kernel/path.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -44,9 +44,9 @@ void logf(const char* fmt, ...) {
   fputc(10, stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -256,8 +256,8 @@ int main() {
   // chowns is recorded all the same, so it keeps its owner when it moves out of the home.
   char users[512], home[512], doc_in_home[512], shared[512];
   snprintf(users, sizeof users, "%s/Users", dir);
-  snprintf(home, sizeof home, "%s/Users/darwin", dir);
-  snprintf(doc_in_home, sizeof doc_in_home, "%s/Users/darwin/notes.txt", dir);
+  snprintf(home, sizeof home, "%s/Users/kimmi", dir);
+  snprintf(doc_in_home, sizeof doc_in_home, "%s/Users/kimmi/notes.txt", dir);
   snprintf(shared, sizeof shared, "%s/Users/Shared", dir);
   mkdir(users, 0755);
   mkdir(home, 0750);
@@ -269,7 +269,7 @@ int main() {
     darwin::apply_guest_mode(s, fd >= 0 ? nullptr : path, fd, false);
     return darwin::Owner{s.st_uid, s.st_gid};
   };
-  auto recorded = [](const char* path) { return lgetxattr(path, "user.idroid.owner", nullptr, 0) >= 0; };
+  auto recorded = [](const char* path) { return lgetxattr(path, "user.idows.owner", nullptr, 0) >= 0; };
   darwin::Owner o = owner_of(home, -1);
   check(o.uid == 501 && o.gid == 20 && !recorded(home), "a Mac home folder defaults to darwin:staff (501:20)");
   o = owner_of(doc_in_home, -1);
@@ -492,7 +492,7 @@ int main() {
   check(darwin::set_owner(mobile_file, -1, 501, 20, false) == 0 && recorded(mobile_file) &&
             owner_of(mobile_file, -1).gid == 20,
         "iOS 501:20 is recorded and read back");
-  lremovexattr(doc_in_home, "user.idroid.owner");
+  lremovexattr(doc_in_home, "user.idows.owner");
   o = owner_of(doc_in_home, -1);
   check(o.uid == 501 && o.gid == 501, "a /Users file with no record outside a Mac guest is 501:501");
   char mobile_made[512];
@@ -551,13 +551,13 @@ int main() {
   close(open(app2, O_CREAT | O_RDWR, 0644));
   int64_t raw[2];
   check(darwin::set_guest_crtime(app2, -1, 1600000002, 0) == 0 &&
-            getxattr(app2, "user.idroid.crtime", raw, sizeof raw) < 0,
+            getxattr(app2, "user.idows.crtime", raw, sizeof raw) < 0,
         "no creation time written under /Applications on iOS");
   int a2fd = open(app2, O_PATH);
   char a2proc[64];
   snprintf(a2proc, sizeof a2proc, "/proc/self/fd/%d", a2fd);
   check(a2fd >= 0 && darwin::set_guest_crtime(a2proc, -1, 1600000003, 0) == 0 &&
-            getxattr(app2, "user.idroid.crtime", raw, sizeof raw) < 0,
+            getxattr(app2, "user.idows.crtime", raw, sizeof raw) < 0,
         "no creation time written under /Applications on iOS through /proc/self/fd");
   if (a2fd >= 0) close(a2fd);
   unlink(app2);

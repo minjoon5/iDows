@@ -9,7 +9,7 @@
 
 #include "shm.h"
 
-namespace idroid::cellular {
+namespace idows::cellular {
 namespace {
 
 struct Shared {
@@ -61,4 +61,4 @@ bool wait(uint32_t seen, int timeout_ms, Report* out, uint32_t* generation) {
   return true;
 }
 
-}  // namespace idroid::cellular
+}  // namespace idows::cellular

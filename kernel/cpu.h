@@ -10,14 +10,14 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace idroid {
+namespace idows {
 struct ThreadHost;
 namespace vm {
 struct Range;
 }
 }
 
-namespace idroid::cpu {
+namespace idows::cpu {
 
 struct Cpu;
 
@@ -69,4 +69,4 @@ void keep_translations(uint64_t cache);
 void before_fork();
 void after_fork(bool child);
 
-}  // namespace idroid::cpu
+}  // namespace idows::cpu

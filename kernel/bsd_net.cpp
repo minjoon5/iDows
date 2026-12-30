@@ -57,9 +57,9 @@
 #include "trap.h"
 #include "vm.h"
 
-namespace idroid { extern char g_exe_path[1024]; }
+namespace idows { extern char g_exe_path[1024]; }
 
-namespace idroid::trap {
+namespace idows::trap {
 bool net_route_fd(int fd);
 bool net_lo_reconnect(int fd);
 bool net_ctl_fd(int fd);
@@ -102,8 +102,8 @@ NetworkRoute network_route() {
 }
 
 namespace {
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows::gen;
+namespace d = idows::darwin;
 
 Sys host(long r) { return r < 0 ? Sys::fail(d::err(errno)) : Sys::ok(static_cast<uint64_t>(r)); }
 
@@ -1935,7 +1935,7 @@ struct Address {
   sockaddr_storage storage{};
   socklen_t len = sizeof storage;
   int dir = -1;  // a local address's directory, where its host path is too long (read_local)
-  std::string daemon_host_path;  // host-side socket path outside guest root for idroid-daemon
+  std::string daemon_host_path;  // host-side socket path outside guest root for idows-daemon
 
   LoDir lo_dir;
   Address() = default;
@@ -2001,18 +2001,18 @@ struct Address {
     char ignored[path::kMax], resolved[path::kMax];
     if (int e = path::resolve(name, !for_bind, ignored, resolved)) return e;
     std::string host;
-    if (strcmp(resolved, "/private/var/idroid/daemon.sock") == 0) {
-      // Keep the privileged idroid-daemon control socket outside the mounted guest root
+    if (strcmp(resolved, "/private/var/idows/daemon.sock") == 0) {
+      // Keep the privileged idows-daemon control socket outside the mounted guest root
       // so sandboxed guest apps sharing the host Linux UID cannot connect to it directly.
-      if (!for_bind || strcmp(g_exe_path, "/usr/libexec/idroid-daemon") != 0) return d::EACCES_;
+      if (!for_bind || strcmp(g_exe_path, "/usr/libexec/idows-daemon") != 0) return d::EACCES_;
       std::string_view root(path::root(), path::root_len());
       size_t rslash = root.rfind('/');
       if (rslash != std::string_view::npos && rslash > 0) {
         host.assign(root.data(), rslash);
-        host += "/idroid-daemon.sock";
+        host += "/idows-daemon.sock";
       } else {
         host.assign(root.data(), root.size());
-        host += "/../idroid-daemon.sock";
+        host += "/../idows-daemon.sock";
       }
       daemon_host_path = host;
       unlink(host.c_str());
@@ -2088,13 +2088,13 @@ struct Address {
     std::string daemon_host;
     if (size_t rslash = root.rfind('/'); rslash != std::string_view::npos && rslash > 0) {
       daemon_host.assign(root.data(), rslash);
-      daemon_host += "/idroid-daemon.sock";
+      daemon_host += "/idows-daemon.sock";
     } else {
       daemon_host.assign(root.data(), root.size());
-      daemon_host += "/../idroid-daemon.sock";
+      daemon_host += "/../idows-daemon.sock";
     }
     if (!host.empty() && host == daemon_host) {
-      static constexpr std::string_view kDaemonGuest = "/private/var/idroid/daemon.sock";
+      static constexpr std::string_view kDaemonGuest = "/private/var/idows/daemon.sock";
       memcpy(out + 2, kDaemonGuest.data(), kDaemonGuest.size());
       n = static_cast<uint32_t>(2 + kDaemonGuest.size() + 1);
     } else if (!host.empty() && host.starts_with(root) &&
@@ -4135,7 +4135,7 @@ Sys local_peer_option(int fd, int opt, const uint64_t* a, bool get) {
     return Sys::fail(d::err(errno));
   if (peer.pid <= 0) return Sys::fail(d::ENOTCONN_);
   proc::PeerIdentity id{};
-  // ESRCH is how iDroid's guest/panel/mac-input.c knows the panel from a guest process.
+  // ESRCH is how upstream's guest/panel/mac-input.c knows the panel from a guest process.
   if (!proc::peer_identity_of_host_pid(peer.pid, &id) || id.pid <= 0)
     return Sys::fail(runs_outside_guest(peer.pid) ? d::ESRCH_ : d::ENOTCONN_);
   if (id.exited && opt != kLocalPeerCred) return Sys::fail(d::ENOTCONN_);
@@ -6390,4 +6390,4 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
     default: return false;
   }
 }
-}  // namespace idroid::trap
+}  // namespace idows::trap

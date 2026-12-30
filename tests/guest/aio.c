@@ -28,7 +28,7 @@ static void init_cb(struct aiocb* cb, int fd, off_t off, void* buf, size_t n) {
 }
 
 int main(void) {
-  char path[] = "/tmp/idroid-aio-XXXXXX";
+  char path[] = "/tmp/idows-aio-XXXXXX";
   int fd = mkstemp(path);
   assert(fd >= 0);
 

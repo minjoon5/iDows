@@ -6,7 +6,7 @@ name: Windows setup
 
 on:
   push:
-    paths: ['.github/workflows/windows.yml', 'windows/**', 'scripts/root.sh', 'scripts/launch.sh']
+    paths: ['.github/workflows/windows.yml', 'windows/**', 'scripts/root.sh', 'scripts/launch.sh', 'scripts/radio.*']
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,13 @@ jobs:
           wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'whoami; . scripts/root.sh; as_root id -un; as_root mkdir -p /mnt/idows; as_root mount -t virtiofs wslg /mnt/idows -o dax; mountpoint /mnt/idows; ls -l scripts/launch.sh'
           wsl.exe -d iDows -e whoami
           exit 0
+      - name: The radios
+        shell: pwsh
+        run: |
+          # (the runner has none, so what counts is that Windows' part is built from WSL, runs and is heard)
+          $r = wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'mkdir -p /tmp/home; IDOWS_LOCAL_DIR=/tmp/home timeout 40 scripts/radio.sh 2>&1; ls -l build/windows /tmp/home'
+          $r
+          if (-not ($r -match 'Bluetooth: off')) { exit 1 }
       - name: The shortcut
         shell: pwsh
         run: |

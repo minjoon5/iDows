@@ -5,7 +5,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::loader {
+namespace idows::loader {
 
 struct SharedCache {
   uint64_t base = 0;   // mapped address of the first subcache header
@@ -64,4 +64,4 @@ void stop_cache_prefetch();
 uint64_t build_stack(const Image& exe, const char* guest_path, int argc, const char* const* argv,
                      const char* const* envp, uint64_t* stack_lo, uint64_t* stack_hi, uint32_t main_thread_port);
 
-}  // namespace idroid::loader
+}  // namespace idows::loader

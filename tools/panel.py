@@ -15,7 +15,7 @@
   tools/panel.py rec swipe ... save DIR 5  # every 5th frame presented during the actions
   tools/panel.py listen out.wav [seconds]  # the speaker (the audio link, port 27043), for 5 s
 
-IDROID_PANEL_PORT sets the panel port (default 27042). The audio link uses the next port.
+IDOWS_PANEL_PORT sets the panel port (default 27042). The audio link uses the next port.
 A system scripts/boot.sh started serves the link on TCP. The app's serves it on a private
 socket only, and on TCP too with `--panel-port 27042` in its files/ikernel.args.
 
@@ -159,13 +159,13 @@ def touch(s, phase, x, y, finger=0):
 
 def panel_port():
     """The panel port, or a message saying which setting cannot be one."""
-    value = os.environ.get("IDROID_PANEL_PORT", "27042")
+    value = os.environ.get("IDOWS_PANEL_PORT", "27042")
     try:
         port = int(value)
     except ValueError:
-        sys.exit(f"IDROID_PANEL_PORT={value!r}: not a port number")
+        sys.exit(f"IDOWS_PANEL_PORT={value!r}: not a port number")
     if not 1 <= port <= 65535:
-        sys.exit(f"IDROID_PANEL_PORT={value}: not a port number")
+        sys.exit(f"IDOWS_PANEL_PORT={value}: not a port number")
     return port
 
 

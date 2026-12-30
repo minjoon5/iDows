@@ -113,10 +113,10 @@ func TestCameraBridgeGeometricCorrection(t *testing.T) {
 									_, present := d[key]
 									equal(name+" "+key+" present", present, false)
 								}
-								equal(name+" optics", d["iDroidLensProperties"], map[string]any{"PixelSize": *lens.PixelSize, "FocalLength": *lens.FocalLength, "LensFNumber": *lens.LensFNumber})
+								equal(name+" optics", d["iDowsLensProperties"], map[string]any{"PixelSize": *lens.PixelSize, "FocalLength": *lens.FocalLength, "LensFNumber": *lens.LensFNumber})
 								equal(name+" autofocus", d["hasAutoFocus"], *lens.HasAutoFocus)
-								equal(name+" stream", d["iDroidStream"], map[string]uint64{"Back Camera": 5, ultraWideCamera: 6, "Front Camera": 7}[name])
-								equal(name+" port", d["iDroidPortType"], map[string]string{"Back Camera": "PortTypeBack", ultraWideCamera: "PortTypeBackSuperWide", "Front Camera": "PortTypeFront"}[name])
+								equal(name+" stream", d["iDowsStream"], map[string]uint64{"Back Camera": 5, ultraWideCamera: 6, "Front Camera": 7}[name])
+								equal(name+" port", d["iDowsPortType"], map[string]string{"Back Camera": "PortTypeBack", ultraWideCamera: "PortTypeBackSuperWide", "Front Camera": "PortTypeFront"}[name])
 								multi := d["MultiStream"].(map[string]any)
 								ps := multi["AVCaptureSessionPresets"].(map[string]any)
 								equal(name+" preset names", len(ps), len(presets))

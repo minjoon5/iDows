@@ -10,7 +10,7 @@
 #pragma once
 #include <cstdint>
 
-namespace idroid::simd {
+namespace idows::simd {
 
 struct State {
   uint64_t* x;        // x0 to x30
@@ -26,4 +26,4 @@ using Instruction = void (*)(State&, uint32_t insn);
 // environment.
 Instruction find(uint32_t insn);
 
-}  // namespace idroid::simd
+}  // namespace idows::simd

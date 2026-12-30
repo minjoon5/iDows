@@ -30,7 +30,7 @@
 #include "acm.h"
 #include "aks_crypto.h"
 
-namespace idroid::acm {
+namespace idows::acm {
 
 // A binary property list, read in place. Every offset is checked: the files are the guest's.
 class Bplist {
@@ -325,4 +325,4 @@ class Contexts {
   std::vector<Context> contexts_;
 };
 
-}  // namespace idroid::acm
+}  // namespace idows::acm

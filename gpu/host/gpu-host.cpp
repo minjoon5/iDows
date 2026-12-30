@@ -194,7 +194,7 @@ void install() {
 
 namespace {
 
-using namespace idroid;
+using namespace idows;
 
 constexpr int32_t kIOReturnSuccess = 0;
 constexpr int32_t kIOReturnInternalError = static_cast<int32_t>(0xE00002BC);
@@ -478,7 +478,7 @@ class Host {
 #ifdef IDOWS_DEVICE_ON_WINDOWS
       ram_fd_ = bridge::surface_ram(surface_ram_bytes, &at);
 #else
-      ram_fd_ = static_cast<int>(syscall(SYS_memfd_create, "idroid-surfaces", MFD_CLOEXEC));
+      ram_fd_ = static_cast<int>(syscall(SYS_memfd_create, "idows-surfaces", MFD_CLOEXEC));
       if (ram_fd_ >= 0 && ftruncate(ram_fd_, static_cast<off_t>(surface_ram_bytes)) == 0)
         at = mmap(nullptr, surface_ram_bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_NORESERVE, ram_fd_, 0);
 #endif
@@ -605,13 +605,13 @@ class Host {
     MemWarm::SurfaceProvider surface_provider{};
     surface_provider.ctx = this;
     surface_provider.snapshot = [](void* ctx, int* fd, uint64_t* base, uint64_t* size,
-                                   std::vector<idroid::swap_warm::MemfdRange>* out) {
+                                   std::vector<idows::swap_warm::MemfdRange>* out) {
       return static_cast<Host*>(ctx)->snapshot_live_surfaces(fd, base, size, out);
     };
-    surface_provider.pin = [](const idroid::swap_warm::MemfdRange& r, void* ctx) {
+    surface_provider.pin = [](const idows::swap_warm::MemfdRange& r, void* ctx) {
       return static_cast<Host*>(ctx)->pin_surface_for_warm(r.id, r.serial);
     };
-    surface_provider.unpin = [](const idroid::swap_warm::MemfdRange& r, void* ctx) {
+    surface_provider.unpin = [](const idows::swap_warm::MemfdRange& r, void* ctx) {
       static_cast<Host*>(ctx)->unpin_surface_for_warm(r.id, r.serial);
     };
     warm_.set_surface_provider(surface_provider);
@@ -954,7 +954,7 @@ class Host {
           const bool with_watch = (rq.op == gpulink::kAttachShmRpcWatch);
           const size_t map_bytes =
               with_watch ? sizeof(gpulink::ShmRpcWatch) : sizeof(gpulink::ShmRpc);
-          const int rpc_fd = static_cast<int>(syscall(SYS_memfd_create, "idroid-gpu-rpc", MFD_CLOEXEC));
+          const int rpc_fd = static_cast<int>(syscall(SYS_memfd_create, "idows-gpu-rpc", MFD_CLOEXEC));
           void* mapped = MAP_FAILED;
           if (rpc_fd >= 0 && ftruncate(rpc_fd, static_cast<off_t>(map_bytes)) == 0) {
             mapped = mmap(nullptr, map_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, rpc_fd, 0);
@@ -5004,7 +5004,7 @@ class Host {
   uint64_t display_consumed_ = 0;              // the service thread's count of that ring
 
   bool snapshot_live_surfaces(int* fd, uint64_t* base, uint64_t* size,
-                              std::vector<idroid::swap_warm::MemfdRange>* out) {
+                              std::vector<idows::swap_warm::MemfdRange>* out) {
     if (!surfaces_in_place_ || ram_fd_ < 0 || !ram_base_ || !ram_size_ || !out) return false;
     *fd = ram_fd_;
     *base = reinterpret_cast<uint64_t>(ram_base_);
@@ -5473,20 +5473,20 @@ int main(int argc, char** argv) {
             "                   time from its swap to the window's picture is reported to (frame_hint.hpp)\n"
             "  --no-guest-work-hint  use the host's work duration for both frame hint sessions\n"
             "  --present-wait-ms MS  how long a present waits for its picture before it goes on without it:\n"
-            "                   default 50 (250 for PanVK); IDROID_PRESENT_WAIT_MS overrides the default\n"
+            "                   default 50 (250 for PanVK); IDOWS_PRESENT_WAIT_MS overrides the default\n"
             "  --display RELAY  the panel's pictures go to the app as the GPU's buffers; RELAY is the\n"
             "                   command that runs the display link's relay as the app's user\n");
     return 2;
   }
   if (present_wait_ms <= 0) {
-    const char* env = getenv("IDROID_PRESENT_WAIT_MS");
+    const char* env = getenv("IDOWS_PRESENT_WAIT_MS");
     if (env && *env && !parse_wait_ms(env, &present_wait_ms)) {
-      fprintf(stderr, "gpu-host: IDROID_PRESENT_WAIT_MS takes a positive number of milliseconds\n");
+      fprintf(stderr, "gpu-host: IDOWS_PRESENT_WAIT_MS takes a positive number of milliseconds\n");
       return 2;
     }
   }
   if (present_wait_ms <= 0) {
-    const char* name = getenv("IDROID_VULKAN_DRIVER_NAME");
+    const char* name = getenv("IDOWS_VULKAN_DRIVER_NAME");
     present_wait_ms = name && !strcmp(name, "libvulkan_panfrost.so")
         ? kPresentDrawnPanVkMs : kPresentDrawnMs;
   }

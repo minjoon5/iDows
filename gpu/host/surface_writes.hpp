@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace idroid {
+namespace idows {
 
 // All operations run under surface_lock_. Lists live in stable std::map nodes.
 // Remove a list before erasing its block, including a failed creation.
@@ -132,4 +132,4 @@ class SurfaceWrites {
   }
 };
 
-}  // namespace idroid
+}  // namespace idows

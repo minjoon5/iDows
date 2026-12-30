@@ -41,7 +41,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 char g_exe_path[1024] = "iosurfacetest";
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
@@ -177,9 +177,9 @@ void surface_lock(uint32_t, bool) {
 uint32_t g_published = 0;
 void surface_publish(uint32_t id) { g_published = id; }
 }  // namespace gpu
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

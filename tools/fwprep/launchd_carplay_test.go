@@ -41,7 +41,7 @@ func TestCarPlayJobs(t *testing.T) {
 			}
 			put("System/Library/CoreServices/SystemVersion.plist", map[string]any{"ProductName": tc.product})
 			if tc.machine != "" {
-				dir := filepath.Join(root, "System/Library/Caches/idroid")
+				dir := filepath.Join(root, "System/Library/Caches/idows")
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -71,7 +71,7 @@ func TestCarPlayJobs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			put("private/var/jb/Library/idroid/IOKitServices/example.plist", map[string]any{
+			put("private/var/jb/Library/idows/IOKitServices/example.plist", map[string]any{
 				"IOClass": "org_example_driver", "Socket": "/var/jb/tmp/example.sock", "LaunchDaemons": []any{other},
 			})
 

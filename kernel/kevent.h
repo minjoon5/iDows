@@ -8,7 +8,7 @@
 
 #include "trap.h"
 
-namespace idroid::kevent {
+namespace idows::kevent {
 
 constexpr int kMaxKqs = 4096;
 
@@ -87,4 +87,4 @@ bool workq_pending(bool manager);
 // Logs this process's last delivered events and recent changes (for crash reports).
 void dump_recent();
 
-}  // namespace idroid::kevent
+}  // namespace idows::kevent

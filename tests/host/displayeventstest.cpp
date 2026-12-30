@@ -5,8 +5,8 @@
 #include <random>
 
 int main() {
-  std::map<uint64_t, idroid::EventPort> ports;
-  idroid::DisplayEvents display;
+  std::map<uint64_t, idows::EventPort> ports;
+  idows::DisplayEvents display;
   auto& first = ports[1];
   display.link(first, 11);
   assert(display.advance(11, 4));  // before the import reply

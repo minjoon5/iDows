@@ -95,7 +95,7 @@ static void check_statfs(void* bad, void* ro) {
 }
 
 static void check_utimes_and_locks(void* bad, void* ro) {
-  char path[] = "/tmp/idroid-fsfault-XXXXXX";
+  char path[] = "/tmp/idows-fsfault-XXXXXX";
   int fd = mkstemp(path);
   assert(fd >= 0);
 
@@ -195,7 +195,7 @@ static void check_getlogin(void* bad, void* ro) {
 }
 
 static void check_getattrlistbulk_partial(void) {
-  char dir[] = "/tmp/idroid-fsfault-dir-XXXXXX";
+  char dir[] = "/tmp/idows-fsfault-dir-XXXXXX";
   assert(mkdtemp(dir) != NULL);
   for (int i = 0; i < 6; ++i) {
     char p[256];
@@ -234,7 +234,7 @@ static void check_getattrlistbulk_partial(void) {
 }
 
 static void check_getattrlist(void* bad, void* ro) {
-  char path[] = "/tmp/idroid-fsfault-attr-XXXXXX";
+  char path[] = "/tmp/idows-fsfault-attr-XXXXXX";
   int fd = mkstemp(path);
   assert(fd >= 0);
 
@@ -309,11 +309,11 @@ static void check_getattrlist(void* bad, void* ro) {
 }
 
 static void check_xattr(void* bad, void* ro) {
-  char path[] = "/tmp/idroid-fsfault-xattr-XXXXXX";
+  char path[] = "/tmp/idows-fsfault-xattr-XXXXXX";
   int fd = mkstemp(path);
   assert(fd >= 0);
 
-  const char* name = "org.idroid.fsfault";
+  const char* name = "org.idows.fsfault";
   const char payload[4] = {'t', 'e', 's', 't'};
   char buf[16] = {0};
 
@@ -382,11 +382,11 @@ static void check_path_faults(void* bad) {
   errno = 0;
   assert(bsd(BSD_rmdir, (long)bad, 0, 0, 0, 0, 0) == -1 && errno == EFAULT);
   errno = 0;
-  assert(bsd(BSD_symlink, (long)bad, (long)"/tmp/idroid-fsfault-nosym", 0, 0, 0, 0) == -1 && errno == EFAULT);
+  assert(bsd(BSD_symlink, (long)bad, (long)"/tmp/idows-fsfault-nosym", 0, 0, 0, 0) == -1 && errno == EFAULT);
   errno = 0;
   assert(bsd(BSD_symlink, (long)"/tmp", (long)bad, 0, 0, 0, 0) == -1 && errno == EFAULT);
   errno = 0;
-  assert(bsd(BSD_symlinkat, (long)bad, AT_FDCWD, (long)"/tmp/idroid-fsfault-nosym", 0, 0, 0) == -1 && errno == EFAULT);
+  assert(bsd(BSD_symlinkat, (long)bad, AT_FDCWD, (long)"/tmp/idows-fsfault-nosym", 0, 0, 0) == -1 && errno == EFAULT);
   errno = 0;
   assert(bsd(BSD_symlinkat, (long)"/tmp", AT_FDCWD, (long)bad, 0, 0, 0) == -1 && errno == EFAULT);
   errno = 0;

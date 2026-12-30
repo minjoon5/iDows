@@ -10,7 +10,7 @@
 #include "qos_nice.h"
 #include "trap.h"
 
-namespace idroid::threads {
+namespace idows::threads {
 
 struct GuestRegs {
   uint64_t x[8];
@@ -109,4 +109,4 @@ extern int g_fail_worker_create_count;         // >0: simulate create_host_threa
 int active_constrained_count();
 int worker_count();
 
-}  // namespace idroid::threads
+}  // namespace idows::threads

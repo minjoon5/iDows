@@ -5,7 +5,7 @@
 
 #include "../../kernel/carplay_touch.h"
 
-using namespace idroid::carplay;
+using namespace idows::carplay;
 
 int main() {
   std::string uuid = "12345678-9abC-4000-8000-0123456789ab";

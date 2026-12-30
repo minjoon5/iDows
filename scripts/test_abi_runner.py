@@ -22,7 +22,7 @@ class AbiRunnerTest(unittest.TestCase):
         self.stub("uname", "echo Darwin arm64")
         self.stub("scripts/run.sh", """
 touch called
-[ "$IDROID_PREPARE" = only ] && exit 0
+[ "$IDOWS_PREPARE" = only ] && exit 0
 for arg do t=${arg##*-}; done
 printf 'noise\\n@ name: %s\\r\\n@ end: reached\\r\\n' "$t"
 exit "${STATUS:-0}"
@@ -44,7 +44,7 @@ exit "${STATUS:-0}"
     def invoke(self, mode, *names, jobs=2, status=0, noclobber=False):
         args = [mode] if mode in ("xnu", "record") else []
         env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}",
-                   IDROID_PREPARE="", IDROID_ABI_JOBS=str(jobs),
+                   IDOWS_PREPARE="", IDOWS_ABI_JOBS=str(jobs),
                    STATUS=str(status))
         shell = ["sh", "-C"] if noclobber else ["sh"]
         return subprocess.run([*shell, "scripts/test-abi.sh", *args, *names],

@@ -20,13 +20,13 @@
 #include "../../kernel/bluetooth.h"
 #include "../../kernel/signals.h"
 
-namespace idroid {
+namespace idows {
 int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(void*), void* arg) {
   return pthread_create(t, attr, main, arg);
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid::bluetooth;
+using namespace idows::bluetooth;
 using Bytes = std::vector<uint8_t>;
 
 static void send_bytes(int fd, const Bytes& bytes) {

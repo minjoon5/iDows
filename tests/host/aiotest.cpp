@@ -23,7 +23,7 @@
 #include "../../kernel/threads.h"
 #include "../../kernel/gen/trap_names.inc"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -40,12 +40,12 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
-using namespace idroid::bsd_aio;
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows;
+using namespace idows::bsd_aio;
+using namespace idows::gen;
+namespace d = idows::darwin;
 
 static int failures;
 static int g_last_signal;
@@ -280,7 +280,7 @@ int main() {
 
   // 1. aio_write at offset 8, verify file cursor untouched, aio_error == 0, aio_return == 11,
   // and second aio_return returns EINVAL.
-  char wbuf[] = "hello-idroid";
+  char wbuf[] = "hello-idows!";
   DarwinAiocb wcb = make_cb(fd, 8, wbuf, 12);
   auto r = run(B_aio_write, ptr(&wcb));
   check(r.err == 0 && r.v0 == 0, "aio_write succeeds");
@@ -322,7 +322,7 @@ int main() {
   r = run(B_aio_error, ptr(&rcb));
   check(r.err == 0 && r.v0 == 0, "aio_read error is 0");
   r = run(B_aio_return, ptr(&rcb));
-  check(r.err == 0 && r.v0 == 12 && memcmp(rbuf, "hello-idroid", 12) == 0,
+  check(r.err == 0 && r.v0 == 12 && memcmp(rbuf, "hello-idows!", 12) == 0,
         "aio_read returns written payload");
 
   DarwinAiocb eofcb = make_cb(fd, 1024, rbuf, 16);
@@ -554,7 +554,7 @@ int main() {
     check(run(B_aio_read, ptr(&prcb)).err == 0 && g_prep_calls == 1,
           "aio_read invokes prepare_write on EFAULT");
     r = run(B_aio_return, ptr(&prcb));
-    check(r.err == 0 && r.v0 == 12 && memcmp(ro_page, "hello-idroid", 12) == 0,
+    check(r.err == 0 && r.v0 == 12 && memcmp(ro_page, "hello-idows!", 12) == 0,
           "aio_read succeeds after prepare_write");
     g_prep_addr = 0;
     munmap(ro_page, static_cast<size_t>(pg));
@@ -644,17 +644,17 @@ int main() {
     static int guard_leaves = 0;
     guard_enters = 0;
     guard_leaves = 0;
-    auto* prev_enter = idroid::threads::g_blocking_enter;
-    auto* prev_leave = idroid::threads::g_blocking_leave;
-    bool prev_worker = idroid::threads::t_constrained_worker;
-    idroid::threads::g_blocking_enter = [](bool* active) {
+    auto* prev_enter = idows::threads::g_blocking_enter;
+    auto* prev_leave = idows::threads::g_blocking_leave;
+    bool prev_worker = idows::threads::t_constrained_worker;
+    idows::threads::g_blocking_enter = [](bool* active) {
       ++guard_enters;
       *active = true;
     };
-    idroid::threads::g_blocking_leave = [](bool active) {
+    idows::threads::g_blocking_leave = [](bool active) {
       if (active) ++guard_leaves;
     };
-    idroid::threads::t_constrained_worker = true;
+    idows::threads::t_constrained_worker = true;
 
     DarwinAiocb qcb = make_cb(fd, 0, wbuf, 4);
     check(run(B_aio_write, ptr(&qcb)).err == 0, "queue request for BlockingGuard suspend check");
@@ -664,9 +664,9 @@ int main() {
           "aio_suspend timeout returns EAGAIN under BlockingGuard");
     check(run(B_aio_return, ptr(&qcb)).v0 == 4, "consume completed request after BlockingGuard check");
 
-    idroid::threads::t_constrained_worker = prev_worker;
-    idroid::threads::g_blocking_enter = prev_enter;
-    idroid::threads::g_blocking_leave = prev_leave;
+    idows::threads::t_constrained_worker = prev_worker;
+    idows::threads::g_blocking_enter = prev_enter;
+    idows::threads::g_blocking_leave = prev_leave;
     check(guard_enters >= 1 && guard_enters == guard_leaves,
           "aio_suspend enters and leaves BlockingGuard on constrained worker");
   }

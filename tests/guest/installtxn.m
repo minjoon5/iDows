@@ -120,7 +120,7 @@ static void exerciseJBSync(void) {
   NSString *root = at(NSTemporaryDirectory(), NSUUID.UUID.UUIDString);
   NSString *jbApps = at(root, @"jb/Applications");
   NSString *containers = at(root, @"containers");
-  NSString *tracking = at(root, @"idroid/jb-apps.plist");
+  NSString *tracking = at(root, @"idows/jb-apps.plist");
   makeDir(jbApps);
   makeDir(containers);
 

@@ -12,7 +12,7 @@
 
 namespace {
 
-using namespace idroid::threads;
+using namespace idows::threads;
 #if __cplusplus >= 202002L
 // The production queue is constinit, including unused request slots on GCC.
 [[maybe_unused]] constinit PendingRequests initial_queue{};

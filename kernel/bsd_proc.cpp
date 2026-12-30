@@ -33,14 +33,14 @@
 #include "vm.h"
 #include "wifi.h"
 
-namespace idroid {
+namespace idows {
 extern char g_exe_path[1024];
 }
 
-namespace idroid::trap {
+namespace idows::trap {
 namespace {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 const char* exe_name(const char* path) {
   const char* s = strrchr(path, '/');
@@ -116,7 +116,7 @@ namespace {
 Sys copy_out(uint64_t buf, uint64_t cap, const void* src, size_t len) {
   int32_t bufsize = static_cast<int32_t>(cap);
   if (bufsize < 0 || static_cast<size_t>(bufsize) < len) return Sys::fail(d::ENOMEM_);
-  if (!idroid::trap::copy_out(buf, src, len)) return Sys::fail(d::EFAULT_);
+  if (!idows::trap::copy_out(buf, src, len)) return Sys::fail(d::EFAULT_);
   return Sys::ok(len);
 }
 
@@ -327,7 +327,7 @@ Sys proc_info(Ctx& c, const uint64_t* a) {
         size_t fit = static_cast<size_t>(bufsize) / sizeof(int32_t);
         if (fit < static_cast<size_t>(count)) count = static_cast<int>(fit);
         size_t bytes = static_cast<size_t>(count) * sizeof(int32_t);
-        if (bytes && !idroid::trap::copy_out(buf, pids, bytes)) return Sys::fail(d::EFAULT_);
+        if (bytes && !idows::trap::copy_out(buf, pids, bytes)) return Sys::fail(d::EFAULT_);
         return Sys::ok(bytes);
       }
       if (!buf) return Sys::ok(4 * 64);
@@ -407,7 +407,7 @@ Sys proc_info(Ctx& c, const uint64_t* a) {
           if (!buf) return Sys::ok(total);
           size_t fit = (static_cast<size_t>(bufsize) / sizeof(FdEnt)) * sizeof(FdEnt);
           if (fit > total) fit = total;
-          if (fit && !idroid::trap::copy_out(buf, fds.data(), fit)) return Sys::fail(d::EFAULT_);
+          if (fit && !idows::trap::copy_out(buf, fds.data(), fit)) return Sys::fail(d::EFAULT_);
           return Sys::ok(fit);
         }
         case 2: {  // PROC_PIDTASKALLINFO: proc_bsdinfo, then proc_taskinfo
@@ -436,7 +436,7 @@ Sys proc_info(Ctx& c, const uint64_t* a) {
           size_t len = strlen(target_path) + 1;
           int32_t bufsize = static_cast<int32_t>(cap);
           if (bufsize < 0 || static_cast<size_t>(bufsize) < len) return Sys::fail(d::ENOMEM_);
-          if (!idroid::trap::copy_out(buf, target_path, len)) return Sys::fail(d::EFAULT_);
+          if (!idows::trap::copy_out(buf, target_path, len)) return Sys::fail(d::EFAULT_);
           return Sys::ok(0);
         }
         case 18: {  // PROC_PIDT_BSDINFOWITHUNIQID: proc_bsdinfo + proc_uniqidentifierinfo
@@ -720,7 +720,7 @@ Sys proc_info(Ctx& c, const uint64_t* a) {
           }
         }
       }
-      return idroid::trap::copy_out(buf, usage, kSizes[flavor]) ? Sys::ok() : Sys::fail(d::EFAULT_);
+      return idows::trap::copy_out(buf, usage, kSizes[flavor]) ? Sys::ok() : Sys::fail(d::EFAULT_);
     }
     case 0xb: {  // PROC_INFO_CALL_LISTCOALITIONS: pid=flavor (1=all, 2=single), flavor=coaltype
       const uint32_t euid = proc::cred().euid;
@@ -735,7 +735,7 @@ Sys proc_info(Ctx& c, const uint64_t* a) {
       if (!buf || !bufsize) return Sys::ok(total);
       size_t fit = (static_cast<size_t>(bufsize) / sizeof(proc::CoalitionEntry)) * sizeof(proc::CoalitionEntry);
       if (fit > total) fit = total;
-      if (fit && !idroid::trap::copy_out(buf, entries, fit)) return Sys::fail(d::EFAULT_);
+      if (fit && !idows::trap::copy_out(buf, entries, fit)) return Sys::fail(d::EFAULT_);
       return Sys::ok(fit);
     }
     case 7:  // PROC_INFO_CALL_TERMINATE: libproc's proc_terminate
@@ -762,4 +762,4 @@ Sys proc_info(Ctx& c, const uint64_t* a) {
   }
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

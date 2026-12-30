@@ -14,14 +14,14 @@ import (
 )
 
 const (
-	wifiServiceID  = "dev.idroid.en0"
+	wifiServiceID  = "dev.idows.en0"
 	scPrefsRelPath = "private/var/preferences/SystemConfiguration/preferences.plist"
 )
 
 func wifiCmd(args []string) error {
 	fl := flag.NewFlagSet("wifi", flag.ExitOnError)
 	root := fl.String("root", "", "the root")
-	remove := fl.Bool("remove", false, "remove the dev.idroid.en0 Wi-Fi service")
+	remove := fl.Bool("remove", false, "remove the dev.idows.en0 Wi-Fi service")
 	fl.Parse(args)
 	if *root == "" || fl.NArg() != 0 {
 		usage()
@@ -29,11 +29,11 @@ func wifiCmd(args []string) error {
 	return syncWifiService(*root, !*remove)
 }
 
-// syncWifiService registers or removes Setup:/Network/Service/dev.idroid.en0 in iOS's
-// SystemConfiguration preferences.plist so wifid recognizes idroid-dns's
-// State:/Network/Service/dev.idroid.en0/IPv4 as en0's primary IPv4 service.
+// syncWifiService registers or removes Setup:/Network/Service/dev.idows.en0 in iOS's
+// SystemConfiguration preferences.plist so wifid recognizes idows-dns's
+// State:/Network/Service/dev.idows.en0/IPv4 as en0's primary IPv4 service.
 // When another service was primary before this sync, its Proxies are copied to
-// dev.idroid.en0 so IPMonitor publishes the system proxy for the service idroid-dns
+// dev.idows.en0 so IPMonitor publishes the system proxy for the service idows-dns
 // exposes. On a first boot before iOS creates preferences.plist, this is a no-op.
 func syncWifiService(root string, enable bool) error {
 	path := filepath.Join(root, scPrefsRelPath)
@@ -147,7 +147,7 @@ func syncWifiService(root string, enable bool) error {
 		}
 		curOrder, _ := ipv4["ServiceOrder"].([]any)
 		// Settings writes proxy changes to the real Wi-Fi service, not to
-		// dev.idroid.en0. Mirror that service whenever it has a Proxies
+		// dev.idows.en0. Mirror that service whenever it has a Proxies
 		// dictionary, including the disabled dictionary Settings leaves after
 		// the user clears the proxy.
 		if proxies, found := primaryServiceProxies(services, curOrder); found &&
@@ -218,7 +218,7 @@ func syncWifiService(root string, enable bool) error {
 // primaryServiceProxies returns the Proxies dictionary of the first real en0
 // service in ServiceOrder, and whether that service has a Proxies dictionary at
 // all. A disabled dictionary (no HTTPEnable) is still mirrored so clearing the
-// proxy clears iDroid's service too. Missing services and services on other
+// proxy clears iDows's service too. Missing services and services on other
 // interfaces are skipped.
 func primaryServiceProxies(services map[string]any, order []any) (map[string]any, bool) {
 	for _, item := range order {

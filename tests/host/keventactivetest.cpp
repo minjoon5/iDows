@@ -27,7 +27,7 @@
 #include <sys/uio.h>
 #include "../../kernel/kevent.cpp"
 
-namespace idroid {
+namespace idows {
 
 uint32_t g_log_mask;
 void logf(const char*, ...) {}
@@ -1345,22 +1345,22 @@ void test_lazy_eventfd_and_persistent_epoll() {
 
 }  // namespace
 }  // namespace kevent
-}  // namespace idroid
+}  // namespace idows
 
 int main() {
   alarm(30);
-  idroid::kevent::test_large_sparse_and_truncation();
-  idroid::kevent::test_flags_and_mutations();
-  idroid::kevent::test_workq_and_workloop();
-  idroid::kevent::test_ending_workloop_waiter();
-  idroid::kevent::test_readd_pins_workloop();
-  idroid::kevent::test_reset_after_fork();
-  idroid::kevent::test_udata_and_user_data();
-  idroid::kevent::test_machport_linear_data_buffer_advance();
-  idroid::kevent::test_kevent_id_and_workloop_collect_pin();
-  idroid::kevent::test_timer_overflow_saturation();
-  idroid::kevent::test_lazy_eventfd_and_persistent_epoll();
-  if (idroid::kevent::g_failures) return 1;
+  idows::kevent::test_large_sparse_and_truncation();
+  idows::kevent::test_flags_and_mutations();
+  idows::kevent::test_workq_and_workloop();
+  idows::kevent::test_ending_workloop_waiter();
+  idows::kevent::test_readd_pins_workloop();
+  idows::kevent::test_reset_after_fork();
+  idows::kevent::test_udata_and_user_data();
+  idows::kevent::test_machport_linear_data_buffer_advance();
+  idows::kevent::test_kevent_id_and_workloop_collect_pin();
+  idows::kevent::test_timer_overflow_saturation();
+  idows::kevent::test_lazy_eventfd_and_persistent_epoll();
+  if (idows::kevent::g_failures) return 1;
   puts("keventactivetest: all ok");
   return 0;
 }

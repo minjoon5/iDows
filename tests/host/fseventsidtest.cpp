@@ -27,7 +27,7 @@
 #include "../../kernel/proc.h"
 #include "../../kernel/shm.h"
 
-namespace idroid {
+namespace idows {
 bool thread_ending() { return false; }
 namespace proc {
 void* shared_slot(const char*, size_t size) {
@@ -42,7 +42,7 @@ int add_endpoint(int fd) {
   return high;
 }
 }  // namespace fileport
-}  // namespace idroid
+}  // namespace idows
 
 // The host refusing to ring, as it may when it is short of memory.
 static bool refuse_rings = false;
@@ -55,8 +55,8 @@ extern "C" ssize_t __wrap_sendto(int fd, const void* p, size_t n, int flags, con
 
 namespace {
 
-namespace d = idroid::darwin;
-namespace f = idroid::fsevents;
+namespace d = idows::darwin;
+namespace f = idows::fsevents;
 
 int failures = 0;
 
@@ -133,7 +133,7 @@ pid_t child(Fn&& fn) {
   if (!pid) {
     prctl(PR_SET_PDEATHSIG, SIGKILL);
     if (getppid() != parent) _exit(1);
-    idroid::shm::reset_after_fork();
+    idows::shm::reset_after_fork();
     fn();
     _exit(0);
   }
@@ -410,7 +410,7 @@ int main() {
   int e = 0;
   int8_t list[1] = {1};
   check(!f::wanted(f::kDelete) && f::clone(list, 1, 0, &e) < 0 && e == d::ENOMEM_, "nothing before init");
-  idroid::shm::init();
+  idows::shm::init();
   f::init();
   const int idle = open_watcher();
   f::post(f::kDelete, 1, 1, file("/a"));

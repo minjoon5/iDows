@@ -2,7 +2,7 @@
 
 // Host test of fchmod_extended (syscall 283, kernel/bsd_fs.cpp), which macOS daemons call
 // to change a descriptor's owner, mode and ACL in one go. The guest's owner and mode are
-// kept in the host's user.idroid.* extended attributes, so an id of -1 has to leave what the
+// kept in the host's user.idows.* extended attributes, so an id of -1 has to leave what the
 // file already has rather than record 0xffffffff as its owner, and a mode of -1 has to leave
 // the mode alone. As fchown()'s and setattrlist's, only the superuser may move an owner, and
 // the owner may set the group to one of its own; an all-(-1) call changes nothing and is
@@ -24,7 +24,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/trap.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_exe_path[1024];
 void logf(const char* fmt, ...) {
@@ -42,10 +42,10 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
-using namespace idroid::trap;
+using namespace idows;
+using namespace idows::trap;
 
 static int failures;
 

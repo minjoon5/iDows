@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstring>
 
-namespace idroid::memobj {
+namespace idows::memobj {
 
 // A mapping rules out a backing immediately. An unseen backing needs EOF
 // from every process before the collector may consider freeing it.
@@ -45,4 +45,4 @@ bool exclude_mapped_entries(bool (&cand)[N], size_t& remaining, Read read) {
   }
 }
 
-}  // namespace idroid::memobj
+}  // namespace idows::memobj

@@ -116,7 +116,7 @@
 //
 // The speaker ends at a second socket: --audio-socket, and on TCP the port after the
 // panel's. The audio driver in the guest (guest/audio) writes what the audio server mixes
-// for the built-in speaker to /dev/idroid-audio: 16 bytes that say what the samples are
+// for the built-in speaker to /dev/idows-audio: 16 bytes that say what the samples are
 // (u32 'IDAU', u32 sample rate, u32 channels, u32 bits per sample), then interleaved PCM
 // (16 = signed integer, 32 = IEEE float, both little endian),
 // one write per IO cycle while there is sound. The process that opens the device
@@ -146,14 +146,14 @@
 // bit 3 capability reported, bit 4 bridge enabled),
 // u32 max strength (API 33+ FLASH_INFO_STRENGTH_MAXIMUM_LEVEL, 1 if on/off only, 0 if no
 // flash), f32 level (0..1). Server to client, 12-byte request records: u32 'IDTR', u32 op
-// (0: explicit off, 1: on, 2: release if still owned by iDroid), f32 level (0..1). All
-// little-endian; peer UID checked with SO_PEERCRED. Guest processes open /dev/idroid-torch
+// (0: explicit off, 1: on, 2: release if still owned by iDows), f32 level (0..1). All
+// little-endian; peer UID checked with SO_PEERCRED. Guest processes open /dev/idows-torch
 // (kernel/torch.h) to read status and write requests (op 0 or 1).
 #pragma once
 #include <cstddef>
 #include <cstdint>
 
-namespace idroid::hostlink {
+namespace idows::hostlink {
 
 inline constexpr int kDefaultPort = 27042;
 extern int g_port;        // --panel-port; 0: no socket
@@ -336,13 +336,13 @@ void cursor_pos(int32_t x, int32_t y, uint32_t w, uint32_t h, uint32_t panel_w, 
 
 // Opens the speaker (kAudioDevice in devfs): the descriptor the guest writes to, with
 // O_CLOEXEC if asked. Writes never wait. -1 with errno on failure.
-inline constexpr char kAudioDevice[] = "/dev/idroid-audio";
+inline constexpr char kAudioDevice[] = "/dev/idows-audio";
 int audio_open(bool cloexec);
 
 // The speaker's volume, from the driver in the guest to the app that plays its sound:
-// /dev/idroid-volume, 8-byte records, u32 'IDVL' and f32 (0..1), one when iOS's volume
+// /dev/idows-volume, 8-byte records, u32 'IDVL' and f32 (0..1), one when iOS's volume
 // changes. The app reads them from a socket beside the root (g_volume_socket).
-inline constexpr char kVolumeDevice[] = "/dev/idroid-volume";
+inline constexpr char kVolumeDevice[] = "/dev/idows-volume";
 inline constexpr uint32_t kVolumeMagic = 0x4C564449;  // 'IDVL'
 // The same record, marked: the level kept while the app was away, sent to a link that comes
 // back. The app answers whose volume is newer before it reads one, and a marked record is
@@ -355,4 +355,4 @@ void volume_before_fork();
 void volume_after_fork(bool child);
 bool is_internal_fd(int fd);
 
-}  // namespace idroid::hostlink
+}  // namespace idows::hostlink

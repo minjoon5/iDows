@@ -18,9 +18,9 @@
 #include "pthread_cancel.h"
 #include "threads.h"
 
-namespace idroid::trap {
+namespace idows::trap {
 
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 Sys do_fcntl_lock(int fd, int cmd, uint64_t arg) {
   // Darwin's struct flock: start, len, pid, type (1 read, 2 unlock, 3 write), whence.
@@ -101,4 +101,4 @@ Sys do_fcntl_lock(int fd, int cmd, uint64_t arg) {
   return Sys::ok();
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

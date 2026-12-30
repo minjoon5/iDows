@@ -9,7 +9,7 @@
 
 #include "guest_context.h"
 
-namespace idroid {
+namespace idows {
 
 namespace cpu {
 struct Cpu;
@@ -260,38 +260,38 @@ bool probes_configured();
 extern uint32_t g_probe_after;
 void probe_tick();  // every trap: arms the probes at the program's 2000th
 
-}  // namespace idroid
+}  // namespace idows
 
 // regs: x0..x7, sp, pc, x18
-extern "C" void idroid_enter_guest_regs(const uint64_t* regs) __attribute__((noreturn));
+extern "C" void idows_enter_guest_regs(const uint64_t* regs) __attribute__((noreturn));
 // state: arm_thread_state64 (x0..x28, fp, lr, sp, pc, cpsr); x16 carries the branch to pc
-extern "C" void idroid_enter_guest_state(const uint64_t* state) __attribute__((noreturn));
+extern "C" void idows_enter_guest_state(const uint64_t* state) __attribute__((noreturn));
 // Store one word at a checked guest address, returning -1 on SIGSEGV/SIGBUS.
-extern "C" int idroid_guest_store32(void* addr, uint32_t value);
+extern "C" int idows_guest_store32(void* addr, uint32_t value);
 // Fault-contained copy into or out of guest memory: returns 0, or -1 when an access faults.
-extern "C" int idroid_guest_write(void* dst, const void* src, size_t n);
+extern "C" int idows_guest_write(void* dst, const void* src, size_t n);
 // Fault-contained 32-bit atomic compare-exchange on aligned guest memory (entry.S).
 // Returns 1 on swap, 0 on mismatch (*expected updated), -1 on SIGSEGV/SIGBUS.
-extern "C" int idroid_guest_cas32(uint32_t* addr, uint32_t* expected, uint32_t desired);
-extern "C" int idroid_guest_cas8(uint8_t* addr, uint8_t* expected, uint8_t desired);
-extern "C" int idroid_guest_cas16(uint16_t* addr, uint16_t* expected, uint16_t desired);
-extern "C" int idroid_guest_cas64(uint64_t* addr, uint64_t* expected, uint64_t desired);
-extern "C" int idroid_guest_cas128(void* addr, void* expected, const void* desired);
+extern "C" int idows_guest_cas32(uint32_t* addr, uint32_t* expected, uint32_t desired);
+extern "C" int idows_guest_cas8(uint8_t* addr, uint8_t* expected, uint8_t desired);
+extern "C" int idows_guest_cas16(uint16_t* addr, uint16_t* expected, uint16_t desired);
+extern "C" int idows_guest_cas64(uint64_t* addr, uint64_t* expected, uint64_t desired);
+extern "C" int idows_guest_cas128(void* addr, void* expected, const void* desired);
 // Fault-contained load-acquire and store-release (1, 2, 4, or 8 bytes) on guest memory (entry.S).
 // Return 0 on success, -1 on SIGSEGV/SIGBUS.
-extern "C" int idroid_guest_load_acq(const void* addr, uint64_t* out, unsigned size);
-extern "C" int idroid_guest_store_rel(void* addr, uint64_t val, unsigned size);
-extern "C" char idroid_guest_word_fault_lo[];
-extern "C" char idroid_guest_word_fault_hi[];
-extern "C" char idroid_guest_word_recover[];
-extern "C" char idroid_guest_cas128_site[];
-extern "C" char idroid_guest_cas128_recover[];
+extern "C" int idows_guest_load_acq(const void* addr, uint64_t* out, unsigned size);
+extern "C" int idows_guest_store_rel(void* addr, uint64_t val, unsigned size);
+extern "C" char idows_guest_word_fault_lo[];
+extern "C" char idows_guest_word_fault_hi[];
+extern "C" char idows_guest_word_recover[];
+extern "C" char idows_guest_cas128_site[];
+extern "C" char idows_guest_cas128_recover[];
 // The fault that made the last of these return -1.
 extern thread_local siginfo_t t_guest_word_fault;
 // Zero-window cancelable Linux syscall helper (entry.S): checks cancel_flags before the system call
-// and redirects kCancelSignal in [lo, hi) to idroid_cancel_syscall_eintr (-EINTR).
-extern "C" long idroid_cancel_syscall(const uint32_t* cancel_flags, long num,
+// and redirects kCancelSignal in [lo, hi) to idows_cancel_syscall_eintr (-EINTR).
+extern "C" long idows_cancel_syscall(const uint32_t* cancel_flags, long num,
                                       long a0, long a1, long a2, long a3, long a4, long a5);
-extern "C" char idroid_cancel_syscall_lo[];
-extern "C" char idroid_cancel_syscall_hi[];
-extern "C" char idroid_cancel_syscall_eintr[];
+extern "C" char idows_cancel_syscall_lo[];
+extern "C" char idows_cancel_syscall_hi[];
+extern "C" char idows_cancel_syscall_eintr[];

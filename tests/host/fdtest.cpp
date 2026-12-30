@@ -23,7 +23,7 @@
 #include "../../kernel/darwin.h"
 #include "../../kernel/download.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -40,9 +40,9 @@ void logf(const char* fmt, ...) {
   fputc(10, stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

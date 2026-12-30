@@ -14,10 +14,10 @@
 
 namespace {
 
-namespace d = idroid::darwin;
-using idroid::trap::event_detail::kEventMax;
-using idroid::trap::event_detail::kPayloadMax;
-using idroid::trap::event_detail::read_string;
+namespace d = idows::darwin;
+using idows::trap::event_detail::kEventMax;
+using idows::trap::event_detail::kPayloadMax;
+using idows::trap::event_detail::read_string;
 
 constexpr uint64_t kHostPage = 4096;
 constexpr uint64_t kBase = 0x10000000;  // page aligned

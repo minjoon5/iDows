@@ -17,7 +17,7 @@
 
 #include "codesign_parse.h"
 
-namespace idroid::sandbox {
+namespace idows::sandbox {
 
 inline constexpr size_t kKeyLen = 32;
 inline constexpr size_t kMaxTokenLen = 2048;
@@ -110,7 +110,7 @@ inline void hmac_sha256(const uint8_t* key, size_t key_len, const uint8_t* msg, 
                         uint8_t out[32]) {
   uint8_t kblock[64] = {};
   if (key_len > 64) {
-    idroid::trap::codesign_parse::sha256(key, key_len, kblock);
+    idows::trap::codesign_parse::sha256(key, key_len, kblock);
   } else if (key_len > 0) {
     memcpy(kblock, key, key_len);
   }
@@ -129,17 +129,17 @@ inline void hmac_sha256(const uint8_t* key, size_t key_len, const uint8_t* msg, 
   for (int i = 0; i < 64; ++i) inner[i] = static_cast<uint8_t>(kblock[i] ^ 0x36u);
   if (msg_len > 0) memcpy(inner + 64, msg, msg_len);
   uint8_t inner_hash[32];
-  idroid::trap::codesign_parse::sha256(inner, 64 + msg_len, inner_hash);
+  idows::trap::codesign_parse::sha256(inner, 64 + msg_len, inner_hash);
   if (inner != inner_stack) free(inner);
 
   uint8_t outer[64 + 32];
   for (int i = 0; i < 64; ++i) outer[i] = static_cast<uint8_t>(kblock[i] ^ 0x5cu);
   memcpy(outer + 64, inner_hash, 32);
-  idroid::trap::codesign_parse::sha256(outer, sizeof outer, out);
+  idows::trap::codesign_parse::sha256(outer, sizeof outer, out);
 }
 
 inline void compute_token_mac(const uint8_t key[kKeyLen], const TokenFields& f, uint8_t mac[32]) {
-  static constexpr char kDomain[] = "idroid-sbx-ext-v1";  // includes NUL (18 bytes)
+  static constexpr char kDomain[] = "idows-sbx-ext-v1";  // includes NUL (17 bytes)
   const size_t cls_len = strnlen(f.ext_class, sizeof f.ext_class);
   const size_t subj_len = strnlen(f.subject, sizeof f.subject);
   uint8_t msg[sizeof kDomain + 4 + 4 + 8 + 4 + kMaxClassLen + 4 + kMaxSubjectLen];
@@ -668,4 +668,4 @@ int consume_extension(const char* tok, size_t tok_len, int64_t* handle_out,
 void assign_container(int64_t handle, const char* path);
 int release_extension(int64_t handle);
 
-}  // namespace idroid::sandbox
+}  // namespace idows::sandbox

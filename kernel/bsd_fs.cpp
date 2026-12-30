@@ -50,12 +50,12 @@
 #include "vm.h"
 #include "gen/trap_names.inc"
 
-namespace idroid { extern char g_exe_path[1024]; }
-namespace idroid::trap {
+namespace idows { extern char g_exe_path[1024]; }
+namespace idows::trap {
 namespace {
 
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows::gen;
+namespace d = idows::darwin;
 
 std::atomic<int> g_darwin_proc_prio{0};
 }  // namespace
@@ -600,7 +600,7 @@ int clone_entry(char* src, char* dst, bool own, bool copy_acl, CloneScratch& scr
     auto& value = scratch.value;
     ssize_t n = llistxattr(src, names, sizeof names);
     for (ssize_t i = 0; i < n; i += static_cast<ssize_t>(strlen(names + i)) + 1) {
-      if (strncmp(names + i, "user.", 5) != 0 || strncmp(names + i, "user.idroid.", 12) == 0 ||
+      if (strncmp(names + i, "user.", 5) != 0 || strncmp(names + i, "user.idows.", 11) == 0 ||
           strcmp(names + i, d::kAclAttr) == 0)
         continue;
       ssize_t v = lgetxattr(src, names + i, value, sizeof value);
@@ -1762,7 +1762,7 @@ Sys quarantine_file(uint32_t call, uint64_t arg) {
 bool set_casefold_volume(const char* guest) {
   // Require a canonical directory on the Mac user's writable tree. Don't
   // change host flags, follow links or create directories on a failed boot.
-  constexpr char home[] = "/Users/darwin/";
+  constexpr char home[] = "/Users/kimmi/";
   if (!d::g_macos_ssv || g_fold_len || strncmp(guest, home, sizeof home - 1) ||
       !guest[sizeof home - 1] || strlen(guest) >= sizeof g_fold_mount) return false;
   char hp[path::kMax], canonical[path::kMax];
@@ -2492,7 +2492,7 @@ bool find_inode_path(int32_t fsid, uint64_t ino, char* out, size_t cap, const ch
     }
     // fwprep provisions this home on the Mac. Do not walk ~/Library or
     // /System recursively just to recover a bookmark after a restart.
-    for (const char* r : {"/Users/darwin/Downloads", "/Users/darwin/Documents", "/Users/darwin/Desktop"}) {
+    for (const char* r : {"/Users/kimmi/Downloads", "/Users/kimmi/Documents", "/Users/kimmi/Desktop"}) {
       if (identity_mount(r).fsid != firmlink_alias(fsid)) continue;
       int budget = 1024;
       if (try_root(r, 3, &budget, nullptr, 0)) return true;
@@ -3798,8 +3798,8 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       size_t used = 0;
       for (char* cur = names; cur < names + bytes;) {
         size_t len = strlen(cur) + 1;
-        // Match the clone path: omit host namespaces and private iDroid metadata.
-        if (!strncmp(cur, "user.", 5) && strncmp(cur, "user.idroid.", 12)) {
+        // Match the clone path: omit host namespaces and private iDows metadata.
+        if (!strncmp(cur, "user.", 5) && strncmp(cur, "user.idows.", 11)) {
           memmove(names + used, cur + 5, len - 5);
           used += len - 5;
         }
@@ -4062,4 +4062,4 @@ Sys fsetattrlist_fd(int fd, uint64_t alist, uint64_t buf, size_t size, uint64_t 
   return res;
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

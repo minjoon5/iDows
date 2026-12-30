@@ -54,7 +54,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/trap.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_exe_path[1024];
 void logf(const char* fmt, ...) {
@@ -72,10 +72,10 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
 // The quarantine syscall arguments below point at this test's own buffers.
-namespace idroid::trap {
+namespace idows::trap {
 bool copy_in(void* dst, uint64_t src, size_t n) {
   memcpy(dst, reinterpret_cast<const void*>(src), n);
   return true;
@@ -84,19 +84,19 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
   memcpy(reinterpret_cast<void*>(dst), src, n);
   return true;
 }
-}  // namespace idroid::trap
+}  // namespace idows::trap
 
 // The registry's one APFS volume here.
-namespace idroid::iokit {
+namespace idows::iokit {
 bool apfs_volume(const char* bsd, std::string* name, std::string* uuid) {
   if (strcmp(bsd, "disk0s1s1") != 0) return false;
   if (name) *name = "Macintosh HD";
   if (uuid) *uuid = "DAC00000-0000-4000-8000-000000000001";
   return true;
 }
-}  // namespace idroid::iokit
+}  // namespace idows::iokit
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -135,18 +135,18 @@ static std::string source(const std::string& name) {
 }
 
 static void test_mount_source() {
-  check(source("Firefox") == "idroid-dmg:Firefox", "an ASCII name is kept");
-  check(source("My Disk/1") == "idroid-dmg:My%20Disk%2F1", "spaces and slashes are escaped");
-  check(source("Caf\xc3\xa9") == "idroid-dmg:Caf\xc3\xa9", "a whole UTF-8 character is kept");
-  check(source("a\xff" "b") == "idroid-dmg:a%FFb", "a byte of no character is escaped");
-  check(source("a\xe4\xb8") == "idroid-dmg:a%E4%B8", "a cut character in the name is escaped");
+  check(source("Firefox") == "idows-dmg:Firefox", "an ASCII name is kept");
+  check(source("My Disk/1") == "idows-dmg:My%20Disk%2F1", "spaces and slashes are escaped");
+  check(source("Caf\xc3\xa9") == "idows-dmg:Caf\xc3\xa9", "a whole UTF-8 character is kept");
+  check(source("a\xff" "b") == "idows-dmg:a%FFb", "a byte of no character is escaped");
+  check(source("a\xe4\xb8") == "idows-dmg:a%E4%B8", "a cut character in the name is escaped");
 
-  // 39 three-byte characters: 11 + 117 bytes, one more than the room. The last one goes whole.
+  // 40 three-byte characters: 10 + 120 bytes, more than the room. The last one goes whole.
   std::string han;
-  for (int i = 0; i < 39; ++i) han += "\xe4\xb8\xad";  // U+4E2D
+  for (int i = 0; i < 40; ++i) han += "\xe4\xb8\xad";  // U+4E2D
   std::string s = source(han);
-  check(s.size() == 11 + 38 * 3, "39 CJK characters: 38 fit");
-  check(valid_utf8(s.c_str()), "39 CJK characters: valid UTF-8");
+  check(s.size() == 10 + 39 * 3, "40 CJK characters: 39 fit");
+  check(valid_utf8(s.c_str()), "40 CJK characters: valid UTF-8");
 
   // Four-byte characters at each offset from the end of the room.
   for (int pad = 0; pad < 4; ++pad) {
@@ -171,8 +171,8 @@ static void test_mount_source() {
   }
 
   // A name that fills the room exactly is not cut.
-  std::string exact(diskimage::kSourceMax - 1 - 11, 'a');
-  check(source(exact) == "idroid-dmg:" + exact, "a name that fits exactly is whole");
+  std::string exact(diskimage::kSourceMax - 1 - 10, 'a');
+  check(source(exact) == "idows-dmg:" + exact, "a name that fits exactly is whole");
 }
 
 static void put_file(const std::string& p, size_t size) {
@@ -197,7 +197,7 @@ static bool exists(const std::string& p) {
 
 // The attachment token attach gives a volume's folder (diskimage.cpp: kMarkAttr).
 static void mark(const std::string& dir, const char* token) {
-  if (setxattr(dir.c_str(), "user.idroid.volume", token, strlen(token), 0) != 0)
+  if (setxattr(dir.c_str(), "user.idows.volume", token, strlen(token), 0) != 0)
     fatal("setxattr %s: %s", dir.c_str(), strerror(errno));
 }
 
@@ -254,7 +254,7 @@ static void test_reuse_during_eject(const std::string& top) {
       mkdir(sub.c_str(), 0755);
       for (int f = 0; f < 200; ++f) put_file(sub + "/f" + std::to_string(f), 0);
     }
-    if (trap::add_volume("/Volumes/Big", "idroid-dmg:Big", "Big", 0x1, "/Users/u/Big.dmg", 1, 3, 1 << 20, 0) < 0)
+    if (trap::add_volume("/Volumes/Big", "idows-dmg:Big", "Big", 0x1, "/Users/u/Big.dmg", 1, 3, 1 << 20, 0) < 0)
       fatal("add_volume Big");
     write_list(top, "tbig " + vol + "\n");
 
@@ -268,7 +268,7 @@ static void test_reuse_during_eject(const std::string& top) {
     // waited for past the eject's end, or a bound (a broken eject that never moves it).
     bool in_window = false;
     for (time_t deadline = time(nullptr) + 30; !ended && time(nullptr) < deadline;) {
-      if ((in_window = !exists(vol) && count_prefixed(volumes, ".idroid-detach-") > 0)) break;
+      if ((in_window = !exists(vol) && count_prefixed(volumes, ".idows-detach-") > 0)) break;
     }
     if (in_window) {
       // The replacement attach: its folder at the mount point, listed under the lock.
@@ -290,7 +290,7 @@ static void test_reuse_during_eject(const std::string& top) {
     check(read_file(list).find("tnew " + vol + "\n") != std::string::npos,
           "an attach at the mount point during an eject's deletion stays listed");
     check(exists(vol), "the replacement's folder is kept");
-    check(count_prefixed(volumes, ".idroid-detach-") == 0, "the eject's folder is gone");
+    check(count_prefixed(volumes, ".idows-detach-") == 0, "the eject's folder is gone");
     rmdir(vol.c_str());
     return;
   }
@@ -303,7 +303,7 @@ static void test_reuse_during_eject(const std::string& top) {
 static void test_eject_waits_for_lock(const std::string& top) {
   std::string volumes = top + "/root/Volumes", vol = volumes + "/Empty";
   mkdir(vol.c_str(), 0755);  // an empty volume: an attach could rmdir it
-  if (trap::add_volume("/Volumes/Empty", "idroid-dmg:Empty", "Empty", 0x1, "/Users/u/Empty.dmg", 1, 4, 1 << 20, 0) < 0)
+  if (trap::add_volume("/Volumes/Empty", "idows-dmg:Empty", "Empty", 0x1, "/Users/u/Empty.dmg", 1, 4, 1 << 20, 0) < 0)
     fatal("add_volume Empty");
   write_list(top, "tempty " + vol + "\n");
   int fd = hold_list_lock(top);
@@ -323,7 +323,7 @@ static void test_eject_waits_for_lock(const std::string& top) {
 static void test_list_write_fails(const std::string& top) {
   std::string volumes = top + "/root/Volumes", vol = volumes + "/Vol2", other = volumes + "/Other";
   make_tree(vol);
-  if (trap::add_volume("/Volumes/Vol2", "idroid-dmg:Vol2", "Vol2", 0x1, "/Users/u/Vol2.dmg", 1, 5, 1 << 20, 0) < 0)
+  if (trap::add_volume("/Volumes/Vol2", "idows-dmg:Vol2", "Vol2", 0x1, "/Users/u/Vol2.dmg", 1, 5, 1 << 20, 0) < 0)
     fatal("add_volume Vol2");
   std::string before = "t3 " + other + "\nt4 " + vol + "\n";
   write_list(top, before);
@@ -344,7 +344,7 @@ static void test_list_write_fails(const std::string& top) {
   rmdir(vol.c_str());
 }
 
-namespace idroid::trap {
+namespace idows::trap {
 int clone_tree(char (&src)[path::kMax], char (&dst)[path::kMax], bool own);
 }
 
@@ -370,7 +370,7 @@ extern "C" DIR* __wrap_opendir(const char* name) {
 static void test_busy_after_lock(const std::string& top) {
   std::string volumes = top + "/root/Volumes", vol = volumes + "/Busy";
   make_tree(vol);
-  if (trap::add_volume("/Volumes/Busy", "idroid-dmg:Busy", "Busy", 0x1, "/Users/u/Busy.dmg", 1, 6, 1 << 20, 0) < 0)
+  if (trap::add_volume("/Volumes/Busy", "idows-dmg:Busy", "Busy", 0x1, "/Users/u/Busy.dmg", 1, 6, 1 << 20, 0) < 0)
     fatal("add_volume Busy");
   {
     trap::VolumeAccess reader((vol + "/readme").c_str());
@@ -450,9 +450,9 @@ static std::string fake_fwprep(const std::string& top) {
 // A reserved (pending) slot: read-only, but not mounted for any query until published.
 static void test_pending_slot(const std::string& top) {
   std::string place = top + "/root/Volumes/Pending";
-  int32_t fsid = trap::add_volume("/Volumes/Pending", "idroid-dmg:P", "P", 0x1, "/Users/u/P.dmg", 7, 77, 1 << 20, 0, true);
+  int32_t fsid = trap::add_volume("/Volumes/Pending", "idows-dmg:P", "P", 0x1, "/Users/u/P.dmg", 7, 77, 1 << 20, 0, true);
   check(fsid >= 0, "a slot is reserved");
-  check(trap::add_volume("/Volumes/Pending", "idroid-dmg:P", "P", 0x1, "/Users/u/P2.dmg", 7, 76, 1 << 20, 0, true) == -2,
+  check(trap::add_volume("/Volumes/Pending", "idows-dmg:P", "P", 0x1, "/Users/u/P2.dmg", 7, 76, 1 << 20, 0, true) == -2,
         "a live reservation's mount point is not reserved twice");
   char on[256];
   std::vector<trap::AttachedVolume> vols(16);
@@ -473,7 +473,7 @@ static void test_pending_slot(const std::string& top) {
 static pid_t reserve_and_exit(const char* on, uint64_t ino) {
   pid_t child = fork();
   if (child == 0) {
-    int r = trap::add_volume(on, "idroid-dmg:O", "O", 0x1, "/Users/u/O.dmg", 7, ino, 1 << 20, 0, true);
+    int r = trap::add_volume(on, "idows-dmg:O", "O", 0x1, "/Users/u/O.dmg", 7, ino, 1 << 20, 0, true);
     _exit(r >= 0 ? 0 : 1);
   }
   return child;
@@ -496,7 +496,7 @@ static int free_slots() {
   std::vector<std::string> fillers;
   for (int i = 0; i < 64; ++i) {
     std::string on_i = "/Volumes/Room" + std::to_string(i);
-    if (trap::add_volume(on_i.c_str(), "idroid-dmg:R", "R", 0x1, "/Users/u/R.dmg", 9, 200 + i, 1 << 20, 0) < 0) break;
+    if (trap::add_volume(on_i.c_str(), "idows-dmg:R", "R", 0x1, "/Users/u/R.dmg", 9, 200 + i, 1 << 20, 0) < 0) break;
     fillers.push_back(on_i);
   }
   for (const std::string& f : fillers) trap::remove_volume(f.c_str());
@@ -524,7 +524,7 @@ static void test_stale_pending(const std::string& top) {
   check(!darwin::is_read_only_host_path((place + "/new").c_str()), "a zombie's reservation protects nothing");
   check(reaped_ok(zombie) && free_slots() == 8, "and its slot is free");
 
-  check(trap::add_volume("/Volumes/Mine", "idroid-dmg:M", "M", 0x1, "/Users/u/M.dmg", 7, 79, 1 << 20, 0, true) >= 0 &&
+  check(trap::add_volume("/Volumes/Mine", "idows-dmg:M", "M", 0x1, "/Users/u/M.dmg", 7, 79, 1 << 20, 0, true) >= 0 &&
             darwin::is_read_only_host_path((top + "/root/Volumes/Mine/x").c_str()),
         "a live process's reservation stays");
   trap::remove_volume("/Volumes/Mine");
@@ -535,7 +535,7 @@ static void test_stale_pending(const std::string& top) {
 static void test_reattach_same_place(const std::string& top) {
   std::string place = top + "/root/Volumes/Same";
   check(reaped_ok(reserve_and_exit("/Volumes/Same", 80)), "a killed attach reserved /Volumes/Same");
-  int32_t fsid = trap::add_volume("/Volumes/Same", "idroid-dmg:S", "S", 0x1, "/Users/u/S.dmg", 7, 81, 1 << 20, 0, true);
+  int32_t fsid = trap::add_volume("/Volumes/Same", "idows-dmg:S", "S", 0x1, "/Users/u/S.dmg", 7, 81, 1 << 20, 0, true);
   check(fsid >= 0 && trap::publish_volume(fsid), "a new attach reserves and publishes the same mount point");
   char on[256];
   std::vector<trap::AttachedVolume> vols(16);
@@ -547,7 +547,7 @@ static void test_reattach_same_place(const std::string& top) {
   trap::remove_volume("/Volumes/Same");
 
   check(reaped_ok(reserve_and_exit("/Volumes/Same", 80)), "a killed attach reserved it again");
-  fsid = trap::add_volume("/Volumes/Same", "idroid-dmg:S", "S", 0x1, "/Users/u/S.dmg", 7, 81, 1 << 20, 0, true);
+  fsid = trap::add_volume("/Volumes/Same", "idows-dmg:S", "S", 0x1, "/Users/u/S.dmg", 7, 81, 1 << 20, 0, true);
   check(fsid >= 0 && darwin::is_read_only_host_path((place + "/x").c_str()), "a new attach reserves it");
   check(trap::cancel_volume(fsid) && !trap::cancel_volume(fsid), "its rollback cancels its own reservation, once");
   check(!darwin::is_read_only_host_path((place + "/x").c_str()) && !trap::volumes_attached() && free_slots() == 8,
@@ -562,10 +562,10 @@ static void test_killed_after_placing(const std::string& top) {
   const char* token = "0123456789abcdef0123456789abcdef";
   pid_t child = fork();
   if (child == 0) {
-    int r = trap::add_volume("/Volumes/Placed", "idroid-dmg:P", "P", 0x1, "/Users/u/Placed.dmg", 7, 90, 1 << 20, 0,
+    int r = trap::add_volume("/Volumes/Placed", "idows-dmg:P", "P", 0x1, "/Users/u/Placed.dmg", 7, 90, 1 << 20, 0,
                              true, token);
     make_tree(place);
-    lsetxattr(place.c_str(), "user.idroid.volume", token, strlen(token), 0);
+    lsetxattr(place.c_str(), "user.idows.volume", token, strlen(token), 0);
     _exit(r >= 0 ? 0 : 1);
   }
   int status = 0;
@@ -581,10 +581,10 @@ static void test_killed_after_placing(const std::string& top) {
   // Through a query first (hdiutil info), not a read-only check.
   child = fork();
   if (child == 0) {
-    int r = trap::add_volume("/Volumes/Placed", "idroid-dmg:P", "P", 0x1, "/Users/u/Placed.dmg", 7, 91, 1 << 20, 0,
+    int r = trap::add_volume("/Volumes/Placed", "idows-dmg:P", "P", 0x1, "/Users/u/Placed.dmg", 7, 91, 1 << 20, 0,
                              true, token);
     make_tree(place);
-    lsetxattr(place.c_str(), "user.idroid.volume", token, strlen(token), 0);
+    lsetxattr(place.c_str(), "user.idows.volume", token, strlen(token), 0);
     _exit(r >= 0 ? 0 : 1);
   }
   waitpid(child, &status, 0);
@@ -597,13 +597,13 @@ static void test_killed_after_placing(const std::string& top) {
   // Killed before placing: a folder there with another token is someone else's, writable.
   child = fork();
   if (child == 0) {
-    int r = trap::add_volume("/Volumes/Placed", "idroid-dmg:P", "P", 0x1, "/Users/u/Placed.dmg", 7, 92, 1 << 20, 0,
+    int r = trap::add_volume("/Volumes/Placed", "idows-dmg:P", "P", 0x1, "/Users/u/Placed.dmg", 7, 92, 1 << 20, 0,
                              true, token);
     _exit(r >= 0 ? 0 : 1);
   }
   waitpid(child, &status, 0);
   mkdir(place.c_str(), 0755);
-  lsetxattr(place.c_str(), "user.idroid.volume", "ffffffffffffffffffffffffffffffff", 32, 0);
+  lsetxattr(place.c_str(), "user.idows.volume", "ffffffffffffffffffffffffffffffff", 32, 0);
   check(!darwin::is_read_only_host_path((place + "/new").c_str()) && !trap::is_volume("/Volumes/Placed") &&
             free_slots() == 8,
         "a reservation killed before placing is freed, whatever folder is there");
@@ -620,10 +620,10 @@ static void test_settle_by_mount_list_and_unreadable_mark(const std::string& top
   auto killed_after_placing = [&](uint64_t ino) {
     pid_t child = fork();
     if (child == 0) {
-      int r = trap::add_volume("/Volumes/Late", "idroid-dmg:L", "L", 0x1, "/Users/u/Late.dmg", 7, ino, 1 << 20, 0,
+      int r = trap::add_volume("/Volumes/Late", "idows-dmg:L", "L", 0x1, "/Users/u/Late.dmg", 7, ino, 1 << 20, 0,
                                true, token);
       make_tree(place);
-      lsetxattr(place.c_str(), "user.idroid.volume", token, strlen(token), 0);
+      lsetxattr(place.c_str(), "user.idows.volume", token, strlen(token), 0);
       _exit(r >= 0 ? 0 : 1);
     }
     int status = 0;
@@ -826,7 +826,7 @@ static void test_indeterminate_owner(const std::string& top) {
   pid_t owner = fork();
   if (owner == 0) {
     close(go[1]);
-    int r = trap::add_volume("/Volumes/Live", "idroid-dmg:L", "L", 0x1, "/Users/u/L.dmg", 7, 82, 1 << 20, 0, true);
+    int r = trap::add_volume("/Volumes/Live", "idows-dmg:L", "L", 0x1, "/Users/u/L.dmg", 7, 82, 1 << 20, 0, true);
     char c;
     if (read(go[0], &c, 1) < 0) {}  // until the parent is done
     _exit(r >= 0 ? 0 : 1);
@@ -859,7 +859,7 @@ static void test_eject_open_directory(const std::string& top) {
   std::string volumes = top + "/root/Volumes", vol = volumes + "/Held";
   make_tree(vol);
   mkdir((vol + "/sub").c_str(), 0755);
-  if (trap::add_volume("/Volumes/Held", "idroid-dmg:H", "H", 0x1, "/Users/u/H.dmg", 1, 9, 1 << 20, 0) < 0)
+  if (trap::add_volume("/Volumes/Held", "idows-dmg:H", "H", 0x1, "/Users/u/H.dmg", 1, 9, 1 << 20, 0) < 0)
     fatal("add_volume Held");
   int dir = open((vol + "/sub").c_str(), O_RDONLY | O_DIRECTORY);
   if (dir < 0) fatal("open sub");
@@ -867,7 +867,7 @@ static void test_eject_open_directory(const std::string& top) {
   // it, in a child: its hidden folder never counted gone).
   pid_t child = fork();
   if (child == 0) {
-    std::string gone = volumes + "/.idroid-detach-" + std::to_string(getpid()) + "-0";
+    std::string gone = volumes + "/.idows-detach-" + std::to_string(getpid()) + "-0";
     trap::hidden_folder_made();
     _exit(rename(vol.c_str(), gone.c_str()) == 0 ? 0 : 1);
   }
@@ -879,25 +879,25 @@ static void test_eject_open_directory(const std::string& top) {
   check(!trap::volumes_attached() && !darwin::is_read_only_host_path((vol + "/new").c_str()),
         "its mount point is free");
   check(darwin::is_read_only_fd(dir), "the directory kept open is still read-only, with no volume attached");
-  check(darwin::is_read_only_host_path((volumes + "/.idroid-detach-1-0/x").c_str()) &&
-            darwin::is_read_only_host_path((volumes + "/.idroid-detach-1-0").c_str()) &&
-            darwin::is_read_only_host_path((volumes + "/.idroid-attach-1/x").c_str()) &&
+  check(darwin::is_read_only_host_path((volumes + "/.idows-detach-1-0/x").c_str()) &&
+            darwin::is_read_only_host_path((volumes + "/.idows-detach-1-0").c_str()) &&
+            darwin::is_read_only_host_path((volumes + "/.idows-attach-1/x").c_str()) &&
             !darwin::is_read_only_host_path((volumes + "/Plain/x").c_str()) &&
             !darwin::is_read_only_host_path((volumes + "/.other/x").c_str()),
         "hidden folders of attaches and ejects are read-only, other folders are not");
   close(dir);
   diskimage::boot();
-  check(count_prefixed(volumes, ".idroid-detach-") == 0, "a boot removes the killed eject's folder");
+  check(count_prefixed(volumes, ".idows-detach-") == 0, "a boot removes the killed eject's folder");
 
   // A whole eject: the folder moves away (the next name taken when one is, by an earlier
   // process of this pid) and is deleted.
   make_tree(vol);
-  if (trap::add_volume("/Volumes/Held", "idroid-dmg:H", "H", 0x1, "/Users/u/H.dmg", 1, 9, 1 << 20, 0) < 0)
+  if (trap::add_volume("/Volumes/Held", "idows-dmg:H", "H", 0x1, "/Users/u/H.dmg", 1, 9, 1 << 20, 0) < 0)
     fatal("add_volume Held again");
   std::vector<std::string> blockers;
   for (int i = 0; i < 1000; ++i) {
     if (i % 4 == 0) continue;
-    std::string b = volumes + "/.idroid-detach-" + std::to_string(getpid()) + "-" + std::to_string(i);
+    std::string b = volumes + "/.idows-detach-" + std::to_string(getpid()) + "-" + std::to_string(i);
     mkdir(b.c_str(), 0755);
     put_file(b + "/x", 1);
     blockers.push_back(b);
@@ -910,7 +910,7 @@ static void test_eject_open_directory(const std::string& top) {
     unlink((b + "/x").c_str());
     rmdir(b.c_str());
   }
-  check(kept && count_prefixed(volumes, ".idroid-detach-") == 0, "the folders in the way are untouched, and its own gone");
+  check(kept && count_prefixed(volumes, ".idows-detach-") == 0, "the folders in the way are untouched, and its own gone");
   check(!trap::volumes_attached(), "and no slot is left");
 }
 
@@ -919,11 +919,11 @@ static void test_eject_open_directory(const std::string& top) {
 static void test_eject_cannot_move(const std::string& top) {
   std::string volumes = top + "/root/Volumes", vol = volumes + "/Stuck";
   make_tree(vol);
-  if (trap::add_volume("/Volumes/Stuck", "idroid-dmg:S", "S", 0x1, "/Users/u/S.dmg", 1, 8, 1 << 20, 0) < 0)
+  if (trap::add_volume("/Volumes/Stuck", "idows-dmg:S", "S", 0x1, "/Users/u/S.dmg", 1, 8, 1 << 20, 0) < 0)
     fatal("add_volume Stuck");
   std::vector<std::string> blockers;
   for (int i = 0; i < 1000; ++i) {
-    std::string b = volumes + "/.idroid-detach-" + std::to_string(getpid()) + "-" + std::to_string(i);
+    std::string b = volumes + "/.idows-detach-" + std::to_string(getpid()) + "-" + std::to_string(i);
     mkdir(b.c_str(), 0755);
     put_file(b + "/x", 1);
     blockers.push_back(b);
@@ -958,7 +958,7 @@ static void test_attach_mount_point(const std::string& top) {
   int e = diskimage::attach("/Users/u/Fake.dmg", "/Volumes/MP", true, on, sizeof on, msg, sizeof msg);
   check(e != 0 && !trap::is_volume("/Volumes/MP"), "an attach whose volume cannot be listed fails");
   check(inode(mp) == was && !exists(mp + "/App.app"), "the empty mount point it was given is as it was");
-  check(count_prefixed(volumes, ".idroid-attach-") == 0, "and its unpacked volume is gone");
+  check(count_prefixed(volumes, ".idows-attach-") == 0, "and its unpacked volume is gone");
   unlink((blocker + "/x").c_str());
   rmdir(blocker.c_str());
 
@@ -966,7 +966,7 @@ static void test_attach_mount_point(const std::string& top) {
   std::vector<std::string> fillers;
   for (int i = 0; i < 64; ++i) {
     std::string on_i = "/Volumes/Filler" + std::to_string(i);
-    if (trap::add_volume(on_i.c_str(), "idroid-dmg:F", "F", 0x1, "/Users/u/F.dmg", 9, 100 + i, 1 << 20, 0) < 0) break;
+    if (trap::add_volume(on_i.c_str(), "idows-dmg:F", "F", 0x1, "/Users/u/F.dmg", 9, 100 + i, 1 << 20, 0) < 0) break;
     fillers.push_back(on_i);
   }
   e = diskimage::attach("/Users/u/Fake.dmg", "/Volumes/MP", true, on, sizeof on, msg, sizeof msg);
@@ -988,9 +988,9 @@ static void test_attach_mount_point(const std::string& top) {
   // It succeeds: the volume in the mount point's place, marked with the token it is listed with.
   e = diskimage::attach("/Users/u/Fake.dmg", "/Volumes/MP", true, on, sizeof on, msg, sizeof msg);
   check(e == 0 && strcmp(on, "/Volumes/MP") == 0 && trap::is_volume("/Volumes/MP"), "an attach at an empty mount point");
-  check(exists(mp + "/App.app/file") && count_prefixed(volumes, ".idroid-attach-") == 0, "the volume is in its place");
+  check(exists(mp + "/App.app/file") && count_prefixed(volumes, ".idows-attach-") == 0, "the volume is in its place");
   char token[64] = "";
-  ssize_t n = getxattr(mp.c_str(), "user.idroid.volume", token, sizeof token - 1);
+  ssize_t n = getxattr(mp.c_str(), "user.idows.volume", token, sizeof token - 1);
   if (n > 0) token[n] = 0;
   check(n == 32 && read_file(top + "/attached-volumes").find(std::string(token) + " " + mp + "\n") != std::string::npos,
         "it is marked and listed with the same token");
@@ -1065,7 +1065,7 @@ static void test_eject_and_boot(const std::string& top) {
   uint64_t args[] = {reinterpret_cast<uint64_t>(file), sizeof wire, reinterpret_cast<uint64_t>(wire)};
   auto quarantine = [&](uint32_t call) { return trap::quarantine_file(call, reinterpret_cast<uint64_t>(args)).err; };
   check(!quarantine(81), "set quarantine metadata before attaching the volume");
-  check(trap::add_volume("/Volumes/Vol", "idroid-dmg:Vol", "Vol", 0x1, "/Users/u/Vol.dmg", 1, 2, 1 << 20, 0) >= 0,
+  check(trap::add_volume("/Volumes/Vol", "idows-dmg:Vol", "Vol", 0x1, "/Users/u/Vol.dmg", 1, 2, 1 << 20, 0) >= 0,
         "a volume is attached");
   check(trap::is_volume("/Volumes/Vol"), "the volume is in the mount table");
   wire[5] = '2';
@@ -1083,13 +1083,13 @@ static void test_eject_and_boot(const std::string& top) {
   check(diskimage::detach("/Volumes/Vol", true) == 0, "the volume is ejected");
   check(!trap::is_volume("/Volumes/Vol"), "the volume is out of the mount table");
   check(!exists(volumes + "/Vol"), "the volume's files are gone");
-  check(count_prefixed(volumes, ".idroid-detach-") == 0, "no eject folder is left in /Volumes");
+  check(count_prefixed(volumes, ".idows-detach-") == 0, "no eject folder is left in /Volumes");
   check(count_prefixed(top, ".detached") == 0, "nothing is left beside the root");
 
   // What a guest powered off in the middle left: an eject's folder (after its rename, before
   // its deletion ended), an attach's staging folder, and a volume still attached (its list).
-  make_tree(volumes + "/.idroid-detach-4242-0");
-  make_tree(volumes + "/.idroid-attach-4243");
+  make_tree(volumes + "/.idows-detach-4242-0");
+  make_tree(volumes + "/.idows-attach-4243");
   make_tree(volumes + "/Old");
   mark(volumes + "/Old", "t0ld");
   make_tree(volumes + "/Kept");
@@ -1104,15 +1104,15 @@ static void test_eject_and_boot(const std::string& top) {
   diskimage::boot();
   check(exists(volumes + "/Remade/readme"), "boot leaves a listed place's folder without the token");
   check(exists(volumes + "/Other/readme"), "boot leaves a listed place's folder with another token");
-  check(!exists(volumes + "/.idroid-detach-4242-0"), "boot removes an eject that was cut short");
-  check(!exists(volumes + "/.idroid-attach-4243"), "boot removes an attach that was cut short");
+  check(!exists(volumes + "/.idows-detach-4242-0"), "boot removes an eject that was cut short");
+  check(!exists(volumes + "/.idows-attach-4243"), "boot removes an attach that was cut short");
   check(!exists(volumes + "/Old"), "boot removes a volume left attached");
   check(exists(volumes + "/Kept/readme"), "boot leaves other folders of /Volumes alone");
 
   // An eject cut short with no volume ever listed (the first one): still removed.
-  make_tree(volumes + "/.idroid-detach-4244-3");
+  make_tree(volumes + "/.idows-detach-4244-3");
   diskimage::boot();
-  check(!exists(volumes + "/.idroid-detach-4244-3"), "boot removes an eject cut short with no list");
+  check(!exists(volumes + "/.idows-detach-4244-3"), "boot removes an eject cut short with no list");
 }
 
 // Two Mac apps with the same guest UID. Only the first owns the download.

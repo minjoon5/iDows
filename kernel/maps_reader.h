@@ -43,7 +43,7 @@ struct procmap_query {
 };
 #endif
 
-namespace idroid::memobj {
+namespace idows::memobj {
 
 inline uint64_t parse_hex_u64(const char*& p, const char* e) {
   uint64_t v = 0;
@@ -396,4 +396,4 @@ class MapsReader {
   size_t kept_ = 0;
 };
 
-}  // namespace idroid::memobj
+}  // namespace idows::memobj

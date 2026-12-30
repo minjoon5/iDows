@@ -10,13 +10,13 @@
 #include "../../kernel/home_cores.h"
 #include "../../kernel/launch_boost.h"
 
-namespace idroid {
+namespace idows {
 void logf(const char*, ...) {}
-}  // namespace idroid
+}  // namespace idows
 
-namespace cpu_topo = idroid::cpu_topo;
-namespace home_cores = idroid::home_cores;
-namespace launch_boost = idroid::launch_boost;
+namespace cpu_topo = idows::cpu_topo;
+namespace home_cores = idows::home_cores;
+namespace launch_boost = idows::launch_boost;
 
 static int failures;
 

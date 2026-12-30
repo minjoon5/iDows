@@ -5,7 +5,7 @@
 // References left behind fill the surface RAM; one returned too many gives a surface that is
 // still used to another.
 //   scripts/test-host.sh
-#define IDROID_REAL_IOSURFACE
+#define IDOWS_REAL_IOSURFACE
 #define main proclifecycle_main
 #include "proclifecycle.cpp"
 #undef main
@@ -20,7 +20,7 @@
 #include "../../kernel/gpu.h"
 #include "../../kernel/iosurface.h"
 
-namespace idroid {
+namespace idows {
 char g_exe_path[1024] = "surfaceexittest";
 namespace path {
 static char g_dir[256];
@@ -64,11 +64,11 @@ void surface_lock(uint32_t, bool) {
 }
 void surface_publish(uint32_t) {}
 }  // namespace gpu
-}  // namespace idroid
+}  // namespace idows
 
 namespace {
-namespace ios = idroid::iosurface;
-constexpr uint64_t kBytes = 2 * idroid::vm::kPage;  // a surface's state page, and one of pixels
+namespace ios = idows::iosurface;
+constexpr uint64_t kBytes = 2 * idows::vm::kPage;  // a surface's state page, and one of pixels
 
 struct Made { uint32_t id = 0; uint32_t* pixels = nullptr; };
 
@@ -281,19 +281,19 @@ void gpu_host() {
   uint64_t at, bytes;
   Process c = start([&] {
     const Made m = create();
-    if (!ios::pages_for_gpu(m.id, reinterpret_cast<uint64_t>(m.pixels), idroid::vm::kPage, &at, &bytes)) return 0;
+    if (!ios::pages_for_gpu(m.id, reinterpret_cast<uint64_t>(m.pixels), idows::vm::kPage, &at, &bytes)) return 0;
     ios::registration_done(m.id, 0);
     return static_cast<int32_t>(m.id);
   });
   check(c.said > 0, "a surface registered with the GPU's host");
-  idroid::gpu::g_host_holds->store(c.said);
+  idows::gpu::g_host_holds->store(c.said);
   end(c);
   check(!exists(c.said), "a registered surface goes with its process");
   Made m[kRoom];
   int room = 0;
   for (auto& s : m) room += in_ram(s = create());
   check(room == kRoom - 1, "its pages wait for the host");
-  idroid::gpu::g_host_holds->store(0);
+  idows::gpu::g_host_holds->store(0);
   for (auto& s : m) release(s.id);
   room = 0;
   for (auto& s : m) room += in_ram(s = create());
@@ -302,7 +302,7 @@ void gpu_host() {
 
   c = start([&] {
     const Made s = create();
-    return ios::pages_for_gpu(s.id, reinterpret_cast<uint64_t>(s.pixels), idroid::vm::kPage, &at, &bytes)
+    return ios::pages_for_gpu(s.id, reinterpret_cast<uint64_t>(s.pixels), idows::vm::kPage, &at, &bytes)
                ? static_cast<int32_t>(s.id) : 0;
   });
   end(c);
@@ -312,7 +312,7 @@ void gpu_host() {
   Made mine = create();
   c = start([&] {
     const Made s = lookup(4, mine.id);
-    if (!ios::pages_for_gpu(s.id, reinterpret_cast<uint64_t>(s.pixels), idroid::vm::kPage, &at, &bytes)) return 0;
+    if (!ios::pages_for_gpu(s.id, reinterpret_cast<uint64_t>(s.pixels), idows::vm::kPage, &at, &bytes)) return 0;
     release(s.id), release(s.id);
     const Made again = lookup(4, s.id);
     ios::registration_done(s.id, 0);
@@ -324,14 +324,14 @@ void gpu_host() {
 
   c = start([&] {
     const Made s = create();
-    if (!ios::pages_for_gpu(s.id, reinterpret_cast<uint64_t>(s.pixels), idroid::vm::kPage, &at, &bytes)) return 0;
+    if (!ios::pages_for_gpu(s.id, reinterpret_cast<uint64_t>(s.pixels), idows::vm::kPage, &at, &bytes)) return 0;
     ios::registration_done(s.id, 0);
-    idroid::gpu::g_lock_waits = true;
+    idows::gpu::g_lock_waits = true;
     std::thread([s] {
       const uint64_t args[6] = {s.id, 0, 0};
       ios::trap(2, args);
     }).detach();
-    while (!idroid::gpu::g_lock_waiting) usleep(100);
+    while (!idows::gpu::g_lock_waiting) usleep(100);
     return static_cast<int32_t>(s.id);
   });
   end(c);
@@ -410,10 +410,10 @@ int run(void (*test)()) {
     const uint32_t name = ipc::port_allocate(1);
     check(name && !ipc::port_insert_right(name, name, 20) && !ipc::special_port_set(0, 4, name), "bootstrap port");
     ios::init();
-    idroid::gpu::g_host_holds = shm::make<std::atomic<uint32_t>>();
-    idroid::gpu::g_ram = static_cast<int>(syscall(SYS_memfd_create, "surface-ram", 0));
-    idroid::gpu::g_ram_bytes = kRoom * kBytes;
-    check(!ftruncate(idroid::gpu::g_ram, static_cast<off_t>(idroid::gpu::g_ram_bytes)), "surface RAM");
+    idows::gpu::g_host_holds = shm::make<std::atomic<uint32_t>>();
+    idows::gpu::g_ram = static_cast<int>(syscall(SYS_memfd_create, "surface-ram", 0));
+    idows::gpu::g_ram_bytes = kRoom * kBytes;
+    check(!ftruncate(idows::gpu::g_ram, static_cast<off_t>(idows::gpu::g_ram_bytes)), "surface RAM");
     test();
     _exit(0);
   }
@@ -425,9 +425,9 @@ int run(void (*test)()) {
 
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
-  idroid::log_init();
+  idows::log_init();
   const char* tmp = getenv("TMPDIR");
-  snprintf(idroid::path::g_dir, sizeof idroid::path::g_dir, "%s/surfaceexittest.%d",
+  snprintf(idows::path::g_dir, sizeof idows::path::g_dir, "%s/surfaceexittest.%d",
            tmp ? tmp : access("/data/local/tmp", W_OK) ? "/tmp" : "/data/local/tmp", getpid());
   if (argc > 2) g_kills = atoi(argv[2]);
   const struct { const char* name; void (*run)(); } tests[] = {
@@ -436,10 +436,10 @@ int main(int argc, char** argv) {
   int failed = 0;
   for (const auto& t : tests) {
     if (argc > 1 && strcmp(argv[1], t.name)) continue;
-    check(!mkdir(idroid::path::g_dir, 0700), "directory for surfaces");
+    check(!mkdir(idows::path::g_dir, 0700), "directory for surfaces");
     if (run(t.run)) printf("FAIL %s\n", t.name), ++failed;
     std::error_code ignored;
-    std::filesystem::remove_all(idroid::path::g_dir, ignored);
+    std::filesystem::remove_all(idows::path::g_dir, ignored);
   }
   puts(failed ? "failed" : "done");
   return failed != 0;

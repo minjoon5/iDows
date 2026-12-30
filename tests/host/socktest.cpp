@@ -170,8 +170,8 @@ static int probe_epoll = -1;
 static int route_probes = 0;
 static uint64_t mock_time = 1000;
 
-namespace idroid {
-char g_exe_path[1024] = "/data/local/tmp/idroid/socktest";
+namespace idows {
+char g_exe_path[1024] = "/data/local/tmp/idows/socktest";
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -215,9 +215,9 @@ void prepare_poll_fd(int) {}
 namespace fsevents {
 void fd_received(int) {}
 }  // namespace fsevents
-// bsd_net.cpp asks torch whether a socket fd is a writable /dev/idroid-torch descriptor, to
+// bsd_net.cpp asks torch whether a socket fd is a writable /dev/idows-torch descriptor, to
 // refuse SCM_RIGHTS of its opener-scoped write access (kernel/torch.cpp). This test is not of
-// torch, and no /dev/idroid-torch is opened here, so neither answer ever matches.
+// torch, and no /dev/idows-torch is opened here, so neither answer ever matches.
 namespace torch {
 bool is_inherited_writable(int) { return false; }
 bool is_writable_fd(int) { return false; }
@@ -301,9 +301,9 @@ int snapshot_net(NetSnapshot* out, int max_out) {
   return 1;
 }
 }  // namespace proc
-}  // namespace idroid
+}  // namespace idows
 
-namespace idroid::trap {
+namespace idows::trap {
 struct ReplacedSlotRecord {
   int target;
   dev_t old_dev;
@@ -373,8 +373,8 @@ Sys set_fd_nosigpipe(int fd, bool on) {
 }
 }
 
-using namespace idroid;
-using namespace idroid::gen;
+using namespace idows;
+using namespace idows::gen;
 
 // The guest's memory is the host's here, at an address in the guest range.
 static uint8_t* gmem;
@@ -510,7 +510,7 @@ static void carplay_unfiltered() {
   }
   filter_error = 0;
   wifi::active = {};
-  strcpy(g_exe_path, "/data/local/tmp/idroid/socktest");
+  strcpy(g_exe_path, "/data/local/tmp/idows/socktest");
 }
 
 static void carplay_callbacks() {
@@ -1191,7 +1191,7 @@ static void carplay_callbacks() {
   close_socket(v6);
 
   wifi::active = {};
-  strcpy(g_exe_path, "/data/local/tmp/idroid/socktest");
+  strcpy(g_exe_path, "/data/local/tmp/idows/socktest");
 }
 
 // Stop the old owner between the stale probe and unlink. Give the replacement
@@ -1210,7 +1210,7 @@ static void loopback_handoff() {
   const char* tmp = getenv("TMPDIR");
   if (!tmp || !*tmp) tmp = access("/data/local/tmp", W_OK) == 0 ? "/data/local/tmp" : "/tmp";
   char dir[4096];
-  snprintf(dir, sizeof dir, "%s/idroid-loopback-XXXXXX", tmp);
+  snprintf(dir, sizeof dir, "%s/idows-loopback-XXXXXX", tmp);
   if (!mkdtemp(dir)) { check("loopback temporary directory", false); return; }
   sockaddr_un name{};
   name.sun_family = AF_UNIX;
@@ -1369,7 +1369,7 @@ static void necp_monitor() {
   const char* tmp = getenv("TMPDIR");
   if (!tmp || !*tmp) tmp = access("/data/local/tmp", W_OK) == 0 ? "/data/local/tmp" : "/tmp";
   char dir[4096];
-  snprintf(dir, sizeof dir, "%s/idroid-necp-XXXXXX", tmp);
+  snprintf(dir, sizeof dir, "%s/idows-necp-XXXXXX", tmp);
   if (!mkdtemp(dir)) { check("NECP temporary directory", false); return; }
   test_root = std::string(dir) + "/root";
   check("NECP offline network", mkdir(test_root.c_str(), 0700) == 0 && publish_route(false));
@@ -2489,10 +2489,10 @@ int main() {
       sm->count = 1;
       sm->control = G(4200);
       sm->control_len = sizeof sc;
-      idroid::trap::pending_receiver = ru;
+      idows::trap::pending_receiver = ru;
       auto denied = call(B_sendmsg, {static_cast<uint64_t>(sp[0]), G(4300), 0});
       check("SCM_RIGHTS rejects a pending open receiver", denied.err == 9 && !readable(sp[1], 0));
-      idroid::trap::pending_receiver = -1;
+      idows::trap::pending_receiver = -1;
       auto rs = call(B_sendmsg, {static_cast<uint64_t>(sp[0]), G(4300), 0});
       if (rs.err == 0 && readable(sp[1], 1000)) {
         gmem[4400] = 0;
@@ -2962,14 +2962,14 @@ int main() {
           if (s_icmp_cancel_mode == 1 && call_no == 1) return -ECONNREFUSED;
           return -EINTR;
         };
-        idroid::pthread_cancel::g_cancel_syscall = fake_cancel_syscall;
-        uint32_t cflags = idroid::pthread_cancel::kInitialFlags;
+        idows::pthread_cancel::g_cancel_syscall = fake_cancel_syscall;
+        uint32_t cflags = idows::pthread_cancel::kInitialFlags;
 
         // Initial blocking recvmsg inside CancelPointGuard via recvfrom.
         s_icmp_cancel_calls = 0;
         s_icmp_cancel_mode = 0;
         {
-          idroid::pthread_cancel::CancelPointGuard g(&cflags);
+          idows::pthread_cancel::CancelPointGuard g(&cflags);
           r = call(B_recvfrom, {static_cast<uint64_t>(icmp_fd), G(kData), 128, 0, 0, 0});
         }
         check("ICMPv4 recvfrom routes initial recvmsg through cancel helper",
@@ -2979,7 +2979,7 @@ int main() {
         s_icmp_cancel_calls = 0;
         s_icmp_cancel_mode = 1;
         {
-          idroid::pthread_cancel::CancelPointGuard g(&cflags);
+          idows::pthread_cancel::CancelPointGuard g(&cflags);
           r = call(B_recvfrom, {static_cast<uint64_t>(icmp_fd), G(kData), 128, 0, 0, 0});
         }
         check("ICMPv4 recvfrom routes retry recvmsg through cancel helper",
@@ -2999,7 +2999,7 @@ int main() {
         s_icmp_cancel_calls = 0;
         s_icmp_cancel_mode = 1;
         {
-          idroid::pthread_cancel::CancelPointGuard g(&cflags);
+          idows::pthread_cancel::CancelPointGuard g(&cflags);
           r = call(B_recvmsg, {static_cast<uint64_t>(icmp_fd), G(kLen + 64), 0});
         }
         check("ICMPv4 recvmsg routes initial and retry recvmsg through cancel helper",
@@ -3013,7 +3013,7 @@ int main() {
         check("ICMPv4 recvfrom_nocancel bypasses cancel helper",
               r.err == darwin::EAGAIN_ && s_icmp_cancel_calls == 0);
 
-        idroid::pthread_cancel::g_cancel_syscall = nullptr;
+        idows::pthread_cancel::g_cancel_syscall = nullptr;
       }
 
       trap::net_fd_closed(icmp_dup);
@@ -3124,13 +3124,13 @@ int main() {
     }
   }
 
-  // Verify net.idroid.dns4 extracts non-loopback IPv4 servers only while a live
+  // Verify net.idows.dns4 extracts non-loopback IPv4 servers only while a live
   // panel publisher holds network-dns.lock and network-v4 matches the active source,
   // respects empty Private DNS, and invalidates NECP clients if the publisher exits.
   {
     const char* tmp_base = getenv("TMPDIR");
     if (!tmp_base || !*tmp_base) tmp_base = access("/data/local/tmp", W_OK) == 0 ? "/data/local/tmp" : "/tmp";
-    std::string home_dir = std::string(tmp_base) + "/idroid-dns4-test-" + std::to_string(getpid());
+    std::string home_dir = std::string(tmp_base) + "/idows-dns4-test-" + std::to_string(getpid());
     std::string root_dir = home_dir + "/root";
     mkdir(home_dir.c_str(), 0700);
     mkdir(root_dir.c_str(), 0700);
@@ -3441,17 +3441,17 @@ int main() {
           static int guard_leaves = 0;
           guard_enters = 0;
           guard_leaves = 0;
-          auto* prev_enter = idroid::threads::g_blocking_enter;
-          auto* prev_leave = idroid::threads::g_blocking_leave;
-          bool prev_worker = idroid::threads::t_constrained_worker;
-          idroid::threads::g_blocking_enter = [](bool* active) {
+          auto* prev_enter = idows::threads::g_blocking_enter;
+          auto* prev_leave = idows::threads::g_blocking_leave;
+          bool prev_worker = idows::threads::t_constrained_worker;
+          idows::threads::g_blocking_enter = [](bool* active) {
             ++guard_enters;
             *active = true;
           };
-          idroid::threads::g_blocking_leave = [](bool active) {
+          idows::threads::g_blocking_leave = [](bool active) {
             if (active) ++guard_leaves;
           };
-          idroid::threads::t_constrained_worker = true;
+          idows::threads::t_constrained_worker = true;
 
           const char host[] = "nonexistent.invalid";
           memcpy(gmem + kAddr, host, sizeof host - 1);
@@ -3459,9 +3459,9 @@ int main() {
           uint64_t ra[6] = {0, 0, G(kData), G(kLen), G(kAddr), sizeof host - 1};
           (void)trap::resolve4(ra);
 
-          idroid::threads::t_constrained_worker = prev_worker;
-          idroid::threads::g_blocking_enter = prev_enter;
-          idroid::threads::g_blocking_leave = prev_leave;
+          idows::threads::t_constrained_worker = prev_worker;
+          idows::threads::g_blocking_enter = prev_enter;
+          idows::threads::g_blocking_leave = prev_leave;
           test_root = saved_root;
           check("resolve4 enters and leaves BlockingGuard on constrained worker",
                 guard_enters == 1 && guard_leaves == 1);
@@ -4237,20 +4237,20 @@ int main() {
         static std::atomic<bool> entered_blocking{false};
         entered_blocking.store(false, std::memory_order_release);
         std::atomic<long> sender_tid{0};
-        auto prev_enter = idroid::threads::g_blocking_enter;
-        auto prev_leave = idroid::threads::g_blocking_leave;
-        idroid::threads::g_blocking_enter = [](bool* active) {
+        auto prev_enter = idows::threads::g_blocking_enter;
+        auto prev_leave = idows::threads::g_blocking_leave;
+        idows::threads::g_blocking_enter = [](bool* active) {
           entered_blocking.store(true, std::memory_order_release);
           *active = false;
         };
-        idroid::threads::g_blocking_leave = nullptr;
+        idows::threads::g_blocking_leave = nullptr;
         std::thread sender([&] {
           sender_tid.store(static_cast<long>(syscall(SYS_gettid)), std::memory_order_release);
-          idroid::threads::t_constrained_worker = true;
+          idows::threads::t_constrained_worker = true;
           trap::Sys r = use_sendmsg
                             ? call(B_sendmsg, {uint64_t(sp[0]), G(kPeer), 0})
                             : call(B_sendto, {uint64_t(sp[0]), G(kData), 1, 0, 0, 0});
-          idroid::threads::t_constrained_worker = false;
+          idows::threads::t_constrained_worker = false;
           send_err.store(r.err, std::memory_order_release);
         });
         while (!entered_blocking.load(std::memory_order_acquire)) std::this_thread::yield();
@@ -4289,8 +4289,8 @@ int main() {
         sender.join();
         close(sp0_keep);
         close(sp[1]);
-        idroid::threads::g_blocking_enter = prev_enter;
-        idroid::threads::g_blocking_leave = prev_leave;
+        idows::threads::g_blocking_enter = prev_enter;
+        idows::threads::g_blocking_leave = prev_leave;
         if (replace_with_unconnected_tcp) {
           trap::net_fd_closed(sp[0]);
           close(sp[0]);
@@ -4543,7 +4543,7 @@ int main() {
       sockaddr_un abs_un{};
       abs_un.sun_family = AF_UNIX;
       int n = snprintf(abs_un.sun_path + 1, sizeof(abs_un.sun_path) - 1,
-                       "idroid-socktest-lp-%d", static_cast<int>(getpid()));
+                       "idows-socktest-lp-%d", static_cast<int>(getpid()));
       socklen_t alen = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + n);
       bool bound = bind(listen_s, reinterpret_cast<sockaddr*>(&abs_un), alen) == 0 &&
                    listen(listen_s, 4) == 0;
@@ -4595,7 +4595,7 @@ int main() {
     sockaddr_un out_un{};
     out_un.sun_family = AF_UNIX;
     const int out_n = snprintf(out_un.sun_path + 1, sizeof(out_un.sun_path) - 1,
-                               "idroid-socktest-outside-%d", static_cast<int>(getpid()));
+                               "idows-socktest-outside-%d", static_cast<int>(getpid()));
     const socklen_t out_len = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + out_n);
     check("outside peer: listener and pipes",
           outside >= 0 && bind(outside, reinterpret_cast<sockaddr*>(&out_un), out_len) == 0 &&

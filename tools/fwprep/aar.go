@@ -23,7 +23,7 @@ import (
 	"io"
 	"math"
 
-	"idroid/tools/fwprep/lzraven"
+	"idows/tools/fwprep/lzraven"
 )
 
 type aaBlob struct {

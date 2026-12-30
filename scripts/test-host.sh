@@ -91,7 +91,7 @@ link_test darwintest tests/host/darwintest.cpp "$OBJ/darwin.o"
 link_test bluetoothtest tests/host/bluetoothtest.cpp kernel/bluetooth.cpp
 link_test bluetoothaudiotest -Wl,-z,separate-code tests/host/bluetoothaudiotest.cpp kernel/bluetooth_audio.cpp \
     "$OBJ/fileport.o" "$OBJ/ipc.o" "$OBJ/shm.o" "$OBJ/counter.o" "$OBJ/darwin.o" "$OBJ/log.o"
-link_test proccredtest -Wl,--wrap=_ZN6idroid4cred7set_idsERNS0_3IdsENS0_5WhichEjjb -Wl,--wrap=_ZN6idroid3shm4Lock4lockEv \
+link_test proccredtest -Wl,--wrap=_ZN5idows4cred7set_idsERNS0_3IdsENS0_5WhichEjjb -Wl,--wrap=_ZN5idows3shm4Lock4lockEv \
     tests/host/proccredtest.cpp "$OBJ/proc.o" "$OBJ/cred.o" "$OBJ/shm.o" "$OBJ/counter.o"
 link_test fdtest tests/host/fdtest.cpp "$OBJ/bsd_fd.o" "$OBJ/darwin.o" "$OBJ/path.o"
 link_test socktest -Wl,--wrap=unlink,--wrap=fopen,--wrap=sendmsg,--wrap=getifaddrs,--wrap=setsockopt \
@@ -112,7 +112,7 @@ link_test loaderheadertest tests/host/loaderheadertest.cpp
 link_test msgtest tests/host/msgtest.cpp "$OBJ/ipc.o" "$OBJ/shm.o" "$OBJ/counter.o"
 link_test psettest tests/host/psettest.cpp "$OBJ/ipc.o" "$OBJ/shm.o" "$OBJ/counter.o"
 link_test kcdatatest tests/host/kcdatatest.cpp "$OBJ/kcdata.o" "$OBJ/ipc.o" "$OBJ/shm.o" "$OBJ/counter.o"
-link_test memobjtest -DIDROID_MEMOBJ_REAL_VM -Wl,--wrap=mmap,--wrap=fallocate tests/host/memobjtest.cpp "$OBJ/memobj.o" \
+link_test memobjtest -DIDOWS_MEMOBJ_REAL_VM -Wl,--wrap=mmap,--wrap=fallocate tests/host/memobjtest.cpp "$OBJ/memobj.o" \
     "$OBJ/vm.o" "$OBJ/shm.o" "$OBJ/counter.o"
 link_test memobjsparsetest tests/host/memobjsparsetest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
 link_test memobjsnapshotpintest tests/host/memobjsnapshotpintest.cpp "$OBJ/shm.o" "$OBJ/counter.o"

@@ -28,7 +28,7 @@
 #include "log.h"
 #include "open_guard.h"
 
-namespace idroid::path {
+namespace idows::path {
 namespace {
 
 char g_root[kMax];
@@ -556,15 +556,15 @@ bool network_cache_link(const char* src, const char* dst) {
 int publish_blob(int fd, const char* src, const char* dst) {
   std::string body = src;
   uint32_t links = 1;
-  if (body.find("/Blobs/.idroid/") != std::string::npos) {
+  if (body.find("/Blobs/.idows/") != std::string::npos) {
     if (fgetxattr(fd, darwin::kBlobLinks, &links, sizeof links) != sizeof links) return EIO;
   } else {
     struct stat st;
     if (fstat(fd, &st)) return errno;
     if (!S_ISREG(st.st_mode) || st.st_nlink != 1) return EACCES;
     std::string parent = body.substr(0, body.rfind('/') + 1);
-    std::string dir = parent + ".idroid";
-    std::string target = ".idroid/" + std::to_string(st.st_ino);
+    std::string dir = parent + ".idows";
+    std::string target = ".idows/" + std::to_string(st.st_ino);
     body = parent + target;
     if (mkdir(dir.c_str(), 0700) && errno != EEXIST) return errno;
     if (lstat(dir.c_str(), &st) || !S_ISDIR(st.st_mode)) return ENOTDIR;
@@ -704,7 +704,7 @@ int darwin_to_linux_errno(int de) {
   }
 }
 
-// Copies guest-visible `user.*` xattrs (excluding internal `user.idroid.*`
+// Copies guest-visible `user.*` xattrs (excluding internal `user.idows.*`
 // bookkeeping) directly across the opened descriptors so staged publication
 // never drops attributes such as quarantine metadata or resource forks.
 int copy_guest_xattrs(int in, int out) {
@@ -729,7 +729,7 @@ int copy_guest_xattrs(int in, int out) {
     if (key_len == avail) break;
     i += static_cast<ssize_t>(key_len) + 1;
     if (key_len < 5 || strncmp(key, "user.", 5) != 0 ||
-        (key_len >= 12 && strncmp(key, "user.idroid.", 12) == 0)) {
+        (key_len >= 11 && strncmp(key, "user.idows.", 11) == 0)) {
       continue;
     }
     ssize_t val_len = -1;
@@ -787,7 +787,7 @@ int copy_file_link(const char* src, const char* dst, bool allow_symlink, bool si
   const char* slash = strrchr(dst, '/');
   std::string dir = slash ? std::string(dst, static_cast<size_t>(slash - dst + 1)) : std::string();
   char suffix[64];
-  snprintf(suffix, sizeof suffix, ".idroid-link-%d-%llu",
+  snprintf(suffix, sizeof suffix, ".idows-link-%d-%llu",
            static_cast<int>(syscall(SYS_gettid)),
            static_cast<unsigned long long>(seq.fetch_add(1, std::memory_order_relaxed)));
   std::string tmp = dir + suffix;
@@ -945,7 +945,7 @@ bool blob_alias(const char* name, char* body) {
   if (strncmp(name, g_root, g_root_len) || name[g_root_len] != '/' || !webkit_cache_dir(name + g_root_len))
     return false;
   // The link's own target, in one of the two forms publish_blob writes: the hash's
-  // ".idroid/INODE" beside it in Blobs, or a record's guest path to that file. A guest's link
+  // ".idows/INODE" beside it in Blobs, or a record's guest path to that file. A guest's link
   // that only leads through one of them is the guest's, and stays a link.
   char target[kMax];
   const ssize_t n = readlink(name, target, sizeof target - 1);
@@ -953,7 +953,7 @@ bool blob_alias(const char* name, char* body) {
   target[n] = 0;
   const char* slash = strrchr(name, '/');
   int len;
-  if (!strncmp(target, ".idroid/", 8)) {
+  if (!strncmp(target, ".idows/", 7)) {
     if (slash - name < 6 || strncmp(slash - 6, "/Blobs", 6)) return false;
     len = snprintf(body, kMax, "%.*s/%s", static_cast<int>(slash - name), name, target);
   } else if (target[0] == '/') {
@@ -962,10 +962,10 @@ bool blob_alias(const char* name, char* body) {
     return false;
   }
   if (len < 0 || static_cast<size_t>(len) >= kMax) return false;
-  // The body is in the same cache's Blobs/.idroid, named by its inode, and counts its links.
-  const char* backing = strstr(body, "/Blobs/.idroid/");
+  // The body is in the same cache's Blobs/.idows, named by its inode, and counts its links.
+  const char* backing = strstr(body, "/Blobs/.idows/");
   if (!backing || !same_cache_blob_alias(name, body, backing)) return false;
-  const char* inode = backing + strlen("/Blobs/.idroid/");
+  const char* inode = backing + strlen("/Blobs/.idows/");
   if (!*inode || strspn(inode, "0123456789") != strlen(inode)) return false;
   struct stat st;
   uint32_t links;
@@ -980,7 +980,7 @@ int unlink_file(const char* name) {
     return unlink(name);
   char body[kMax];
   if (resolve(name + g_root_len, true, body) || !strcmp(body, name)) return unlink(name);
-  const char* backing = strstr(body, "/Blobs/.idroid/");
+  const char* backing = strstr(body, "/Blobs/.idows/");
   if (!backing || !same_cache_blob_alias(name, body, backing)) return unlink(name);
   int fd = open(body, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
   if (fd < 0) return errno == ENOENT ? unlink(name) : -1;
@@ -1004,4 +1004,4 @@ int unlink_file(const char* name) {
   return -1;
 }
 
-}  // namespace idroid::path
+}  // namespace idows::path

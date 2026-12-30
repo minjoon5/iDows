@@ -54,7 +54,7 @@ func TestJobKeepsDNSWithInvalidWifiPreferences(t *testing.T) {
 	root := t.TempDir()
 	cache := filepath.Join(root, "System/Library/xpc/launchd.plist")
 	prefs := filepath.Join(root, scPrefsRelPath)
-	daemon := filepath.Join(root, "usr/libexec/idroid-dns")
+	daemon := filepath.Join(root, "usr/libexec/idows-dns")
 	for _, path := range []string{cache, prefs, daemon} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -295,7 +295,7 @@ func TestSyncWifiServiceMirrorsPrimaryProxy(t *testing.T) {
 	}
 
 	// Settings writes to the real Wi-Fi service, so its new value must replace
-	// a stale value on dev.idroid.en0.
+	// a stale value on dev.idows.en0.
 	dev["Proxies"].(map[string]any)["HTTPProxy"] = "127.0.0.1"
 	existing["Proxies"].(map[string]any)["HTTPProxy"] = "192.0.2.20"
 	if err := writePlist(path, doc); err != nil {
@@ -311,7 +311,7 @@ func TestSyncWifiServiceMirrorsPrimaryProxy(t *testing.T) {
 	}
 
 	// Clearing the proxy leaves a disabled Proxies dictionary on the real
-	// service; iDroid's service must mirror that instead of keeping the proxy.
+	// service; iDows's service must mirror that instead of keeping the proxy.
 	existing = doc["NetworkServices"].(map[string]any)[existingID].(map[string]any)
 	existing["Proxies"] = map[string]any{"ExceptionsList": []any{"*.local"}, "FTPPassive": uint64(1)}
 	if err := writePlist(path, doc); err != nil {

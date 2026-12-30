@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // iOS's name lookups through Android's resolver, which uses the active network's DNS
-// settings, including Private DNS (net.idroid.resolve4). Two ways in:
+// settings, including Private DNS (net.idows.resolve4). Two ways in:
 // - DNS-SD getaddrinfo requests from Network.framework, on com.apple.dnssd.service;
 // - DNS queries from mDNSResponder, which answers libc's getaddrinfo (CFHost, C and C++
 //   HTTP clients; issue #210). It asks the servers of iOS's DNS configuration, which configd
@@ -29,7 +29,7 @@
 #include <TargetConditionals.h>
 
 #if defined(TARGET_OS_OSX) && TARGET_OS_OSX
-#define IDROID_DNS_MAC 1
+#define IDOWS_DNS_MAC 1
 #endif
 
 extern xpc_connection_t mach_listener(const char*, dispatch_queue_t, uint64_t)
@@ -57,7 +57,7 @@ static size_t resolve_ipv4(const char* name, size_t len, bool local, uint32_t ad
   }
   const size_t capacity = 16 * sizeof(*addresses);
   size_t bytes = capacity;
-  if (sysctlbyname("net.idroid.resolve4", addresses, &bytes, (void*)name, len) || bytes > capacity)
+  if (sysctlbyname("net.idows.resolve4", addresses, &bytes, (void*)name, len) || bytes > capacity)
     return 0;
   return bytes / sizeof(*addresses);
 }
@@ -80,8 +80,8 @@ static void start_udp(void* unused) {
                    dispatch_get_main_queue(), NULL, start_udp);
 }
 
-#ifdef IDROID_DNS_EMBEDDED
-void idroid_dns_bridge_start(void) {
+#ifdef IDOWS_DNS_EMBEDDED
+void idows_dns_bridge_start(void) {
   static xpc_connection_t g_dns_listener;
   start_udp(NULL);
   g_dns_listener = mach_listener("com.apple.dnssd.service", NULL, XPC_CONNECTION_MACH_SERVICE_LISTENER);
@@ -182,7 +182,7 @@ static void answer(xpc_connection_t peer, xpc_object_t request) {
 
 // DNS queries (RFC 1035) on 127.0.0.1:53, for mDNSResponder: both loopback families are local.
 // For other names, ask Android's resolver for A records, as for Network.framework's answers.
-// The kernel keeps the port to iDroid (a local socket in the app's own directory).
+// The kernel keeps the port to iDows (a local socket in the app's own directory).
 enum { kDnsHeader = 12, kDnsMax = 512, kDnsTtl = 60 };
 
 struct Query {
@@ -267,18 +267,18 @@ static int serve_queries(void) {
   struct sockaddr_in addr = {.sin_len = sizeof addr, .sin_family = AF_INET, .sin_port = htons(53),
                              .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
   if (fd < 0 || bind(fd, (struct sockaddr*)&addr, sizeof addr) != 0) {
-    fprintf(stderr, "idroid-dns: no server at 127.0.0.1:53: %s\n", strerror(errno));
+    fprintf(stderr, "idows-dns: no server at 127.0.0.1:53: %s\n", strerror(errno));
     if (fd >= 0) close(fd);
     return 0;
   }
   int flags = fcntl(fd, F_GETFL);
   if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
-    fprintf(stderr, "idroid-dns: cannot make UDP socket nonblocking: %s\n", strerror(errno));
+    fprintf(stderr, "idows-dns: cannot make UDP socket nonblocking: %s\n", strerror(errno));
     close(fd);
     return 0;
   }
   dispatch_source_t source =
-      dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, dispatch_queue_create("dev.idroid.dns.udp", NULL));
+      dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, dispatch_queue_create("dev.idows.dns.udp", NULL));
   dispatch_source_set_event_handler(source, ^{
     for (;;) {
       struct Query* q = malloc(sizeof *q);
@@ -327,7 +327,7 @@ extern int necp_client_action(int necp_fd, uint32_t action, uint8_t* client_id,
                               size_t client_id_len, uint8_t* buffer, size_t buffer_size)
     __asm__("_necp_client_action");
 
-#define SERVICE_KEY "State:/Network/Service/dev.idroid.en0/"
+#define SERVICE_KEY "State:/Network/Service/dev.idows.en0/"
 #define PROXY_KEY "State:/Network/Global/Proxies"
 
 enum { kNetRtFlags = 2, kRtfGateway = 0x2, kRtaxDst = 0, kRtaxGateway = 1, kRtaxMax = 8 };
@@ -354,7 +354,7 @@ static void read_host_dns4(struct DnsServers* out) {
   memset(out, 0, sizeof *out);
   uint32_t raw[4] = {0, 0, 0, 0};
   size_t len = sizeof raw;
-  if (sysctlbyname("net.idroid.dns4", raw, &len, NULL, 0) != 0) return;
+  if (sysctlbyname("net.idows.dns4", raw, &len, NULL, 0) != 0) return;
   size_t total = len / sizeof(uint32_t);
   for (size_t i = 0; i < total && out->count < 2; ++i) {
     uint32_t h = ntohl(raw[i]);
@@ -482,11 +482,11 @@ static int publish(SCDynamicStoreRef store, const struct Lease* lease, const str
     CFRelease(masks);
     CFRelease(addresses);
   }
-  if (!done) fprintf(stderr, "idroid-dns: cannot publish en0's service: %s\n", sc_error_string(sc_error()));
+  if (!done) fprintf(stderr, "idows-dns: cannot publish en0's service: %s\n", sc_error_string(sc_error()));
   return done;
 }
 
-#if !defined(IDROID_DNS_MAC)
+#if !defined(IDOWS_DNS_MAC)
 
 enum ProxyReadStatus {
   kProxyReadError = -1,
@@ -513,7 +513,7 @@ static bool proxy_enabled(CFDictionaryRef proxies) {
 }
 
 // The real en0 service in ServiceOrder. Settings writes proxy changes there;
-// dev.idroid.en0 is only the synthetic service idroid-dns publishes. Skip missing
+// dev.idows.en0 is only the synthetic service idows-dns publishes. Skip missing
 // or non-en0 services so a cellular/other service ahead of Wi-Fi cannot be chosen.
 // An invalid service order is a read error. Only a valid search can disable the proxy.
 static enum ProxyReadStatus preferences_proxies(CFDictionaryRef doc, CFDictionaryRef* out) {
@@ -542,7 +542,7 @@ static enum ProxyReadStatus preferences_proxies(CFDictionaryRef doc, CFDictionar
   for (CFIndex i = 0; i < CFArrayGetCount(order); ++i) {
     CFStringRef id = CFArrayGetValueAtIndex(order, i);
     if (!id || CFGetTypeID(id) != CFStringGetTypeID()) return kProxyReadError;
-    if (CFEqual(id, CFSTR("dev.idroid.en0"))) continue;
+    if (CFEqual(id, CFSTR("dev.idows.en0"))) continue;
     CFDictionaryRef service = CFDictionaryGetValue(services, id);
     if (!service) continue;
     if (CFGetTypeID(service) != CFDictionaryGetTypeID()) return kProxyReadError;
@@ -591,7 +591,7 @@ static enum ProxyReadStatus read_preferences_proxies(CFDictionaryRef* out) {
 }
 
 // Builds State:/Network/Global/Proxies as CFNetwork expects it: the flat proxy dictionary
-// plus __SCOPED__/en0 for the only network interface iDroid exposes.
+// plus __SCOPED__/en0 for the only network interface iDows exposes.
 static CFDictionaryRef global_proxy_dictionary(CFDictionaryRef proxies) {
   if (!proxies) return NULL;
   CFMutableDictionaryRef flat = CFDictionaryCreateMutableCopy(NULL, 0, proxies);
@@ -615,7 +615,7 @@ static int publish_proxy(SCDynamicStoreRef store) {
   CFDictionaryRef proxies = NULL;
   enum ProxyReadStatus status = read_preferences_proxies(&proxies);
   if (status == kProxyReadError) {
-    fprintf(stderr, "idroid-dns: cannot read proxy preferences; keeping existing proxy\n");
+    fprintf(stderr, "idows-dns: cannot read proxy preferences; keeping existing proxy\n");
     return 0;
   }
   if (status == kProxyReadDisabled) {
@@ -627,13 +627,13 @@ static int publish_proxy(SCDynamicStoreRef store) {
     Boolean done = store_set(store, NULL, gone, NULL);
     CFRelease(gone);
     if (done) notify_post("com.apple.system.config.proxy_change");
-    if (!done) fprintf(stderr, "idroid-dns: cannot remove global proxies: %s\n", sc_error_string(sc_error()));
+    if (!done) fprintf(stderr, "idows-dns: cannot remove global proxies: %s\n", sc_error_string(sc_error()));
     return done;
   }
   CFDictionaryRef global = global_proxy_dictionary(proxies);
   CFRelease(proxies);
   if (!global) {
-    fprintf(stderr, "idroid-dns: cannot build global proxy dictionary; keeping existing proxy\n");
+    fprintf(stderr, "idows-dns: cannot build global proxy dictionary; keeping existing proxy\n");
     return 0;
   }
   CFPropertyListRef existing = store_copy(store, CFSTR(PROXY_KEY));
@@ -650,11 +650,11 @@ static int publish_proxy(SCDynamicStoreRef store) {
   CFRelease(dict);
   CFRelease(global);
   if (done) notify_post("com.apple.system.config.proxy_change");
-  if (!done) fprintf(stderr, "idroid-dns: cannot publish global proxies: %s\n", sc_error_string(sc_error()));
+  if (!done) fprintf(stderr, "idows-dns: cannot publish global proxies: %s\n", sc_error_string(sc_error()));
   return done;
 }
 
-#endif  // !defined(IDROID_DNS_MAC)
+#endif  // !defined(IDOWS_DNS_MAC)
 
 // Whether the store still has en0's service with the expected DNS ServerAddresses.
 static int still_published(SCDynamicStoreRef store, const struct DnsServers* dns_list) {
@@ -690,7 +690,7 @@ static int still_published(SCDynamicStoreRef store, const struct DnsServers* dns
 }
 
 static void publish_service(void) {
-  dispatch_queue_t queue = dispatch_queue_create("dev.idroid.dns.service", NULL);
+  dispatch_queue_t queue = dispatch_queue_create("dev.idows.dns.service", NULL);
   // The session is the queue's: one that failed (configd gone, or back without it) is let go,
   // and the next look opens another and publishes again.
   __block SCDynamicStoreRef store = NULL;
@@ -700,11 +700,11 @@ static void publish_service(void) {
   memset(&last_dns, 0, sizeof last_dns);
   __block int have = -1;  // what the store has: -1 unknown, 0 nothing, 1 the lease in last
   void (^sync_now)(void) = ^{
-    if (!store && !(store = store_create(NULL, CFSTR("dev.idroid.dns"), NULL, NULL))) {
-      fprintf(stderr, "idroid-dns: no configd store: %s\n", sc_error_string(sc_error()));
+    if (!store && !(store = store_create(NULL, CFSTR("dev.idows.dns"), NULL, NULL))) {
+      fprintf(stderr, "idows-dns: no configd store: %s\n", sc_error_string(sc_error()));
       return;
     }
-#if !defined(IDROID_DNS_MAC)
+#if !defined(IDOWS_DNS_MAC)
     // Proxy publication is independent of IPv4/DNS publication. A rejected proxy write
     // must not prevent the resolver from being registered; the next tick retries it.
     (void)publish_proxy(store);

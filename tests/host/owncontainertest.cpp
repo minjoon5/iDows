@@ -25,7 +25,7 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/trap.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 char g_exe_path[1024];
 void logf(const char* fmt, ...) {
@@ -43,9 +43,9 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-namespace idroid::trap {
+namespace idows::trap {
 bool entitlement(const char*, const char*, char*, size_t) { return false; }
 // Checked, as the kernel's: a bad or read-only pointer fails instead of faulting.
 bool copy_in(void* dst, uint64_t src, size_t n) {
@@ -56,9 +56,9 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
   iovec local{const_cast<void*>(src), n}, remote{reinterpret_cast<void*>(dst), n};
   return process_vm_writev(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(n);
 }
-}  // namespace idroid::trap
+}  // namespace idows::trap
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -159,7 +159,7 @@ static void check_non_own_container_tokens(int32_t pid, const char* app_data_con
   const uint64_t uargs = reinterpret_cast<uint64_t>(args);
 
   // An uncontainerized daemon with container-bypass / container-manager entitlements (such as
-  // idroid-installd calling MobileContainerManager) must not adopt a looked-up app container
+  // idows-installd calling MobileContainerManager) must not adopt a looked-up app container
   // as its own, or Sandbox call 0x43 tells its spawned children a container is expected.
   proc::set_sandbox_bypass(true);
   int64_t h_bypass = -1;

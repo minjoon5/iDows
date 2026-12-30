@@ -19,7 +19,7 @@
 
 namespace {
 struct Surface {
-  idroid::iosurface::Props props{};
+  idows::iosurface::Props props{};
   std::vector<uint8_t> bytes;
   int holds = 0;
   bool exists = true;
@@ -70,14 +70,14 @@ std::string request() {
 }
 void refused(const std::string& request, int32_t result, const char* reason) {
   const auto before = destination.bytes;
-  expect(idroid::scaler::method(1, request) == result, reason);
+  expect(idows::scaler::method(1, request) == result, reason);
   expect(diagnostics.find(reason) != std::string::npos, "first refusal has a specific metadata-only reason");
   expect(destination.bytes == before && access.empty(), "refusal never touches pixels or CPU ownership");
   expect(source.holds == 0 && destination.holds == 0, "refusal drops every acquired surface hold");
 }
 }  // namespace
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = static_cast<uint32_t>(Log::kMissing);
 void logf(const char* format, ...) {
   char line[2048];
@@ -103,7 +103,7 @@ void unhold(uint32_t id) { --(id == 1 ? source : destination).holds; }
 void cpu_reads(uint32_t id) { expect(id == 1 && source.holds, "source retained across CPU read"); access += 'R'; }
 void cpu_writes(uint32_t id) { expect(id == 2 && destination.holds, "destination retained across CPU write"); access += 'W'; }
 }  // namespace iosurface
-}  // namespace idroid
+}  // namespace idows
 
 int main() {
   reset();
@@ -134,16 +134,16 @@ int main() {
   put(output, 0x60, 16, 4); put(output, 0x68, 4, 4); put(output, 0x6c, 4, 4);
   refused(output, bad, "destination-rect");
   reset();
-  idroid::g_log_mask = 0;
-  expect(idroid::scaler::method(1, crop) == bad && diagnostics.empty(), "diagnostics are silent without --log missing");
-  idroid::g_log_mask = static_cast<uint32_t>(idroid::Log::kMissing);
+  idows::g_log_mask = 0;
+  expect(idows::scaler::method(1, crop) == bad && diagnostics.empty(), "diagnostics are silent without --log missing");
+  idows::g_log_mask = static_cast<uint32_t>(idows::Log::kMissing);
   for (bool ten : {false, true}) {
     reset(ten);
     auto r = request();
     put(r, 0x28, 4ull << 16); put(r, 0x30, 2ull << 16);
     put(r, 0x38, 8ull << 16); put(r, 0x40, 8ull << 16);
     put(r, 0x60, 2, 4); put(r, 0x64, 1, 4); put(r, 0x68, 8, 4); put(r, 0x6c, 6, 4);
-    expect(!idroid::scaler::method(1, r), ten ? "real P010 crop/resize succeeds" : "real NV12 crop/resize succeeds");
+    expect(!idows::scaler::method(1, r), ten ? "real P010 crop/resize succeeds" : "real NV12 crop/resize succeeds");
     bool correct = true;
     for (unsigned y = 0; y < 12; ++y)
       for (unsigned x = 0; x < 16; ++x)

@@ -26,7 +26,7 @@
 #include "../guest/installer/adhoc_sign.h"
 #include "codesign_parse.h"
 
-namespace idroid::trap::codesign_parse {
+namespace idows::trap::codesign_parse {
 
 // Gives a signature that has XML entitlements and no DER ones the DER form of the XML.
 // room: how many bytes the two blobs may take together, each rounded up to 8 as the
@@ -62,4 +62,4 @@ inline bool add_der_entitlements(ParsedSig* s, size_t room = SIZE_MAX) {
   return blob != nullptr;
 }
 
-}  // namespace idroid::trap::codesign_parse
+}  // namespace idows::trap::codesign_parse

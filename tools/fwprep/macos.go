@@ -627,7 +627,7 @@ func copyTreeIfMissing(src, dst string) error {
 // WindowManager writes its plist itself, so the key goes into the one there, at every boot
 // (cfprefsd reads it at login).
 func refreshMacClickToShowDesktop(root string) error {
-	path := filepath.Join(root, "Users/darwin/Library/Preferences/com.apple.WindowManager.plist")
+	path := filepath.Join(root, macHome+"/Library/Preferences/com.apple.WindowManager.plist")
 	const key = "EnableStandardClickToShowDesktop"
 	if raw, err := os.ReadFile(path); err == nil {
 		prefs := map[string]any{}
@@ -843,7 +843,7 @@ var macCoreAgents = map[string]bool{
 // macCoreAgents above. Photos uses photolibraryd to open and create its library,
 // and its widget uses photoanalysisd. Keep their Mach services on demand.
 var macDisabledAgents = map[string]bool{
-	"dev.idroid.macos.desktop":                               true,
+	"dev.idows.macos.desktop":                                true,
 	"com.apple.Siri":                                         true,
 	"com.apple.Siri.agent":                                   true,
 	"com.apple.siriknowledged":                               true,
@@ -1185,8 +1185,8 @@ func macLaunchJobLost(root string) bool {
 	return false
 }
 
-const macInputJobKey = "/System/Library/LaunchAgents/dev.idroid.mac-input.plist"
-const macInputProgram = "/usr/libexec/idroid-mac-input"
+const macInputJobKey = "/System/Library/LaunchAgents/dev.idows.mac-input.plist"
+const macInputProgram = "/usr/libexec/idows-mac-input"
 
 // The input source belongs to the logged-in user. Keep the on-disk agent and
 // launchd's cached job in sync, including after re-pruning from .orig.
@@ -1200,7 +1200,7 @@ func syncMacInputJob(path string, jobs map[string]any, installed bool) (bool, er
 		return changed, nil
 	}
 	job := map[string]any{
-		"Label":                  "dev.idroid.mac-input",
+		"Label":                  "dev.idows.mac-input",
 		"ProgramArguments":       []any{macInputProgram},
 		"LimitLoadToSessionType": "Aqua",
 		"RunAtLoad":              true,
@@ -1220,8 +1220,8 @@ func syncMacInputJob(path string, jobs map[string]any, installed bool) (bool, er
 }
 
 // Register the Mac binaries installed by GuestFiles in one pass over launchd's
-// cache. dev.idroid.dns takes com.apple.dnssd.service over from mDNSResponder
-const macLocationProgram = "/usr/libexec/idroid-location"
+// cache. dev.idows.dns takes com.apple.dnssd.service over from mDNSResponder
+const macLocationProgram = "/usr/libexec/idows-location"
 
 func syncMacLocationJob(path string, jobs map[string]any, installed bool) (bool, error) {
 	if !installed {
@@ -1258,10 +1258,10 @@ func ensureMacGuestJobs(root string) error {
 	defer syscall.Umask(oldMask)
 
 	const service = "com.apple.dnssd.service"
-	dnsPlistPath := filepath.Join(root, "System/Library/LaunchDaemons/dev.idroid.dns.plist")
+	dnsPlistPath := filepath.Join(root, "System/Library/LaunchDaemons/dev.idows.dns.plist")
 	mdnsPlistPath := filepath.Join(root, "System/Library/LaunchDaemons/com.apple.mDNSResponder.plist")
 
-	_, binErr := os.Stat(filepath.Join(root, "usr/libexec/idroid-dns"))
+	_, binErr := os.Stat(filepath.Join(root, "usr/libexec/idows-dns"))
 	if binErr != nil && !os.IsNotExist(binErr) {
 		return binErr
 	}
@@ -1331,8 +1331,8 @@ func ensureMacGuestJobs(root string) error {
 	if services != nil && binErr == nil {
 		installed = true
 		job := map[string]any{
-			"Label":            "dev.idroid.dns",
-			"ProgramArguments": []any{"/usr/libexec/idroid-dns"},
+			"Label":            "dev.idows.dns",
+			"ProgramArguments": []any{"/usr/libexec/idows-dns"},
 			"UserName":         "root",
 			"MachServices":     map[string]any{service: true},
 			"RunAtLoad":        true,
@@ -1471,8 +1471,8 @@ func pruneMacLaunchd(root string) error {
 					}
 					if _, exists := le["com.apple.notifyd.matching"]; !exists {
 						le["com.apple.notifyd.matching"] = map[string]any{
-							"dev.idroid.notifyd.keep": map[string]any{
-								"Notification": "dev.idroid.notifyd.keep",
+							"dev.idows.notifyd.keep": map[string]any{
+								"Notification": "dev.idows.notifyd.keep",
 							},
 						}
 					}
@@ -1649,31 +1649,32 @@ func pruneMacLaunchDir(root, relDir string, core map[string]bool, reabsorbDisabl
 // and pre-scaled wallpaper left behind by roots prepared before native WallpaperAgent worked.
 func removeLegacyMacDesktopBackdrop(root string) error {
 	for _, rel := range []string{
-		"System/Library/LaunchAgents/dev.idroid.macos.desktop.plist",
-		"Library/LaunchAgents/dev.idroid.macos.desktop.plist",
-		"Library/Application Support/iDroid/desktop-init.rb",
-		"Library/Application Support/iDroid/wallpaper.jpg",
+		"System/Library/LaunchAgents/dev.idows.macos.desktop.plist",
+		"Library/LaunchAgents/dev.idows.macos.desktop.plist",
+		"Library/Application Support/iDows/desktop-init.rb",
+		"Library/Application Support/iDows/wallpaper.jpg",
 	} {
 		if err := os.Remove(filepath.Join(root, rel)); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
-	// Remove the iDroid support directory only if empty.
-	_ = os.Remove(filepath.Join(root, "Library/Application Support/iDroid"))
+	// Remove the iDows support directory only if empty.
+	_ = os.Remove(filepath.Join(root, "Library/Application Support/iDows"))
 	return nil
 }
 
 const (
-	macDefaultUser       = "darwin"
-	macDefaultPassword   = "darwin"
-	macPasswordHint      = "Password: darwin"
+	macDefaultUser       = "kimmi"
+	macHome              = "Users/" + macDefaultUser
+	macDefaultPassword   = "12345"
+	macPasswordHint      = "Password: " + macDefaultPassword
 	macDarwinGUID        = "DAC00501-0000-4000-8000-000000000501"
 	macAdminGroupGUID    = "DAC00080-0000-4000-8000-000000000080"
-	macLoginHintStamp    = "System/Library/Caches/idroid/login-hint.version"
+	macLoginHintStamp    = "System/Library/Caches/idows/login-hint.version"
 	macLoginHintVersion  = "1\n"
-	macAdminGroupStamp   = "System/Library/Caches/idroid/admin-group.version"
+	macAdminGroupStamp   = "System/Library/Caches/idows/admin-group.version"
 	macAdminGroupVersion = "1\n"
-	macSetuidStamp       = "System/Library/Caches/idroid/setuid-modes.version"
+	macSetuidStamp       = "System/Library/Caches/idows/setuid-modes.version"
 	macSetuidVersion     = "1\n"
 )
 
@@ -1731,7 +1732,7 @@ func plistStringSlice(v any) []string {
 // admin, GID 80), preserving existing members, once per root. Local group plists
 // store member names under users and UUIDs under groupmembers; OpenDirectory
 // exposes those as GroupMembership and GroupMembers. The stock %admin sudoers rule
-// then gives darwin sudo with its login password.
+// then gives the user sudo with its login password.
 func ensureMacAdminGroup(root string) error {
 	stampPath := filepath.Join(root, macAdminGroupStamp)
 	if b, err := os.ReadFile(stampPath); err == nil && string(b) == macAdminGroupVersion {
@@ -1868,8 +1869,8 @@ func macUserMatchesPassword(userRec map[string]any, password string) bool {
 }
 
 // applyMacLoginHint sets a visible LoginWindow banner (LoginwindowText) and an
-// OpenDirectory password hint for the seeded "darwin" account once per root. It verifies
-// that darwin's password is still "darwin" before touching either file and stamps
+// OpenDirectory password hint for the seeded account once per root. It verifies
+// that its password is still the default before touching either file and stamps
 // login-hint.version so changing or clearing the banner later is respected.
 func applyMacLoginHint(root string) error {
 	stampPath := filepath.Join(root, macLoginHintStamp)
@@ -1880,17 +1881,17 @@ func applyMacLoginHint(root string) error {
 	oldMask := syscall.Umask(0)
 	defer syscall.Umask(oldMask)
 
-	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist")
+	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist")
 	rawUser, err := os.ReadFile(darwinPlist)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return fmt.Errorf("read darwin.plist: %w", err)
+		return fmt.Errorf("read the user record: %w", err)
 	}
 	var userRec map[string]any
 	if _, err := plist.Unmarshal(rawUser, &userRec); err != nil || userRec == nil {
-		return fmt.Errorf("decode darwin.plist: %w", err)
+		return fmt.Errorf("decode the user record: %w", err)
 	}
 
 	if macUserMatchesPassword(userRec, macDefaultPassword) {
@@ -1953,8 +1954,8 @@ func refreshMacLoginHint(root string) error {
 const (
 	macDefaultWallpaperRelPath = "System/Library/Desktop Pictures/.wallpapers/Sonoma Horizon/Sonoma Horizon.heic"
 	macDefaultWallpaperURL     = "file:///System/Library/Desktop%20Pictures/.wallpapers/Sonoma%20Horizon/Sonoma%20Horizon.heic"
-	macWallpaperStoreRelPath   = "Users/darwin/Library/Application Support/com.apple.wallpaper/Store/Index.plist"
-	macWallpaperDefaultStamp   = "System/Library/Caches/idroid/wallpaper-default.version"
+	macWallpaperStoreRelPath   = macHome + "/Library/Application Support/com.apple.wallpaper/Store/Index.plist"
+	macWallpaperDefaultStamp   = "System/Library/Caches/idows/wallpaper-default.version"
 	macWallpaperDefaultVersion = "1\n"
 )
 
@@ -2055,7 +2056,7 @@ func marshalMacStaticWallpaperIndex() ([]byte, error) {
 	}, plist.BinaryFormat)
 }
 
-// applyMacDefaultWallpaper seeds darwin's WallpaperAgent store with the built-in static
+// applyMacDefaultWallpaper seeds the user's WallpaperAgent store with the built-in static
 // Sonoma Horizon HEIC image once per root so login avoids software-decoding the default
 // 4K 10-bit HEVC Aerial video (which stalls wallpaper rendering and burns CPU). Any
 // wallpaper already chosen by the user is preserved, and the version stamp guarantees
@@ -2201,7 +2202,7 @@ func ensureMacFramebufferPrefs(root string) error {
 	return ensureMacLinearWindowServerSurfaces(root)
 }
 
-// iDroid normalizes compressed IOSurface formats to linear storage. If
+// iDows normalizes compressed IOSurface formats to linear storage. If
 // WindowServer expects compressed display pages it can reject the returned
 // format and clear a page before each composite. Set the default in the
 // WindowServer domain, which is distinct from the lowercase framebuffer plist.
@@ -2234,7 +2235,7 @@ func ensureMacLinearWindowServerSurfaces(root string) error {
 
 // macIdentityPanel reads the panel geometry from the root's identity file.
 func macIdentityPanel(root string) (w, h, ppi uint32) {
-	b, err := os.ReadFile(filepath.Join(root, "System/Library/Caches/idroid/identity"))
+	b, err := os.ReadFile(filepath.Join(root, "System/Library/Caches/idows/identity"))
 	if err != nil {
 		return 0, 0, 0
 	}
@@ -2517,7 +2518,7 @@ func preferMacLoginJPEG(root string) error {
 	if st, err := os.Lstat(filepath.Join(root, aerial+".jpg")); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
 		return nil
 	}
-	backup := heic + ".idroid-original"
+	backup := heic + ".idows-original"
 	if _, err := os.Lstat(backup); !os.IsNotExist(err) {
 		return err
 	}
@@ -2542,10 +2543,10 @@ func ensureMacHomeDirectories(root string) error {
 }
 
 // prepareMacOSData initializes a macOS root extracted from an IPSW so it boots directly to the
-// macOS LoginWindow and Aqua desktop for user "darwin" (password "darwin").
+// macOS LoginWindow and Aqua desktop for user macDefaultUser (password macDefaultPassword).
 func prepareMacOSData(root string) error {
 	// Android app processes inherit umask 0077 from Zygote; clear it while creating guest
-	// directories and files so non-root macOS daemons and user "darwin" can traverse them.
+	// directories and files so non-root macOS daemons and the user can traverse them.
 	oldMask := syscall.Umask(0)
 	defer syscall.Umask(oldMask)
 
@@ -2567,7 +2568,7 @@ func prepareMacOSData(root string) error {
 		"System/Volumes/Preboot/Cryptexes/OS",
 		"System/Volumes/Preboot/Cryptexes/App",
 		"System/Volumes/VM",
-		"System/Library/Caches/idroid",
+		"System/Library/Caches/idows",
 		"System/Library/LaunchAgents",
 		"private/tmp",
 		"private/var/tmp",
@@ -2580,11 +2581,11 @@ func prepareMacOSData(root string) error {
 		"private/var/root/Library/Preferences",
 		"private/var/root/Library/Caches",
 		"private/var/empty/Library/Preferences",
-		"Users/darwin/Desktop",
-		"Users/darwin/Documents",
-		"Users/darwin/Downloads",
-		"Users/darwin/Library/Preferences",
-		"Users/darwin/Library/Caches",
+		macHome + "/Desktop",
+		macHome + "/Documents",
+		macHome + "/Downloads",
+		macHome + "/Library/Preferences",
+		macHome + "/Library/Caches",
 		"Users/Shared",
 		"Library/Keychains",
 		"Library/LaunchAgents",
@@ -2644,14 +2645,14 @@ func prepareMacOSData(root string) error {
 		}
 	}
 
-	// 3. Provision local user "darwin" (UID 501, GID 20, password "darwin").
+	// 3. Provision local user macDefaultUser (UID 501, GID 20, password macDefaultPassword).
 	passwdPath := filepath.Join(root, "private/etc/passwd")
 	passwdBytes, _ := os.ReadFile(passwdPath)
-	if !strings.Contains(string(passwdBytes), "\ndarwin:") && !strings.HasPrefix(string(passwdBytes), "darwin:") {
+	if !strings.Contains(string(passwdBytes), "\n"+macDefaultUser+":") && !strings.HasPrefix(string(passwdBytes), macDefaultUser+":") {
 		if len(passwdBytes) > 0 && passwdBytes[len(passwdBytes)-1] != '\n' {
 			passwdBytes = append(passwdBytes, '\n')
 		}
-		passwdBytes = append(passwdBytes, []byte("darwin:*:501:20:Darwin:/Users/darwin:/bin/zsh\n")...)
+		passwdBytes = append(passwdBytes, []byte(macDefaultUser+":*:501:20:"+macDefaultUser+":/"+macHome+":/bin/zsh\n")...)
 		if err := os.WriteFile(passwdPath, passwdBytes, 0o644); err != nil {
 			return err
 		}
@@ -2666,9 +2667,9 @@ func prepareMacOSData(root string) error {
 		}
 	}
 
-	salt := sha256.Sum256([]byte("idroid-macos-darwin-501"))
+	salt := sha256.Sum256([]byte("idows-macos-" + macDefaultUser + "-501"))
 	const iterations = 40000
-	entropy := pbkdf2SHA512([]byte("darwin"), salt[:], iterations, 128)
+	entropy := pbkdf2SHA512([]byte(macDefaultPassword), salt[:], iterations, 128)
 	shadowBytes, err := plist.Marshal(map[string]any{
 		"SALTED-SHA512-PBKDF2": map[string]any{
 			"entropy":    entropy,
@@ -2687,10 +2688,10 @@ func prepareMacOSData(root string) error {
 		"</dict>\n</plist>\n")
 	userRec := map[string]any{
 		"name":                  []string{macDefaultUser},
-		"realname":              []string{"Darwin"},
+		"realname":              []string{macDefaultUser},
 		"uid":                   []string{"501"},
 		"gid":                   []string{"20"},
-		"home":                  []string{"/Users/darwin"},
+		"home":                  []string{"/" + macHome},
 		"shell":                 []string{"/bin/zsh"},
 		"passwd":                []string{"********"},
 		"hint":                  []string{macPasswordHint},
@@ -2702,7 +2703,7 @@ func prepareMacOSData(root string) error {
 		"ShadowHashData":    [][]byte{shadowBytes},
 		"accountPolicyData": [][]byte{accountPolicy},
 	}
-	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist")
+	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist")
 	if err := writePlistIfMissing(darwinPlist, userRec); err != nil {
 		return err
 	}
@@ -2716,7 +2717,7 @@ func prepareMacOSData(root string) error {
 
 	// 4. First-login preferences (seeded only when absent so re-running fwprep data preserves
 	// user password, login settings, and Dock customizations), plus repeatable system flags.
-	prefsDir := filepath.Join(root, "Users/darwin/Library/Preferences")
+	prefsDir := filepath.Join(root, macHome+"/Library/Preferences")
 	lw := map[string]any{
 		"SystemVersionStampAsNumber": 453116160,
 		"BuildVersionStampAsNumber":  54595680,
@@ -2804,7 +2805,7 @@ func prepareMacOSData(root string) error {
 		"com.apple.finder.plist": {
 			"NewWindowTarget":       "PfHm",
 			"NewWindowTargetIsHome": true,
-			"NewWindowTargetPath":   "file:///Users/darwin/",
+			"NewWindowTargetPath":   "file:///" + macHome + "/",
 		},
 	} {
 		p := filepath.Join(prefsDir, name)
@@ -2903,9 +2904,9 @@ func repairMacOSData(root string) error {
 		"Library", "Library/Keychains", "Library/LaunchAgents", "Library/LaunchDaemons",
 		"Library/Preferences", "Library/Preferences/FeatureFlags", "Library/Preferences/FeatureFlags/Domain",
 		"Library/Application Support",
-		"Users", "Users/Shared", "Users/darwin", "Users/darwin/Desktop", "Users/darwin/Documents",
-		"Users/darwin/Downloads", "Users/darwin/Library", "Users/darwin/Library/Preferences",
-		"Users/darwin/Library/Caches",
+		"Users", "Users/Shared", macHome, macHome + "/Desktop", macHome + "/Documents",
+		macHome + "/Downloads", macHome + "/Library", macHome + "/Library/Preferences",
+		macHome + "/Library/Caches",
 	} {
 		p := filepath.Join(root, d)
 		if err := os.MkdirAll(p, 0o755); err == nil {
@@ -2943,17 +2944,17 @@ func repairMacOSData(root string) error {
 		"Library/Preferences/FeatureFlags/Domain/MenuBar.plist",
 		"Library/Preferences/FeatureFlags/Domain/IconServices.plist",
 		"Library/Preferences/FeatureFlags/Domain/NeptuneWallpaper.plist",
-		"Users/darwin/Library/Preferences/loginwindow.plist",
-		"Users/darwin/Library/Preferences/com.apple.loginwindow.plist",
-		"Users/darwin/Library/Preferences/com.apple.SetupAssistant.plist",
+		macHome + "/Library/Preferences/loginwindow.plist",
+		macHome + "/Library/Preferences/com.apple.loginwindow.plist",
+		macHome + "/Library/Preferences/com.apple.SetupAssistant.plist",
 	} {
 		_ = os.Chmod(filepath.Join(root, p), 0o644)
 	}
-	_ = os.Chmod(filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist"), 0o600)
+	_ = os.Chmod(filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist"), 0o600)
 	if err := ensureMacAdminGroup(root); err != nil {
 		return err
 	}
-	_ = os.Chmod(filepath.Join(root, "Users/darwin/Library/Preferences/com.apple.dock.plist"), 0o600)
+	_ = os.Chmod(filepath.Join(root, macHome+"/Library/Preferences/com.apple.dock.plist"), 0o600)
 
 	_ = os.Remove(filepath.Join(root, "Library/LaunchDaemons/com.apple.postfixsetup.plist"))
 

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <time.h>
 
-namespace idroid::darwin {
+namespace idows::darwin {
 
 // errno (Darwin values; suffixed to avoid the host's macros).
 enum : int {
@@ -109,24 +109,24 @@ struct stat64_ {
 };
 static_assert(sizeof(stat64_) == 144);
 
-}  // namespace idroid::darwin
+}  // namespace idows::darwin
 
 struct stat;
 struct rusage;
-namespace idroid::darwin {
+namespace idows::darwin {
 void stat_from_linux(const struct ::stat& in, stat64_* out);
 // struct rusage as Darwin lays it out (144 bytes): the same fields in the same places as
 // Linux's on arm64 (a timeval's microseconds are an int and padding there), but the maximum
 // resident size is in bytes, not KiB.
 void rusage_from_linux(const struct ::rusage& in, void* out);
-inline constexpr char kModeAttr[] = "user.idroid.mode";
-inline constexpr char kBlobLinks[] = "user.idroid.bloblinks";
+inline constexpr char kModeAttr[] = "user.idows.mode";
+inline constexpr char kBlobLinks[] = "user.idows.bloblinks";
 // Darwin's dev_t from Linux's: the major in the top 8 bits, the minor in the low 24.
 int32_t dev_from_linux(uint64_t dev);
 
 // The guest runs as root, the host process as an ordinary user: permission bits that
 // would lock the owner out (a 0555 directory, a 0444 file) are kept on the host with
-// owner access added, and the guest's own mode lives in the xattr user.idroid.mode.
+// owner access added, and the guest's own mode lives in the xattr user.idows.mode.
 // Either a host path (lchmod semantics when !follow) or an fd.
 int set_guest_mode(const char* host_path, int fd, uint32_t mode, bool follow = true);
 // Puts the guest's mode into a host stat result (owner/mode lookups can be skipped when unneeded).
@@ -150,7 +150,7 @@ int set_owner(const char* host_path, int fd, uint32_t uid, uint32_t gid, bool fo
 int app_bundle_denies(const char* host_path, uint32_t euid, uint32_t egid, bool existing);
 // The same for both ends of a rename, 0 where the source is missing (the rename says so).
 int app_bundle_denies_rename(const char* from, const char* to, uint32_t euid, uint32_t egid);
-// BSD file flags (chflags/fchflags, e.g. UF_DATAVAULT), persisted in user.idroid.flags.
+// BSD file flags (chflags/fchflags, e.g. UF_DATAVAULT), persisted in user.idows.flags.
 // On macOS, tracking a document assigns it an ID unless a safe save supplies
 // the existing one. UF_TRACKED and ATTR_CMN_DOCUMENT_ID: Darwin sys/stat.h, sys/attr.h.
 inline constexpr uint32_t UF_TRACKED_ = 0x40;
@@ -162,7 +162,7 @@ int stage_guest_flags(const char* proc, uint32_t flags, uint32_t id, uint32_t ne
 int read_guest_flags(const char* host_path, int fd, bool follow, uint32_t* flags,
                      uint32_t* document, bool finish = false, bool* readable = nullptr);
 uint32_t get_guest_flags(const char* host_path, int fd, bool follow = true, uint32_t* document = nullptr);
-// The creation time (setattrlist ATTR_CMN_CRTIME), persisted in user.idroid.crtime: Linux
+// The creation time (setattrlist ATTR_CMN_CRTIME), persisted in user.idows.crtime: Linux
 // keeps no settable birth time. Safari's SandboxBroker stamps a download bundle's creation
 // date and refuses to move the finished file out without it reading back (inferred from its
 // failures, -3005, which this ends; the buffer it reads was not logged). get reads through

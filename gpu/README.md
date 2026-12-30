@@ -64,8 +64,8 @@ Windows' downloads). Pushing a tag `v*` makes a draft release with it.
 numeric prefix; duplicate slugs in the same series are disambiguated as `<slug>-2.patch`,
 `<slug>-3.patch`, …) listed in apply order in `gpu/patches/NAME/series` (one filename per line,
 blank lines and `#` comments ignored, applied by `git am`). In `work/src/NAME` the series is the
-branch `idroid`: the pinned commit, then what `prepare.sh` does to it where there is one, then a
-commit for each patch. `refs/idroid/base` names the commit the series starts after.
+branch `idows`: the pinned commit, then what `prepare.sh` does to it where there is one, then a
+commit for each patch. `refs/idows/base` names the commit the series starts after.
 
 ```sh
 scripts/gpu-sources.sh          # says whether each working copy matches its patches; applies them
@@ -73,10 +73,10 @@ scripts/gpu-sources.sh          # says whether each working copy matches its pat
 scripts/gpu-sources.sh save     # the working copy's commits -> gpu/patches/NAME/*.patch + series
 ```
 
-- **A new change** is a new commit on `idroid`, its message saying what and why, with a
+- **A new change** is a new commit on `idows`, its message saying what and why, with a
   `Signed-off-by:` and an `Upstream-Status:` line (below). Then `save`.
 - **A change to an existing patch** goes into that patch's commit:
-  `git commit --fixup=<its commit>`, then `git rebase -i --autosquash refs/idroid/base`. Then
+  `git commit --fixup=<its commit>`, then `git rebase -i --autosquash refs/idows/base`. Then
   `save`; only the patches that changed (and `series` if the order or filenames changed) are
   written again. Inserting, reordering, or dropping a patch no longer renumbers other patch files.
 - **A newer upstream commit:** change the source's line in `gpu/sources.lock` and run
@@ -92,8 +92,8 @@ scripts/gpu-sources.sh save     # the working copy's commits -> gpu/patches/NAME
   commit and run `save`) and move the pin past it.
 
 The patches of a source apply in order, and a later one may build on an earlier one's lines:
-`iDroid:` in a message names the commit of this repository (and its pull request) the change came
-with. What `save` writes does not depend on whose git writes it, so a patch's file changes only
+`iDroid:` in a message names the commit (and pull request) of the project iDows is made from
+([NOTICE](../NOTICE)) that the change came with. What `save` writes does not depend on whose git writes it, so a patch's file changes only
 where its commit does.
 
 `scripts/test-gpu-patches.sh` checks the series as commits, in working copies of its own

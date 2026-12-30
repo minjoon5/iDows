@@ -58,7 +58,7 @@ the host was an Android phone: where a section speaks of a phone or its app, tha
   the ring/silent switch, the phone's accelerometer, gyroscope, magnetometer and light sensor, and the
   device motion and device orientation its motion coprocessor would report are HID event
   services. With GPU acceleration, Metal runs over Vulkan on the phone's GPU
-  ([gpu/README.md](../gpu/README.md)). Speaker output is handled by iDroid's own driver
+  ([gpu/README.md](../gpu/README.md)). Speaker output is handled by iDows's own driver
   inside iOS (`guest/audio`), loaded by iOS's audio server as a third-party plugin.
 
 ## Firmware preparation (`tools/fwprep`)
@@ -91,19 +91,19 @@ preparation step (`build/host/fwprep`):
    `ikernel` keeps the thread pointer there too. Incremental cache patches leave existing
    indexes intact.
 4. **IOKit registry (`fwprep registry`).** Compiles the device tree into
-   `System/Library/Caches/idroid/registry.bin`. The app refreshes older registries at boot.
+   `System/Library/Caches/idows/registry.bin`. The app refreshes older registries at boot.
    For local IPSW installs without a retained tree, fwprep updates the battery and motion
    sensor services in the existing registry and leaves the Data volume in place.
 5. **Data volume (`fwprep data`).** Creates what a restore leaves on an iPhone: Data volume
    directories, persona manifest, finished Setup Assistant state, missing-hardware daemons
    disabled, lock screen switched off (`SBDontLockEver` as a managed preference; keep it
-   with `-lockscreen` / `IDROID_LOCKSCREEN=1`, or at boot prep from the app's Lock Screen
+   with `-lockscreen` / `IDOWS_LOCKSCREEN=1`, or at boot prep from the app's Lock Screen
    setting via `fwprep job -lockscreen`, which also presses the guest side button on
    leaving/returning; there is no guest passcode, so it is not protection), and the
    sparse APFS disk image formatted by
    the firmware's own `newfs_apfs` (what `/dev/disk0s1` reads as for boot-time `fsck`; the
    files themselves live in the root directory).
-6. **Launchd jobs (`fwprep job`).** Registers iDroid's own guest daemons into the firmware's
+6. **Launchd jobs (`fwprep job`).** Registers iDows's own guest daemons into the firmware's
    `launchd` job cache (`/System/Library/xpc/launchd.plist`).
 
 `fwprep install` reports each completed step's elapsed time on stderr. These timings appear
@@ -117,7 +117,7 @@ from the firmware, not from a switch:
 
 - **No OS cryptex.** The shared cache is on the System volume; `ikernel` looks for it in
   the cryptex first and then there. The code patches are chosen by the cache's UUID.
-- **Identity.** `fwprep registry` writes `System/Library/Caches/idroid/identity` (model,
+- **Identity.** `fwprep registry` writes `System/Library/Caches/idows/identity` (model,
   board, system version, panel) beside the registry for a root that is not the phone's;
   `ikernel` answers `sysctl` and sizes the framebuffer from it, and is the phone without it.
   The panel's shape reaches the app too: the GPU's host draws the guest's panel size
@@ -207,12 +207,12 @@ and the phone's code patches (chosen by the cache's UUID; the functions are the 
   of IDPW carries its 16.16 position plus one (zero means unavailable). Guest IOKit
   `set_properties` runs in forked children, so the published value lives in shm; the
   process that serves the panel link copies it for IDPW. An opt-in setting applies it to
-  the iDroid window only, leaving Android system brightness alone.
+  the app's window only, leaving Android system brightness alone.
 
 From the shell, boot an iPad's root with `ikernel` itself, as the app does:
 
 ```sh
-adb shell "cd /data/local/tmp/idroid && ./ikernel --root root --guest-env CA_DISABLE_ASYNCHRONOUS=1 /sbin/launchd"
+adb shell "cd /data/local/tmp/idows && ./ikernel --root root --guest-env CA_DISABLE_ASYNCHRONOUS=1 /sbin/launchd"
 ```
 
 `scripts/boot.sh` is the phone's and is not for an iPad's root: it puts the phone's device
@@ -253,7 +253,7 @@ In a shared log archive, `device.txt` reports the saved IPv4 default route as
 has no IPv4 records. Check the timestamp of `network-v4` in the file listing.
 The snapshot can outlive the panel and does not establish Internet reachability.
 
-Guest networking (`kernel/bsd_net.cpp`, `guest/dns/idroid-dns.c`) uses Android sockets and
+Guest networking (`kernel/bsd_net.cpp`, `guest/dns/idows-dns.c`) uses Android sockets and
 the app's network access:
 
 - Outbound access is enabled by default for every guest app and background service,
@@ -276,7 +276,7 @@ the app's network access:
 - A socket's low-water marks (`SO_SNDLOWAT`, `SO_RCVLOWAT`) are kept as XNU keeps them, at
   most the buffer's size. Linux refuses to set the send mark, which `Network.framework` sets to
   a datagram's size when the datagram would block, before it waits to send it again.
-- The optional `idroid-dns` daemon uses Android's resolver for IPv4 lookups. It answers
+- The optional `idows-dns` daemon uses Android's resolver for IPv4 lookups. It answers
   `Network.framework` on `com.apple.dnssd.service`. For libc's `getaddrinfo`, it answers
   `mDNSResponder` on the guest's private UDP port `127.0.0.1:53`. It starts at boot so a
   libc lookup can be the first request. If the private UDP listener fails to start,
@@ -285,7 +285,7 @@ the app's network access:
   in configd's store. On iOS it also publishes the real en0 service's enabled proxy
   settings from `preferences.plist` to `State:/Network/Global/Proxies` for CFNetwork.
   When the user clears the proxy, `fwprep` mirrors the disabled dictionary to the
-  synthetic service and `idroid-dns` removes the global key. A failed read or invalid
+  synthetic service and `idows-dns` removes the global key. A failed read or invalid
   service order leaves the previous value in place. The daemon's entitlement allows
   writes to all three keys. With a gateway, configd can select the primary service. On a
   direct route, the daemon publishes a supplemental resolver matching the root domain. It
@@ -302,7 +302,7 @@ the app's network access:
   port becomes one too, even before the port has a server (a datagram for a port with no
   server is dropped); the guest sees `127.0.0.1` addresses on both ends. Other loopback
   addresses and ports stay the host's. Such a socket cannot reach the network outside, and
-  only its socket-level options apply. Run `IDROID_TARGET=app scripts/test-guest.sh loopdgram`
+  only its socket-level options apply. Run `IDOWS_TARGET=app scripts/test-guest.sh loopdgram`
   on Android. Some devices deny the adb shell user filesystem socket binds.
 - WebKit Networking falls back to TCP for HTTPS: IPv4 UDP port 443 attempts via `connectx`
   return `ENETUNREACH` because QUIC path migration requires NECP flow registrations not yet
@@ -310,13 +310,13 @@ the app's network access:
 
 In launcher Settings for an iPhone or iPad, **Network diagnostics** first shows
 Android's validation and VPN state. Only **Run check** asks the running guest's
-`idroid-installd` to check IPv4 on `en0`, resolve `example.com.` with libc and
+`idows-installd` to check IPv4 on `en0`, resolve `example.com.` with libc and
 send a single HTTPS HEAD to `https://example.com/` even if libc returns no address.
 URLSession can resolve independently. A lookup taking ten seconds or more still
 ends the check before HTTPS. The session uses no cookies,
 credentials or cache and declines redirects. The site can see the public source IP.
 The guest writes one status byte per stage to a fresh private file beside the
-root through `/dev/idroid-network-report`. The report contains no addresses.
+root through `/dev/idows-network-report`. The report contains no addresses.
 An absent helper or a missing report leaves the guest status unknown.
 
 To check DNS on a booted test system, build `tests/guest/dnslookup.c` with
@@ -342,9 +342,9 @@ and malformed names. A standalone guest does not run the system daemons.
   simultaneously.
 - **Audio link.** A second socket: `--audio-socket` (`files/audio.sock`), or TCP on the
   port after the panel's (`127.0.0.1:27043`). The driver in iOS's audio server
-  (`guest/audio/idroid_audio.c`: an `AudioServerPlugIn` exposing an output device named
+  (`guest/audio/idows_audio.c`: an `AudioServerPlugIn` exposing an output device named
   `Speaker`, matching the firmware's built-in speaker routing) writes each mixed cycle to
-  `/dev/idroid-audio` (a synthetic device exposed by `ikernel`), which streams stereo 48 kHz
+  `/dev/idows-audio` (a synthetic device exposed by `ikernel`), which streams stereo 48 kHz
   PCM (Float32 on iPhone, signed 16-bit on iPad and Mac) to connected clients only while
   audio is playing. Everything above the driver
   (sessions, routing, volume, mixing) is unmodified iOS.

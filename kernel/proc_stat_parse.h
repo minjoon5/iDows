@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace idroid::proc_stat {
+namespace idows::proc_stat {
 
 inline bool next_stat_tok(const char*& p, const char* e, const char** s_out, const char** e_out) {
   while (p < e && (*p == ' ' || *p == '\t')) ++p;
@@ -69,4 +69,4 @@ inline int clamp_thread_count(int64_t threads) {
   return static_cast<int>(threads);
 }
 
-}  // namespace idroid::proc_stat
+}  // namespace idows::proc_stat

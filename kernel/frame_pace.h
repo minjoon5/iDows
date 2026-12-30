@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace idroid {
+namespace idows {
 
 // The guest requests a refresh. Keep a steady number of extra refreshes when
 // delivery repeatedly misses it. A reduction costs a picture, so demand more
@@ -118,4 +118,4 @@ class FramePace {
   uint32_t later_ = 0, votes_ = 0, spare_ = 0;
 };
 
-}  // namespace idroid
+}  // namespace idows

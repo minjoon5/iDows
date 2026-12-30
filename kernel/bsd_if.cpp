@@ -25,9 +25,9 @@
 #include "trap.h"
 #include "wifi.h"
 
-namespace idroid::trap {
+namespace idows::trap {
 namespace {
-namespace d = idroid::darwin;
+namespace d = idows::darwin;
 
 struct NetIfInfo {
   uint32_t addr = 0, mask = 0, gateway = 0;  // network byte order
@@ -657,4 +657,4 @@ bool net_ioctl(int fd, uint32_t cmd, uint64_t arg, Sys* out) {
     default: return false;
   }
 }
-}  // namespace idroid::trap
+}  // namespace idows::trap

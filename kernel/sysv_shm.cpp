@@ -24,7 +24,7 @@
 #include "shm.h"
 #include "vm.h"
 
-namespace idroid::sysv_shm {
+namespace idows::sysv_shm {
 namespace {
 namespace d = darwin;
 using trap::Sys;
@@ -405,4 +405,4 @@ Sys control(int id, int command, uint64_t arg) {
   }
 }
 
-}  // namespace idroid::sysv_shm
+}  // namespace idows::sysv_shm

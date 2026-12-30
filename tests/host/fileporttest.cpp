@@ -20,11 +20,11 @@
 #include "../../kernel/shm.h"
 #include "../../kernel/vm.h"
 
-namespace idroid {
+namespace idows {
 // signals.cpp's: no thread here is being ended by thread_terminate.
 bool thread_ending() { return false; }
 bool guest_signal_has_pending(ThreadHost*) { return false; }
-extern "C" int idroid_guest_write(void* dst, const void* src, size_t n) {
+extern "C" int idows_guest_write(void* dst, const void* src, size_t n) {
   memcpy(dst, src, n);
   return 0;
 }
@@ -54,9 +54,9 @@ bool copy_out(uint64_t dst, const void* src, size_t n) {
   return process_vm_writev(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(n);
 }
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static pid_t child_process() {
   int task = ipc::task_create_for_spawn(101, ipc::current_task());

@@ -2,7 +2,8 @@
 
 # Builds reims-graphics.bundle, the Metal driver that iOS loads (gpu/README.md): the one part of
 # the GPU path that needs a Mac, for the iOS SDK. It is made of reims-vgpu's sources, gpu/patches
-# and gpu/bundle alone, and holds nothing of the firmware or the SDK.
+# and gpu/bundle alone, and holds nothing of the firmware or the SDK. The same archive has guest/,
+# our name server inside iOS (guest/dns), without which iOS finds no host by its name.
 # A tag v* also makes a draft release with it and the Windows setup, which someone has to publish: scripts/setup-gpu.sh
 # downloads it from the latest release.
 name: GPU bundle
@@ -12,7 +13,7 @@ on:
     branches: ['**']
     tags: ['v*']
     # (not looked at for a tag)
-    paths: ['.github/workflows/gpu-bundle.yml', 'gpu/sources.lock', 'gpu/env.sh', 'gpu/bundle/**', 'gpu/patches/reims-vgpu/**', 'scripts/build-gpu.sh', 'scripts/gpu-sources.sh']
+    paths: ['.github/workflows/gpu-bundle.yml', 'gpu/sources.lock', 'gpu/env.sh', 'gpu/bundle/**', 'gpu/patches/reims-vgpu/**', 'scripts/build-gpu.sh', 'scripts/gpu-sources.sh', 'guest/dns/**', 'scripts/build-dns.sh']
   workflow_dispatch:
 
 permissions:
@@ -42,8 +43,22 @@ jobs:
           export IOS_MIN="${SDK%%.*}.0"
           scripts/gpu-sources.sh reims-vgpu
           JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
+          MAC=$(xcrun --sdk macosx --show-sdk-version)
+          MAC_MIN="${MAC%%.*}.0" scripts/build-dns.sh
+          mkdir -p build/gpu/bundle/guest
+          cp build/guest-dns/idows-dns build/guest-dns/idows-dns-mac build/gpu/bundle/guest/
+          # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile, whose target
+          # "package" makes the bundle's directory and signs it. An experiment: iOS's goes out without it
+          mkdir -p build/gpu/bundle/mac
+          if make -C work/src/reims-vgpu/guest/bundle -j "$(sysctl -n hw.ncpu)" package PACKAGE_ARCHS="arm64e arm64" >mac.log 2>&1; then
+            cp -R work/src/reims-vgpu/guest/bundle/build/package/reims-graphics.bundle build/gpu/bundle/mac/
+            find build/gpu/bundle/mac -type f
+          else
+            grep -B2 -A8 -E 'error:|Error ' mac.log | head -80
+            echo "::warning::the driver for macOS was not built"
+          fi
           # (one archive: an artifact's files lose their modes)
-          tar -czf reims-graphics.tar.gz -C build/gpu/bundle reims-graphics.bundle
+          tar -czf reims-graphics.tar.gz -C build/gpu/bundle reims-graphics.bundle guest mac
           ls -l reims-graphics.tar.gz
       - name: Logs
         if: failure()

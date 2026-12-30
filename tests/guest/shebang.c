@@ -119,7 +119,7 @@ static int run_self_script_at(const char* script, const char* content, const cha
       if (dup2(fds[1], 1) < 0) _exit(127);
       close(fds[1]);
     }
-    setenv("IDROID_SHEBANG_SELF", "1", 1);
+    setenv("IDOWS_SHEBANG_SELF", "1", 1);
     char* args[] = {"CALLER", "USER1", (char*)0};
     execv(invoke, args);
     _exit(127);
@@ -240,13 +240,13 @@ static int self_link_case(const char* dir, const char* self, const char* name) {
 }
 
 int main(int argc, char** argv) {
-  if (getenv("IDROID_SHEBANG_SELF")) {
+  if (getenv("IDOWS_SHEBANG_SELF")) {
     printf("argc=%d\n", argc);
     for (int i = 0; i < argc; ++i) printf("argv[%d]=<%s>\n", i, argv[i]);
     return 0;
   }
   setvbuf(stdout, NULL, _IONBF, 0);
-  char dir[] = "/tmp/idroid-shebang.XXXXXX";
+  char dir[] = "/tmp/idows-shebang.XXXXXX";
   if (!mkdtemp(dir)) { perror("mkdtemp"); return 1; }
   char self[PATH_MAX];
   if (self_path(self, sizeof self) != 0) {

@@ -21,8 +21,10 @@ software.
 | Mouse, touchpad and keyboard, in a window | work |
 | Touch screen and pen | supported, little tried |
 | Sound | not yet |
-| Internet access inside iOS | incomplete |
-| Camera, Bluetooth, phone calls and mobile data | not supported |
+| Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi |
+| Battery | the PC's |
+| Bluetooth | new, little tried: apps find Bluetooth LE devices and exchange data with them (GATT). No pairing in Settings, no headphones, keyboards or mice: Windows does not let programs have those |
+| Camera, phone calls and mobile data | not supported |
 | Apps from the App Store, an Apple Account | not supported |
 
 ## Requirements
@@ -65,16 +67,36 @@ scripts/boot.sh         # starts iOS, in a window
 
 | | |
 | --- | --- |
-| Touch | mouse, touch screen or pen; scroll with the wheel or two fingers on the touchpad |
+| Touch | mouse, touch screen or pen, also over the edge of the picture; scroll with the wheel or two fingers on the touchpad |
 | Home | <kbd>F1</kbd>, or swipe up from the bottom edge |
 | Control Center | <kbd>F2</kbd>, or swipe down from the top right |
 | Side button | <kbd>F3</kbd> |
 | Full screen | <kbd>F11</kbd> |
+| Language of the window | Windows', Korean or English; another in the menu of the title bar's icon |
 | End iOS | close the window, and choose *Yes*; *No* minimizes it and leaves iOS on |
 | Update | *Update iDows* in the Start menu |
 
+iOS gets the names of the Wi-Fi networks from Windows only while *Settings > Privacy & security >
+Location* is on there, also for desktop apps. `IDOWS_RADIO=0` before `scripts/boot.sh` starts iOS
+without the PC's Wi-Fi and Bluetooth.
+
 To remove iDows with everything in its iOS: `wsl --unregister iDows` in a terminal, then delete the
 shortcuts and `%LOCALAPPDATA%\iDows`.
+
+### macOS, as an experiment
+
+macOS 27.2.1 can take iOS's place, one of the two at a time. It gets to the desktop, and Finder,
+Calculator and System Settings open, with the mouse and the keyboard; more has not been tried, and not
+yet on a graphics processor. It needs 48 GB more of free disk while it is set up (14 GB to download),
+and a Metal driver archive with `mac/` in it, which `scripts/setup-gpu.sh` installs. In a terminal:
+
+```sh
+wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/mac.sh setup
+wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/mac.sh
+```
+
+The user is `kimmi` and the password `12345`. Apple's license allows macOS on computers of Apple's
+make: whether you may use it here is yours to find out.
 
 If something goes wrong, open an [issue](https://github.com/minjoon5/iDows/issues) with what
 this prints in a terminal, after reading it through for anything private:

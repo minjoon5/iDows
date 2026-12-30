@@ -1,9 +1,10 @@
 # Layered architecture
 
-> Written for iDroid. In iDows the substrate is x86-64 Linux in WSL2, the translator is part of
-> `ikernel`, and the GPU device and the window are a Windows program. The arm64 and Android rows are iDroid's.
+> Written for the project iDows is made from ([NOTICE](../NOTICE)). In iDows the substrate is x86-64 Linux in WSL2, the translator is part of
+> `ikernel`, and the GPU device and the window are a Windows program. The arm64 and Android rows are that
+> project's.
 
-iDroid began as "iOS on Android", but the design underneath, an XNU personality in user
+The code began as "iOS on Android", but the design underneath, an XNU personality in user
 space, does not depend on Android. Community forks already run it in other places:
 
 - on an Apple Silicon Mac, with `ikernel` inside a small Linux virtual machine (krun) and
@@ -79,7 +80,7 @@ A running system is one choice per layer. The ones known today:
 | --- | --- | --- | --- | --- | --- |
 | Android phone | Android kernel | Unix sockets in the app's directory | metal2vulkan | `app/` | this repository |
 | Development boot | Android kernel (adb shell) | TCP on loopback | metal2vulkan | `tools/panel.py` | this repository |
-| arm64 Linux | Linux | TCP on loopback | none yet in tree | `tools/panel.py` | `IDROID_TARGET=local` |
+| arm64 Linux | Linux | TCP on loopback | none yet in tree | `tools/panel.py` | `IDOWS_TARGET=local` |
 | Apple Silicon Mac | Linux in a libkrun microVM | vsock | reims-vgpu's Metal platform | Swift app | [carryseed](https://github.com/everettjf/carryseed) |
 | Web browser | unkernel + kwemu | `vm.connect` | AIR to WGSL on WebGPU | web page | branch `browser-unkernel`, experimental |
 
@@ -104,7 +105,7 @@ of the order of work below; until they exist, only tier 1 is enforced.
 | Tier | Target | Meaning |
 | --- | --- | --- |
 | 1 | Android | Tested in CI and on devices. A regression blocks a merge. |
-| 2 | Native arm64 Linux (`IDROID_TARGET=local`) | Tested in CI. The reference substrate: a microVM and unkernel are both "a Linux", so a contract test that passes here is the baseline for them. |
+| 2 | Native arm64 Linux (`IDOWS_TARGET=local`) | Tested in CI. The reference substrate: a microVM and unkernel are both "a Linux", so a contract test that passes here is the baseline for them. |
 | 3 | macOS, web | Experimental, with a named community owner. A regression does not block a merge. |
 
 ## Order of work

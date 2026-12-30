@@ -25,8 +25,8 @@
 //   dictionary of key-sorted SEQUENCEs { UTF8String key, value }): checked against what
 //   macOS codesign(1) writes for the same entitlements.
 // - SHA-256 algorithm and constants: NIST FIPS 180-4.
-#ifndef IDROID_ADHOC_SIGN_H
-#define IDROID_ADHOC_SIGN_H
+#ifndef IDOWS_ADHOC_SIGN_H
+#define IDOWS_ADHOC_SIGN_H
 
 #include <errno.h>
 #include <fcntl.h>
@@ -1849,7 +1849,7 @@ static inline enum AdhocSignResult adhoc_sign_file_info(const char* path, const 
 
   const char* slash = strrchr(path, '/');
   size_t dir_len = slash ? (size_t)(slash - path + 1) : 0u;
-  const char tmpl_name[] = ".idroid-sign.XXXXXX";
+  const char tmpl_name[] = ".idows-sign.XXXXXX";
   char* tmp = (char*)malloc(dir_len + sizeof tmpl_name);
   if (!tmp) {
     free(out);
@@ -1972,4 +1972,4 @@ static inline enum AdhocSignResult adhoc_sign_file(const char* path, const char*
 }
 #endif
 
-#endif  // IDROID_ADHOC_SIGN_H
+#endif  // IDOWS_ADHOC_SIGN_H

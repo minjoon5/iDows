@@ -17,7 +17,7 @@ import (
 )
 
 func TestDecryptSegmentLZVN(t *testing.T) {
-	plain := bytes.Repeat([]byte("iDroid AEA LZVN segment\n"), 128)
+	plain := bytes.Repeat([]byte("iDows AEA LZVN segment\n"), 128)
 	compressed := make([]byte, len(plain))
 	n := lzfse.EncodeLZVNBuffer(plain, compressed)
 	if n == 0 || n >= uint(len(plain)) {
@@ -80,7 +80,7 @@ func TestDecryptSegmentLZVN(t *testing.T) {
 }
 
 func TestDecryptSegmentLZMA(t *testing.T) {
-	plain := bytes.Repeat([]byte("iDroid AEA LZMA segment\n"), 64)
+	plain := bytes.Repeat([]byte("iDows AEA LZMA segment\n"), 64)
 	var stream bytes.Buffer
 	zw, err := xz.NewWriter(&stream)
 	if err != nil {
@@ -217,7 +217,7 @@ func buildTestArchive(t *testing.T, key, plain []byte, corruptSegment bool) []by
 func TestDecryptAtomicAndSymlinkSafe(t *testing.T) {
 	dir := t.TempDir()
 	key := bytes.Repeat([]byte{0x23}, 32)
-	plain := []byte("iDroid AEA atomic decrypt output")
+	plain := []byte("iDows AEA atomic decrypt output")
 
 	validIn := filepath.Join(dir, "valid.aea")
 	if err := os.WriteFile(validIn, buildTestArchive(t, key, plain, false), 0600); err != nil {

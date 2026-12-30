@@ -86,11 +86,11 @@
 #include "vm.h"
 #include "gen/trap_names.inc"
 
-namespace idroid {
+namespace idows {
 extern char g_exe_path[1024];
 extern bool g_carplay;
 }
-namespace idroid::trap {
+namespace idows::trap {
 
 Sys sysctl(Ctx& c, const uint64_t* a);
 Sys sysctlbyname(Ctx& c, const uint64_t* a);
@@ -115,8 +115,8 @@ Sys csops(Ctx& c, const uint64_t* a, bool with_audit_token);
 
 namespace {
 
-using namespace idroid::gen;
-namespace d = idroid::darwin;
+using namespace idows::gen;
+namespace d = idows::darwin;
 
 template <typename T>
 T* gp(uint64_t addr) { return reinterpret_cast<T*>(addr); }
@@ -304,7 +304,7 @@ Sys open_camera_zoom(int flags) {
   return open_bridge(flags, "camera.sock", 10);
 }
 
-// The screen iOS sends to an AirPlay receiver (iDroid's guest/airplay): the video conference daemon
+// The screen iOS sends to an AirPlay receiver (upstream's guest/airplay): the video conference daemon
 // encodes it, and the app's MediaCodec does that for it.
 Sys open_screen_encoder(int flags) {
   if (strcmp(g_exe_path, "/usr/libexec/avconferenced") || (flags & O_ACCMODE) != O_RDWR)
@@ -312,7 +312,7 @@ Sys open_screen_encoder(int flags) {
   return open_bridge(flags, "camera.sock", 9);
 }
 
-// The ftvc (H.264) encoder that iDroid's guest/carplay registers in airplayd: CarPlay's display, and the
+// The ftvc (H.264) encoder that upstream's guest/carplay registers in airplayd: CarPlay's display, and the
 // screen mirrored to an AirPlay receiver that airplayd encodes for itself. Not only with --carplay.
 bool carplay_encoder_allowed() {
   return identity::phone() && !strcmp(g_exe_path, "/usr/libexec/airplayd");
@@ -955,13 +955,13 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
     ILOG(kPath, "open %s (disk image %s) -> %d", host_path, image, fd);
     return fd < 0 && errno == ENOENT ? Sys::fail(d::ENXIO_) : host(fd);
   }
-  auto is_idroid_host_daemon = [](const char* exe) {
-    return !strcmp(exe, "/usr/libexec/idroid-daemon") || !strcmp(exe, "/usr/libexec/idroid-installd");
+  auto is_idows_host_daemon = [](const char* exe) {
+    return !strcmp(exe, "/usr/libexec/idows-daemon") || !strcmp(exe, "/usr/libexec/idows-installd");
   };
   // Android writes the host-side FIFO. Only the guest host daemon gets a read endpoint.
   // Keep it outside the mounted root: guest and host share a Linux uid.
-  if (!strcmp(host_path, "/dev/idroid-quick-actions")) {
-    if (!is_idroid_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_RDONLY)
+  if (!strcmp(host_path, "/dev/idows-quick-actions")) {
+    if (!is_idows_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_RDONLY)
       return Sys::fail(d::EACCES_);
     char fifo[path::kMax];
     if (const int plen = snprintf(fifo, sizeof fifo, "%s/../quick-actions.fifo", path::root());
@@ -977,8 +977,8 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
   }
   // Android creates a fresh report for one confirmed check. Never open a guest-provided
   // path, create the file here, or allow later writes to follow a replacement.
-  if (!strcmp(host_path, "/dev/idroid-network-report")) {
-    if (!is_idroid_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_WRONLY)
+  if (!strcmp(host_path, "/dev/idows-network-report")) {
+    if (!is_idows_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_WRONLY)
       return Sys::fail(d::EACCES_);
     char file[path::kMax];
     if (const int plen = snprintf(file, sizeof file, "%s/../network-check.report", path::root());
@@ -996,8 +996,8 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
     return host(fd);
   }
   // Only the guest host daemon may publish iOS's orientation lock state to the host.
-  if (!strcmp(host_path, "/dev/idroid-orientation-lock")) {
-    if (!is_idroid_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_WRONLY)
+  if (!strcmp(host_path, "/dev/idows-orientation-lock")) {
+    if (!is_idows_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_WRONLY)
       return Sys::fail(d::EACCES_);
     char file[path::kMax];
     if (const int plen = snprintf(file, sizeof file, "%s/../orientation-lock", path::root());
@@ -1019,7 +1019,7 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
     forced_cloexec = true;
     return host(fd);
   }
-  if (!strcmp(host_path, "/dev/idroid-folder")) {
+  if (!strcmp(host_path, "/dev/idows-folder")) {
     if ((lflags & O_ACCMODE) != O_RDWR || !folder_provider()) return Sys::fail(d::EACCES_);
     return open_bridge(lflags, "folder.sock", 0);
   }
@@ -1034,19 +1034,19 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
   // airplayd's display encoder has its own encoder-only device. Select mode 11
   // (low-latency real-time CarPlay/AirPlay AVC: BT.709, CBR, 30 fps operating rate,
   // dynamic PTS) before returning the socket. Camera capture nodes remain camera-only.
-  if (!strcmp(host_path, "/dev/idroid-carplay-encoder")) {
+  if (!strcmp(host_path, "/dev/idows-carplay-encoder")) {
     if (!carplay_encoder_allowed() || (lflags & O_ACCMODE) != O_RDWR) return Sys::fail(d::EACCES_);
     return open_bridge(lflags, "camera.sock", 11);
   }
-  if (!strcmp(host_path, "/dev/idroid-camera-encoder")) return open_camera(lflags, 8);
-  if (!strcmp(host_path, "/dev/idroid-screen-encoder")) return open_screen_encoder(lflags);
-  if (!strcmp(host_path, "/dev/idroid-camera-stream")) return open_camera(lflags, 5);
-  if (!strcmp(host_path, "/dev/idroid-camera-front-stream")) return open_camera(lflags, 7);
-  if (!strcmp(host_path, "/dev/idroid-camera-ultrawide-stream")) return open_camera(lflags, 6);
-  if (!strcmp(host_path, "/dev/idroid-camera-zoom")) return open_camera_zoom(lflags);
-  if (!strcmp(host_path, "/dev/idroid-haptic")) return open_haptic(lflags);
-  if (!strcmp(host_path, "/dev/idroid-mic-pcm")) return open_microphone(dflags, false);
-  if (!strcmp(host_path, "/dev/idroid-mic-demand")) return open_microphone(dflags, true);
+  if (!strcmp(host_path, "/dev/idows-camera-encoder")) return open_camera(lflags, 8);
+  if (!strcmp(host_path, "/dev/idows-screen-encoder")) return open_screen_encoder(lflags);
+  if (!strcmp(host_path, "/dev/idows-camera-stream")) return open_camera(lflags, 5);
+  if (!strcmp(host_path, "/dev/idows-camera-front-stream")) return open_camera(lflags, 7);
+  if (!strcmp(host_path, "/dev/idows-camera-ultrawide-stream")) return open_camera(lflags, 6);
+  if (!strcmp(host_path, "/dev/idows-camera-zoom")) return open_camera_zoom(lflags);
+  if (!strcmp(host_path, "/dev/idows-haptic")) return open_haptic(lflags);
+  if (!strcmp(host_path, "/dev/idows-mic-pcm")) return open_microphone(dflags, false);
+  if (!strcmp(host_path, "/dev/idows-mic-demand")) return open_microphone(dflags, true);
   if (!strcmp(host_path, hostlink::kAudioDevice)) {
     // The speaker is the audio server's alone: the volume link's owner is whoever holds it,
     // so nothing else may hold it first. On macOS 15+, CoreAudio hosts third-party HAL plug-ins
@@ -1659,7 +1659,7 @@ Sys do_fcntl(const uint64_t* a) {
       // descriptor nonblocking even when a guest clears its status flags.
       if ((cur & O_NONBLOCK) && !(next & O_NONBLOCK) && kevent::is_kqueue(fd)) next |= O_NONBLOCK;
       next |= cur & O_NOATIME;  // Keep the F_SETNOSIGPIPE / SO_NOSIGPIPE bit.
-      // Preserve Linux's O_DIRECT packet-mode flag on pipes (e.g. /dev/idroid-torch one-way opens).
+      // Preserve Linux's O_DIRECT packet-mode flag on pipes (e.g. /dev/idows-torch one-way opens).
       if (cur & O_DIRECT) {
         struct stat st;
         if (fstat(fd, &st) == 0 && S_ISFIFO(st.st_mode)) next |= O_DIRECT;
@@ -2444,7 +2444,7 @@ Sys psynch_cvsignal(const uint64_t* a) {
   uint32_t seen = static_cast<uint32_t>(a[2]);
   uint32_t limit = static_cast<uint32_t>(a[1]) & ~0xffu;
   for (int faults = 0; static_cast<int32_t>(limit - seen) > 0;) {
-    int r = idroid_guest_cas32(u, &seen, limit);
+    int r = idows_guest_cas32(u, &seen, limit);
     if (r > 0) break;
     if (r < 0) {
       // Retry briefly in case another thread concurrently restored a CoW snapshot page
@@ -3326,7 +3326,7 @@ Sys do_ulock_wait(ThreadHost* th, uint32_t op, uint64_t addr, uint64_t value, ui
     if (cur != value) return ulock_result(op, 0);
   } else {
     uint64_t cur64 = 0;
-    if (idroid_guest_load_acq(reinterpret_cast<const void*>(addr), &cur64, 4) != 0)
+    if (idows_guest_load_acq(reinterpret_cast<const void*>(addr), &cur64, 4) != 0)
       return ulock_result(op, d::EFAULT_);
     if (static_cast<uint32_t>(cur64) != static_cast<uint32_t>(value)) {
       uint64_t left = type == 2 ? static_cast<uint64_t>(ulock_waiter_count(addr)) : 1;
@@ -3348,7 +3348,7 @@ Sys do_ulock_wait(ThreadHost* th, uint32_t op, uint64_t addr, uint64_t value, ui
     // Re-check after seq_cst publication in ulock_waiter_enter so a concurrent unlocker
     // that skipped FUTEX_WAKE upon seeing total == 0 cannot cause a lost wakeup.
     uint64_t cur64 = 0;
-    if (idroid_guest_load_acq(reinterpret_cast<const void*>(addr), &cur64, 4) != 0) {
+    if (idows_guest_load_acq(reinterpret_cast<const void*>(addr), &cur64, 4) != 0) {
       ulock_waiter_leave(addr);
       return ulock_result(op, d::EFAULT_);
     }
@@ -4251,7 +4251,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       if (!strcmp(hp, torch::kDevice)) {
         return (amode & X_OK) ? Sys::fail(d::EACCES_) : Sys::ok();
       }
-      if (!strcmp(hp, "/dev/idroid-carplay-encoder")) {
+      if (!strcmp(hp, "/dev/idows-carplay-encoder")) {
         if (!carplay_encoder_allowed()) return Sys::fail(d::ENOENT_);
         return (amode & X_OK) ? Sys::fail(d::EACCES_) : Sys::ok();
       }
@@ -5522,4 +5522,4 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
   }
 }
 
-}  // namespace idroid::trap
+}  // namespace idows::trap

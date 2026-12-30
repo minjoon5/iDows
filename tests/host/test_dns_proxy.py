@@ -11,7 +11,7 @@ import unittest
 @unittest.skipUnless(sys.platform == "darwin", "requires CoreFoundation")
 class DnsProxyTest(unittest.TestCase):
     def test_service_selection(self):
-        source = (Path(__file__).resolve().parents[2] / "guest/dns/idroid-dns.c").read_text()
+        source = (Path(__file__).resolve().parents[2] / "guest/dns/idows-dns.c").read_text()
         reader = source[source.index("enum ProxyReadStatus {"):source.index("static CFDictionaryRef global_proxy_dictionary")]
         path = "/private/var/preferences/SystemConfiguration/preferences.plist"
         self.assertEqual(reader.count(path), 1)
@@ -31,8 +31,8 @@ int main(void) {
                            input=program, text=True, check=True)
             wifi = {"Interface": {"DeviceName": "en0"}, "Proxies": {"HTTPEnable": 1}}
             services = {"wifi": wifi, "cell": {"Interface": {"DeviceName": "pdp_ip0"}},
-                        "dev.idroid.en0": {"Interface": {"DeviceName": "en0"}}}
-            order = ["dev.idroid.en0", "missing", "cell", "wifi"]
+                        "dev.idows.en0": {"Interface": {"DeviceName": "en0"}}}
+            order = ["dev.idows.en0", "missing", "cell", "wifi"]
 
             def check(expected, current="/Sets/home", service_order=order):
                 ipv4 = {"ServiceOrder": service_order}

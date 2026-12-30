@@ -33,7 +33,7 @@
 
 #include "aks_crypto.h"
 
-namespace idroid::aks {
+namespace idows::aks {
 
 // AppleKeyStore / IOKit return codes (verified against securityd's error mapping).
 constexpr int32_t kReturnSuccess = 0;
@@ -705,7 +705,7 @@ inline int32_t build_ref_key_blob(int64_t key_class, int64_t key_type, DerView e
 
 inline void derive_wrap_kek(const uint8_t master_key[kMasterKeySize], int32_t keybag_handle,
                             uint32_t key_class, uint8_t kek_out[32]) {
-  static constexpr char kLabel[] = "idroid-aks-wrap-v1";
+  static constexpr char kLabel[] = "idows-aks-wrap-v1";
   uint8_t msg[sizeof(kLabel) - 1 + 8];
   memcpy(msg, kLabel, sizeof(kLabel) - 1);
   crypto::store_le32(msg + sizeof(kLabel) - 1, static_cast<uint32_t>(keybag_handle));
@@ -778,7 +778,7 @@ inline int32_t unwrap_key(int32_t keybag_handle, uint32_t key_class, const uint8
 inline void derive_ref_key(const uint8_t master_key[kMasterKeySize], int32_t keybag_handle,
                            uint32_t key_class, const uint8_t key_id[kRefKeyIdSize],
                            uint8_t subkey_out[32]) {
-  static constexpr char kLabel[] = "idroid-aks-refkey-v1";
+  static constexpr char kLabel[] = "idows-aks-refkey-v1";
   uint8_t msg[sizeof(kLabel) - 1 + 8 + kRefKeyIdSize];
   memcpy(msg, kLabel, sizeof(kLabel) - 1);
   crypto::store_le32(msg + sizeof(kLabel) - 1, static_cast<uint32_t>(keybag_handle));
@@ -971,4 +971,4 @@ inline int32_t ref_key_method(int32_t keybag_handle, const uint8_t* in, size_t i
   return kReturnUnsupported;
 }
 
-}  // namespace idroid::aks
+}  // namespace idows::aks

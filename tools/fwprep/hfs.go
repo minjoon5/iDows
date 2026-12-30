@@ -1099,7 +1099,7 @@ func (u *hfsUnpack) finish(e *hfsEntry, path string) error {
 		}
 	}
 	// Android's own owner bits stay (ikernel does this for chmod: darwin.cpp set_guest_mode);
-	// the guest's mode, if different, goes into user.idroid.mode.
+	// the guest's mode, if different, goes into user.idows.mode.
 	mode &= 0o777
 	host := mode | 0o600
 	if folder {
@@ -1109,7 +1109,7 @@ func (u *hfsUnpack) finish(e *hfsEntry, path string) error {
 	if host != mode {
 		var b [2]byte
 		binary.LittleEndian.PutUint16(b[:], uint16(mode))
-		unix.Setxattr(path, "user.idroid.mode", b[:], 0)
+		unix.Setxattr(path, "user.idows.mode", b[:], 0)
 	}
 	if e.mtime != 0 {
 		t := hfsTime(e.mtime)

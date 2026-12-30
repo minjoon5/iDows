@@ -6,7 +6,7 @@
 #include <unistd.h>
 
 int main(void) {
-  const char *paths[] = {"/dev/idroid-quick-actions", "/dev/idroid-orientation-lock"};
+  const char *paths[] = {"/dev/idows-quick-actions", "/dev/idows-orientation-lock"};
   const int modes[] = {O_RDONLY, O_WRONLY, O_RDWR};
   for (unsigned p = 0; p < sizeof paths / sizeof *paths; ++p) {
     for (unsigned i = 0; i < sizeof modes / sizeof *modes; ++i) {

@@ -23,7 +23,7 @@
 #include "../../kernel/open_guard.h"
 #include "../../kernel/path.h"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -39,9 +39,9 @@ void logf(const char* fmt, ...) {
   va_end(ap);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 
@@ -158,7 +158,7 @@ static bool cache_links(const char* base_guest, bool nested_records) {
   if (path::unlink_file(record.c_str()) || !check(source.c_str(), 2)) ok = false;
   if (path::unlink_file(other.c_str()) || !check(source.c_str(), 1)) ok = false;
   if (path::unlink_file(hash.c_str()) || access(body, F_OK) == 0 || errno != ENOENT) ok = false;
-  rmdir((blobs + "/.idroid").c_str());
+  rmdir((blobs + "/.idows").c_str());
   rmdir(blobs.c_str());
   if (nested_records) {
     rmdir(rec_dir.c_str());
@@ -250,7 +250,7 @@ int main() {
     std::string c1_sub_link = c1_sub_blobs + "/guest-link";
     std::string c1_nested_blobs = c1_blobs + "/sub";
     std::string c1_nested_link = c1_nested_blobs + "/guest-link";
-    std::string c1_idroid_link = c1_blobs + "/.idroid/guest-link";
+    std::string c1_idows_link = c1_blobs + "/.idows/guest-link";
 
     bool ok_bound = !mkdir(wk.c_str(), 0700) &&
                     !mkdir(c1.c_str(), 0700) && !mkdir(c1_blobs.c_str(), 0700) &&
@@ -278,7 +278,7 @@ int main() {
                  !symlink(c1_body_guest, c17_rec_link.c_str()) &&
                  !symlink(c1_body_guest, c1_sub_link.c_str()) &&
                  !symlink(c1_body_guest, c1_nested_link.c_str()) &&
-                 !symlink(c1_body_guest, c1_idroid_link.c_str());
+                 !symlink(c1_body_guest, c1_idows_link.c_str());
     }
     auto check_links = [&](uint32_t want_links) {
       uint32_t got = 0;
@@ -290,7 +290,7 @@ int main() {
           path::blob_alias(c17_rec_link.c_str(), alias) ||
           path::blob_alias(c1_sub_link.c_str(), alias) ||
           path::blob_alias(c1_nested_link.c_str(), alias) ||
-          path::blob_alias(c1_idroid_link.c_str(), alias)) {
+          path::blob_alias(c1_idows_link.c_str(), alias)) {
         fprintf(stderr, "FAIL cross-cache or nested symlink accepted as blob_alias\n");
         ok_bound = false;
       }
@@ -298,7 +298,7 @@ int main() {
           path::unlink_file(c17_rec_link.c_str()) || !check_links(2) ||
           path::unlink_file(c1_sub_link.c_str()) || !check_links(2) ||
           path::unlink_file(c1_nested_link.c_str()) || !check_links(2) ||
-          path::unlink_file(c1_idroid_link.c_str()) || !check_links(2) ||
+          path::unlink_file(c1_idows_link.c_str()) || !check_links(2) ||
           access(c1_body, F_OK) != 0) {
         fprintf(stderr, "FAIL unlinking sibling/nested symlink touched Version 1 blob refcount\n");
         ok_bound = false;
@@ -319,7 +319,7 @@ int main() {
     unlink(c17_rec_link.c_str());
     unlink(c1_sub_link.c_str());
     unlink(c1_nested_link.c_str());
-    unlink(c1_idroid_link.c_str());
+    unlink(c1_idows_link.c_str());
     unlink(c1_record.c_str());
     unlink(c1_hash.c_str());
     if (c1_body[0]) unlink(c1_body);
@@ -329,7 +329,7 @@ int main() {
     rmdir(c17_rec.c_str());
     rmdir(c17_blobs.c_str());
     rmdir(c17.c_str());
-    rmdir((c1_blobs + "/.idroid").c_str());
+    rmdir((c1_blobs + "/.idows").c_str());
     rmdir(c1_rec.c_str());
     rmdir(c1_blobs.c_str());
     rmdir(c1.c_str());
@@ -420,7 +420,7 @@ int main() {
     darwin::g_macos_ssv = true;
     // Match the kernel's opt-in on Android hosts with older syscall filters.
 #ifdef __ANDROID__
-    path::g_direct_lookup = getenv("IDROID_TEST_DIRECT_LOOKUP") != nullptr;
+    path::g_direct_lookup = getenv("IDOWS_TEST_DIRECT_LOOKUP") != nullptr;
 #else
     path::g_direct_lookup = true;
 #endif
@@ -902,7 +902,7 @@ int main() {
       ok_stage = ok_stage && write_file_str(fail_tmp, "important", 9);
       auto saved_ro = darwin::g_on_attached_volume;
       darwin::g_on_attached_volume = [](const char* hp) -> bool {
-        return hp && strstr(hp, "/.idroid-link-") != nullptr;
+        return hp && strstr(hp, "/.idows-link-") != nullptr;
       };
       int r_fail = path::link_fallback(fail_tmp.c_str(), fail_dst.c_str(), EACCES);
       darwin::g_on_attached_volume = saved_ro;
@@ -1039,7 +1039,7 @@ int main() {
     at("/NetworkCache/Blobs", p); rmdir(p);
     at("/NetworkCache", p); rmdir(p);
 
-    // Ensure no leftover `.idroid-link-*` files prevent clean directory removal.
+    // Ensure no leftover `.idows-link-*` files prevent clean directory removal.
     ok_stage = ok_stage && rmdir(stage_dir.c_str()) == 0;
     if (!ok_stage) {
       fprintf(stderr, "FAIL staged .tmp link_fallback checks\n");

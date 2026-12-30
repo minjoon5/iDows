@@ -4,7 +4,7 @@
 
 #include <ctime>
 
-namespace idroid::commpage {
+namespace idows::commpage {
 
 uint64_t host_ticks() {
   timespec ts;
@@ -14,4 +14,4 @@ uint64_t host_ticks() {
 
 uint64_t host_frequency() { return 1000000000; }
 
-}  // namespace idroid::commpage
+}  // namespace idows::commpage

@@ -6,7 +6,7 @@
 
 #include "darwin.h"
 
-namespace idroid::trap::sysctl_detail {
+namespace idows::trap::sysctl_detail {
 
 // Writes a sysctl.name2oid reply (an int[] OID) into the guest's oldp/oldlenp
 // buffers, matching XNU's copyin/copyout and ENOMEM/EFAULT semantics.
@@ -14,7 +14,7 @@ namespace idroid::trap::sysctl_detail {
 template <typename CopyIn, typename CopyOut>
 int write_oid_reply(uint64_t oldp, uint64_t oldlenp, const void* oid, uint64_t size,
                     CopyIn&& copy_in, CopyOut&& copy_out) {
-  namespace d = idroid::darwin;
+  namespace d = idows::darwin;
   if (!oldlenp) return oldp ? d::EFAULT_ : 0;
   uint64_t cap = 0;
   if (oldp && !copy_in(&cap, oldlenp, sizeof cap)) return d::EFAULT_;
@@ -59,7 +59,7 @@ inline size_t name_pieces(const char* name, Piece* out, size_t cap) {
 template <typename CopyIn, typename CopyOut>
 int write_pieces(uint64_t oldp, uint64_t oldlenp, const Piece* pieces, size_t count,
                  CopyIn&& copy_in, CopyOut&& copy_out) {
-  namespace d = idroid::darwin;
+  namespace d = idows::darwin;
   uint64_t cap = 0, done = 0;
   if (oldp && oldlenp && !copy_in(&cap, oldlenp, sizeof cap)) return d::EFAULT_;
   int err = 0;
@@ -78,4 +78,4 @@ int write_pieces(uint64_t oldp, uint64_t oldlenp, const Piece* pieces, size_t co
   return err;
 }
 
-}  // namespace idroid::trap::sysctl_detail
+}  // namespace idows::trap::sysctl_detail

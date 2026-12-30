@@ -10,7 +10,7 @@
 
 #include "darwin.h"
 
-namespace idroid::trap::event_detail {
+namespace idows::trap::event_detail {
 
 // A string is held in this many bytes, its last one the NUL: the sizes XNU's os/system_event_log.h
 // keeps them in (SYSTEM_EVENT_EVENT_MAX, SYSTEM_EVENT_PAYLOAD_MAX), which the guest's system
@@ -24,7 +24,7 @@ inline constexpr size_t kEventMax = 64, kPayloadMax = 96;
 // failing on the page past it.
 template <typename CopyIn>
 int read_string(uint64_t addr, char* out, size_t cap, CopyIn&& copy_in) {
-  namespace d = idroid::darwin;
+  namespace d = idows::darwin;
   if (!addr) return d::EFAULT_;
   size_t len = 0;
   while (len < cap) {
@@ -40,4 +40,4 @@ int read_string(uint64_t addr, char* out, size_t cap, CopyIn&& copy_in) {
   return d::ENAMETOOLONG_;
 }
 
-}  // namespace idroid::trap::event_detail
+}  // namespace idows::trap::event_detail

@@ -10,7 +10,7 @@
 extern ssize_t __pwritev_nocancel(int, const struct iovec *, int, off_t);
 
 int main(void) {
-  char name[] = "/tmp/idroid_pwritev_XXXXXX";
+  char name[] = "/tmp/idows_pwritev_XXXXXX";
   int fd = mkstemp(name);
   if (fd < 0 || unlink(name) || write(fd, "abcdefgh", 8) != 8) return 1;
   struct iovec pieces[] = {{"X", 1}, {"", 0}, {"YZ", 2}};

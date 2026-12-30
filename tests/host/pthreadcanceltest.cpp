@@ -18,7 +18,7 @@
 
 #include "../../kernel/pthread_cancel.h"
 
-namespace pc = idroid::pthread_cancel;
+namespace pc = idows::pthread_cancel;
 
 static int failures;
 static std::atomic<int> g_sig_hits{0};

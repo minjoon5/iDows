@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace idroid::hostlink {
+namespace idows::hostlink {
 
 constexpr uint32_t kDeviceMotionMagic = 0x4d444449;   // 'IDDM'
 constexpr uint32_t kCompassMotionMagic = 0x4d434449;  // 'IDCM'
@@ -92,4 +92,4 @@ class PanelReader {
   size_t start_ = 0, end_ = 0;
 };
 
-}  // namespace idroid::hostlink
+}  // namespace idows::hostlink

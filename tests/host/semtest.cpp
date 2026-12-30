@@ -17,7 +17,7 @@
 #include "../../kernel/sem.h"
 #include "../../kernel/shm.h"
 
-namespace idroid {
+namespace idows {
 static bool ending;
 bool thread_ending() { return ending; }
 void logf(const char* fmt, ...) {
@@ -35,9 +35,9 @@ void logf(const char* fmt, ...) {
   fputc('\n', stderr);
   abort();
 }
-}  // namespace idroid
+}  // namespace idows
 
-using namespace idroid;
+using namespace idows;
 
 static int failures;
 

@@ -16,7 +16,7 @@
 //   order (pipeline answers -> VkPipelineCache blob -> youngest g<N> renders -> translations);
 // - on foreground resume (after being hidden for >= kMinHiddenMs): cancels immediately if hidden
 //   again, otherwise warms gpu-host's private swapped-out pages (exact PM_SWAP runs via
-//   swap_warm.h), swapped pages of live IOSurface blocks inside /memfd:idroid-surfaces (via
+//   swap_warm.h), swapped pages of live IOSurface blocks inside /memfd:idows-surfaces (via
 //   SEEK_DATA/SEEK_HOLE + mincore so sparse holes are never zero-filled), and re-warms the GPU
 //   disk cache files.
 #pragma once
@@ -69,16 +69,16 @@ class MemWarm {
   // (and ikernel hole punching) cannot race between SEEK_DATA/mincore and MADV_POPULATE_READ.
   struct SurfaceProvider {
     bool (*snapshot)(void* ctx, int* fd, uint64_t* base, uint64_t* size,
-                     std::vector<idroid::swap_warm::MemfdRange>* out) = nullptr;
-    bool (*pin)(const idroid::swap_warm::MemfdRange& range, void* ctx) = nullptr;
-    void (*unpin)(const idroid::swap_warm::MemfdRange& range, void* ctx) = nullptr;
+                     std::vector<idows::swap_warm::MemfdRange>* out) = nullptr;
+    bool (*pin)(const idows::swap_warm::MemfdRange& range, void* ctx) = nullptr;
+    void (*unpin)(const idows::swap_warm::MemfdRange& range, void* ctx) = nullptr;
     void* ctx = nullptr;
   };
 
   // Optional test hooks; null members fall back to production implementations.
   struct Hooks {
-    idroid::swap_warm::Stats (*warm_swap)(const std::atomic<bool>* cancel, void* ctx) = nullptr;
-    idroid::swap_warm::Stats (*warm_surfaces)(const std::atomic<bool>* cancel, void* ctx) = nullptr;
+    idows::swap_warm::Stats (*warm_swap)(const std::atomic<bool>* cancel, void* ctx) = nullptr;
+    idows::swap_warm::Stats (*warm_surfaces)(const std::atomic<bool>* cancel, void* ctx) = nullptr;
     CacheStats (*warm_cache)(const std::string& cache_dir, const Policy& policy,
                              const std::atomic<bool>* cancel, void* ctx) = nullptr;
     Clock::time_point (*now_fn)(void* ctx) = nullptr;
@@ -306,13 +306,13 @@ class MemWarm {
       }
 
       const auto t0 = now_time();
-      idroid::swap_warm::Stats swap_stats{};
-      idroid::swap_warm::Stats surface_stats{};
+      idows::swap_warm::Stats swap_stats{};
+      idows::swap_warm::Stats surface_stats{};
       if (reason == Reason::kResume) {
         // Pull back gpu-host's own private swapped pages first so Vulkan/reims-vgpu hot
         // structures are resident before the user opens an app.
         swap_stats = hooks_.warm_swap ? hooks_.warm_swap(&cancel_, hooks_.ctx)
-                                      : idroid::swap_warm::warm_swapped_pages({}, &cancel_);
+                                      : idows::swap_warm::warm_swapped_pages({}, &cancel_);
         if (!cancel_.load(std::memory_order_relaxed)) {
           if (hooks_.warm_surfaces) {
             surface_stats = hooks_.warm_surfaces(&cancel_, hooks_.ctx);
@@ -325,11 +325,11 @@ class MemWarm {
             if (provider.snapshot) {
               int sfd = -1;
               uint64_t sbase = 0, ssize = 0;
-              std::vector<idroid::swap_warm::MemfdRange> ranges;
+              std::vector<idows::swap_warm::MemfdRange> ranges;
               if (provider.snapshot(provider.ctx, &sfd, &sbase, &ssize, &ranges) && !ranges.empty()) {
-                idroid::swap_warm::Config scfg;
+                idows::swap_warm::Config scfg;
                 scfg.max_warm_bytes = policy_.max_surface_warm_bytes;
-                surface_stats = idroid::swap_warm::warm_memfd_ranges(
+                surface_stats = idows::swap_warm::warm_memfd_ranges(
                     sfd, sbase, ssize, ranges, scfg, &cancel_,
                     provider.pin, provider.unpin, provider.ctx);
               }

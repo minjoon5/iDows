@@ -7,7 +7,7 @@
 #include <unistd.h>
 
 int main(void) {
-  const char* paths[] = {"/dev/idroid-mic-pcm", "/dev/idroid-mic-demand"};
+  const char* paths[] = {"/dev/idows-mic-pcm", "/dev/idows-mic-demand"};
   const int modes[] = {O_RDONLY, O_WRONLY, O_RDWR};
   for (unsigned i = 0; i < sizeof paths / sizeof *paths; ++i) {
     for (unsigned j = 0; j < sizeof modes / sizeof *modes; ++j) {

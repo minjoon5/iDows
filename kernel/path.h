@@ -11,7 +11,7 @@
 
 struct stat;
 
-namespace idroid::path {
+namespace idows::path {
 
 inline constexpr size_t kMax = 4096;
 
@@ -181,4 +181,4 @@ int unlink_file(const char* name);
 // (the hash in Blobs, a record) where a hard link was denied: body gets the file it stands for.
 bool blob_alias(const char* name, char* body);
 
-}  // namespace idroid::path
+}  // namespace idows::path

@@ -6,7 +6,7 @@
 
 #include <cerrno>
 
-namespace idroid::pidfd {
+namespace idows::pidfd {
 
 inline int open(pid_t pid) {
   return static_cast<int>(syscall(SYS_pidfd_open, pid, 0u));
@@ -22,4 +22,4 @@ inline int duplicate(pid_t pid, int fd) {
   return copy;
 }
 
-}  // namespace idroid::pidfd
+}  // namespace idows::pidfd

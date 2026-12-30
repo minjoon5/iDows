@@ -20,9 +20,9 @@
 #include "../../kernel/proc.h"
 #include "../../kernel/shm.h"
 
-using namespace idroid;
+using namespace idows;
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask = 0;
 void logf(const char* fmt, ...) {
   va_list ap;
@@ -42,7 +42,7 @@ void logf(const char* fmt, ...) {
 namespace commpage {
 uint64_t absolute_time() { return 0; }
 }
-}  // namespace idroid
+}  // namespace idows
 
 namespace {
 std::mutex mutex;
@@ -125,11 +125,11 @@ void race(const proc::Cred& initial, Operation a, Operation b, const char* text)
 }  // namespace
 
 extern "C" bool real_ids(cred::Ids&, cred::Which, uint32_t, uint32_t, bool)
-    asm("__real__ZN6idroid4cred7set_idsERNS0_3IdsENS0_5WhichEjjb");
+    asm("__real__ZN5idows4cred7set_idsERNS0_3IdsENS0_5WhichEjjb");
 extern "C" bool wrap_ids(cred::Ids&, cred::Which, uint32_t, uint32_t, bool)
-    asm("__wrap__ZN6idroid4cred7set_idsERNS0_3IdsENS0_5WhichEjjb");
-extern "C" void real_lock(shm::Lock*) asm("__real__ZN6idroid3shm4Lock4lockEv");
-extern "C" void wrap_lock(shm::Lock*) asm("__wrap__ZN6idroid3shm4Lock4lockEv");
+    asm("__wrap__ZN5idows4cred7set_idsERNS0_3IdsENS0_5WhichEjjb");
+extern "C" void real_lock(shm::Lock*) asm("__real__ZN5idows3shm4Lock4lockEv");
+extern "C" void wrap_lock(shm::Lock*) asm("__wrap__ZN5idows3shm4Lock4lockEv");
 
 extern "C" bool wrap_ids(cred::Ids& ids, cred::Which which, uint32_t a, uint32_t b, bool privileged) {
   {

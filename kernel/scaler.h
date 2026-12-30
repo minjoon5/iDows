@@ -11,7 +11,7 @@
 
 #include "iosurface.h"
 
-namespace idroid::scaler {
+namespace idows::scaler {
 
 // A user-client method: `in` is the structure input. Returns an IOReturn.
 int32_t method(uint32_t selector, const std::string& in);
@@ -41,4 +41,4 @@ bool knows(const iosurface::Props& p);
 void copy(const iosurface::Props& s, const uint8_t* sp, Rect from, const iosurface::Props& d, uint8_t* dp, Box to,
           uint32_t transform, bool over = false);
 
-}  // namespace idroid::scaler
+}  // namespace idows::scaler

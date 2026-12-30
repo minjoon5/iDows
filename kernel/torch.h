@@ -3,21 +3,21 @@
 // The device's camera LED torch. Android's CameraManager owns the hardware flash and talks
 // to the first ikernel process over the torch link (hostlink.h); the current hardware status
 // and the latest guest request live in the shared arena so every guest process sees one torch.
-// Guest processes open /dev/idroid-torch to read status updates (16-byte 'IDTS' records) and
+// Guest processes open /dev/idows-torch to read status updates (16-byte 'IDTS' records) and
 // write on/off + brightness requests (12-byte 'IDTR' records).
 #pragma once
 #include <atomic>
 #include <cstdint>
 
-namespace idroid::torch {
+namespace idows::torch {
 
-inline constexpr char kDevice[] = "/dev/idroid-torch";
+inline constexpr char kDevice[] = "/dev/idows-torch";
 inline constexpr uint32_t kRequestMagic = 0x52544449;  // 'IDTR'
 inline constexpr uint32_t kStatusMagic = 0x53544449;   // 'IDTS'
 
 inline constexpr uint32_t kRequestOff = 0;      // explicit guest off
 inline constexpr uint32_t kRequestOn = 1;       // turn on at level
-inline constexpr uint32_t kRequestRelease = 2;  // host link only: turn off if iDroid still owns LED
+inline constexpr uint32_t kRequestRelease = 2;  // host link only: turn off if iDows still owns LED
 
 inline constexpr uint32_t kFlagAvailable = 1u << 0;      // torch can be controlled right now
 inline constexpr uint32_t kFlagOn = 1u << 1;             // hardware LED is currently lit
@@ -88,24 +88,24 @@ std::atomic<uint32_t>* cmd_generation();
 // (used when stopping hostlink's command watcher thread).
 void wake_cmd_watchers();
 
-// Opens /dev/idroid-torch honoring accmode (O_RDONLY, O_WRONLY, or O_RDWR): readable opens
+// Opens /dev/idows-torch honoring accmode (O_RDONLY, O_WRONLY, or O_RDWR): readable opens
 // immediately deliver the current Status record, writable opens accept Request records from
 // the opening process only, and disallowed I/O directions fail with EBADF. Returns -1 with
 // errno on failure.
 int open_device(int accmode, bool cloexec, bool nonblock);
 
-// True if fd refers to a writable /dev/idroid-torch descriptor inherited across fork().
+// True if fd refers to a writable /dev/idows-torch descriptor inherited across fork().
 // Control is scoped to the opening process so inherited writes fail with EPERM.
 bool is_inherited_writable(int fd);
 
-// True if fd refers to any writable /dev/idroid-torch descriptor (owned or inherited) so
+// True if fd refers to any writable /dev/idows-torch descriptor (owned or inherited) so
 // SCM_RIGHTS cannot transfer opener-scoped torch write access to another process.
 bool is_writable_fd(int fd);
 
-// True if fd refers to an internal worker/wake descriptor owned by /dev/idroid-torch.
+// True if fd refers to an internal worker/wake descriptor owned by /dev/idows-torch.
 bool is_internal_fd(int fd);
 
 void before_fork();
 void after_fork(bool child);
 
-}  // namespace idroid::torch
+}  // namespace idows::torch

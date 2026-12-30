@@ -31,7 +31,7 @@ PREAMBLE = r"""
 #include <thread>
 #include <vector>
 #include "gpu/host/surface_writes.hpp"
-using idroid::SurfaceWrites;
+using idows::SurfaceWrites;
 #define VERBOSE(...) ((void)0)
 constexpr unsigned RGFX_CONTEXT_OBJ_ID_SHIFT = 8;
 struct Client { unsigned context = 1; uint64_t id = 7; std::atomic<bool> closed{false}; };

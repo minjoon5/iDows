@@ -9,7 +9,7 @@
 
 #include "../../kernel/kevent.cpp"
 
-namespace idroid {
+namespace idows {
 uint32_t g_log_mask;
 void logf(const char*, ...) {}
 ThreadHost* self_thread() { return nullptr; }
@@ -120,12 +120,12 @@ bool busy_delete(bool reuse, bool specific) {
   return ok;
 }
 }  // namespace kevent
-}  // namespace idroid
+}  // namespace idows
 
 int main() {
   alarm(10);
   bool ok = true;
   for (bool reuse : {false, true})
-    for (bool specific : {false, true}) ok &= idroid::kevent::busy_delete(reuse, specific);
+    for (bool specific : {false, true}) ok &= idows::kevent::busy_delete(reuse, specific);
   return ok ? 0 : 1;
 }

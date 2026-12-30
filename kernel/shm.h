@@ -10,7 +10,7 @@
 
 #include <atomic>
 
-namespace idroid::shm {
+namespace idows::shm {
 
 // Maps the arena (call once, in the first process).
 void init();
@@ -130,4 +130,4 @@ constexpr uint64_t ticks_to_ns(uint64_t ticks, uint64_t freq) {
 bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* word, uint32_t expect,
                      int64_t* timeout_ns);
 
-}  // namespace idroid::shm
+}  // namespace idows::shm

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <mutex>
 
-namespace idroid {
+namespace idows {
 
 // Host::lock_ covers both the queue state and this short list of blocked readers.
 // A wait borrows no Queue storage. The queue can move or disappear during a wait.
@@ -59,4 +59,4 @@ class QueueWaiters {
   }
 };
 
-}  // namespace idroid
+}  // namespace idows

@@ -8,7 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-namespace idroid::trap {
+namespace idows::trap {
 
 // Both ends are private descriptors, tracked alongside pending opens so a
 // guest fork drops them before the child can run or wait on the parent.
@@ -21,9 +21,9 @@ struct VideoFence {
   void drop_reader();
 };
 
-}  // namespace idroid::trap
+}  // namespace idows::trap
 
-namespace idroid::avc {
+namespace idows::avc {
 
 // A shutdown of the command socket cannot revoke an already mapped RAM
 // range. Give the writer and the cancelling thread a single byte to race
@@ -74,4 +74,4 @@ inline Transfer write_surface(int socket, int ram, uint32_t start, uint32_t uv) 
   return done ? Transfer::Complete : Transfer::Failed;
 }
 
-}  // namespace idroid::avc
+}  // namespace idows::avc

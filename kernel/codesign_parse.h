@@ -12,7 +12,7 @@
 #include <cstring>
 #include <string_view>
 
-namespace idroid::trap::codesign_parse {
+namespace idows::trap::codesign_parse {
 
 inline constexpr uint32_t kMaxSigBytes = 64u * 1024u * 1024u;
 
@@ -462,7 +462,7 @@ inline bool read_superblob_code_limit(int fd, uint64_t blob_off, uint64_t blob_s
 
 // CS_OPS_STATUS flag bits and CS_OPS_VALIDATION_CATEGORY values (XNU osfmk/kern/cs_blobs.h).
 // CS_DYLD_PLATFORM (0x02000000, now CS_NO_UNTRUSTED_HELPERS) stays in kCsBaseFlags because
-// iDroid maps the platform /usr/lib/dyld for third-party applications too.
+// iDows maps the platform /usr/lib/dyld for third-party applications too.
 inline constexpr uint32_t kCsBaseFlags =
     0x1u |        // CS_VALID
     0x100u |      // CS_HARD
@@ -542,9 +542,9 @@ inline uint32_t status_flags_for(const char* guest_path, const ParsedSig& sig) {
 // App Store, Developer ID, and Enterprise signatures.
 inline uint32_t validation_category_for(const char* guest_path, const ParsedSig& sig) {
   if (is_platform_binary(guest_path, sig)) return kValidationCategoryPlatform;
-  if (strcmp(sig.team, "IDROIDAPPS") == 0 || (sig.cd_flags & kCsAdhocFlag) != 0)
+  if (strcmp(sig.team, "IDOWSAPPS0") == 0 || (sig.cd_flags & kCsAdhocFlag) != 0)
     return kValidationCategoryDevelopment;
   return kValidationCategoryAppStore;
 }
 
-}  // namespace idroid::trap::codesign_parse
+}  // namespace idows::trap::codesign_parse

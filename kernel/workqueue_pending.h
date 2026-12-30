@@ -5,7 +5,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace idroid::threads {
+namespace idows::threads {
 
 constexpr uint32_t kFlagWorkloop = 0x00400000;  // WQ_FLAG_THREAD_WORKLOOP
 constexpr uint32_t kFlagKevent = 0x00080000;
@@ -186,4 +186,4 @@ class EventOverflow {
   Event classes_[2]{}, entries_[MaxWorkloops]{};
 };
 
-}  // namespace idroid::threads
+}  // namespace idows::threads

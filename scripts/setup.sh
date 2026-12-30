@@ -3,7 +3,7 @@
 
 # Makes a fresh checkout ready for scripts/boot.sh, on Ubuntu 24.04 (WSL2's included): installs the
 # packages it needs (as root), builds, downloads iOS's firmware from Apple and unpacks it into
-# work/local/root (or IDROID_LOCAL_DIR's). Needs about 45 GB of free disk, and keeps 25 of it.
+# work/local/root (or IDOWS_LOCAL_DIR's). Needs about 45 GB of free disk, and keeps 25 of it.
 # Run again after an interruption, it goes on with what is missing.
 set -e
 cd "$(dirname "$0")/.."

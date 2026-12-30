@@ -22,7 +22,7 @@ static int calls;
 static dispatch_semaphore_t ready;
 static xpc_object_t results;
 static int lookup(const char *key, void *out, size_t *len, void *name, size_t n) {
-    assert(!strcmp(key, "net.idroid.resolve4"));
+    assert(!strcmp(key, "net.idows.resolve4"));
     ++calls;
     errno = EINVAL;
     return -1;
@@ -36,7 +36,7 @@ static void capture(xpc_connection_t peer, xpc_object_t event) {
 #define sysctlbyname lookup
 #define xpc_connection_send_message capture
 #define main service_main
-#include "idroid-dns.c"
+#include "idows-dns.c"
 #undef main
 static void check(const char *host, bool local) {
     calls = 0;
@@ -85,7 +85,7 @@ int main(void) {
             subprocess.run([exe], check=True, timeout=10)
 
     def test_loopback_and_label_boundaries(self):
-        src = (Path(__file__).resolve().parents[2] / "guest/dns/idroid-dns.c").read_text()
+        src = (Path(__file__).resolve().parents[2] / "guest/dns/idows-dns.c").read_text()
         helpers = src[src.index("enum { kTypeA ="):src.index("static void answer(")]
         udp = src[src.index("enum { kDnsHeader ="):src.index("static int serve_queries(void) {")]
         code = r"""
@@ -97,7 +97,7 @@ int main(void) {
 #include <strings.h>
 static int calls;
 static int lookup(const char *key, void *out, size_t *len, void *name, size_t n) {
-    assert(!strcmp(key, "net.idroid.resolve4") && *len >= 4);
+    assert(!strcmp(key, "net.idows.resolve4") && *len >= 4);
     ++calls;
     uint32_t ip = htonl(0xc000020b);
     memcpy(out, &ip, 4);

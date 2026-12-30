@@ -11,9 +11,9 @@
 # This tree's changes to a source are a series of patches in gpu/patches/NAME/: unnumbered
 # <slug>.patch files (one change each, written by git format-patch and applied by git am),
 # listed in apply order in gpu/patches/NAME/series. Its working copy is on the branch
-# idroid: the pinned commit, then what gpu/patches/NAME/prepare.sh does to it where there is
+# idows: the pinned commit, then what gpu/patches/NAME/prepare.sh does to it where there is
 # one (a mechanical step, kept as the program and not as its result), then a commit for each
-# patch. refs/idroid/base names the commit the series starts after.
+# patch. refs/idows/base names the commit the series starts after.
 #
 #   scripts/gpu-sources.sh        clones what is missing into work/src and applies the patches;
 #                                 says of a working copy that is there whether it matches them,
@@ -22,7 +22,7 @@
 #   scripts/gpu-sources.sh save   writes the working copies' commits back to gpu/patches (work
 #                                 on the sources there, commit, then save and commit the patches)
 # Names after that are the sources it is about, all of them where there is none.
-# IDROID_GPU_SRC names another directory than work/src. gpu/README.md, "The patches", says how
+# IDOWS_GPU_SRC names another directory than work/src. gpu/README.md, "The patches", says how
 # to change a patch, move to a newer upstream commit and send a patch upstream.
 set -eu
 . "$(dirname "$0")/../gpu/env.sh"
@@ -46,7 +46,7 @@ trap 'rm -rf "$tmp"; [ -n "$finished" ] || exit 1' EXIT
 # a signing key), and as one committer, so a series reads and applies the same from any clone.
 plain() {
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        GIT_COMMITTER_NAME=iDroid GIT_COMMITTER_EMAIL=idroid@localhost git "$@"
+        GIT_COMMITTER_NAME=iDows GIT_COMMITTER_EMAIL=idows@localhost git "$@"
 }
 # A patch without what follows a hunk's line numbers: the name of the function it is in, which
 # depends on the git that wrote it (its diff drivers), not on the change.
@@ -167,7 +167,7 @@ series() {
     mkdir -p "$out" "$raw"
     : > "$used"
     plain -C "$dir" format-patch -q --zero-commit --no-signature --full-index -N \
-        -o "$raw" refs/idroid/base..HEAD || { rm -rf "$raw" "$used"; return 1; }
+        -o "$raw" refs/idows/base..HEAD || { rm -rf "$raw" "$used"; return 1; }
     for f in "$raw"/*.patch; do
         [ -e "$f" ] || continue
         base=${f##*/}
@@ -201,7 +201,7 @@ note() {
     local p=$REPO/gpu/patches/$1 id
     [ -f "$p/prepare.sh" ] || return 0
     id=$(set -o pipefail && prepare_files "$p" | git hash-object --stdin) || return 1
-    echo "iDroid: gpu/patches/$1/prepare.sh ($id)"
+    echo "iDows: gpu/patches/$1/prepare.sh ($id)"
 }
 # prepare_files P: the contents of the files of directory P that are neither patches nor the
 # series manifest, in one order everywhere. (A function of its own, and no case in it: the
@@ -217,7 +217,7 @@ prepare_files() {
 # pinned NAME DIR REV: the working copy's series starts after REV as NAME's prepare step leaves it.
 pinned() {
     local base
-    base=$(git -C "$2" rev-parse -q --verify refs/idroid/base) || return 1
+    base=$(git -C "$2" rev-parse -q --verify refs/idows/base) || return 1
     if [ -f "$REPO/gpu/patches/$1/prepare.sh" ]; then
         local want
         want=$(note "$1") || return 1
@@ -231,14 +231,14 @@ pinned() {
 # patch is a commit of one parent: git format-patch writes none for a merge, whose resolution a
 # save would lose.
 linear() {
-    git -C "$1" merge-base --is-ancestor refs/idroid/base HEAD 2>/dev/null &&
-        [ -z "$(git -C "$1" rev-list --merges refs/idroid/base..HEAD)" ]
+    git -C "$1" merge-base --is-ancestor refs/idows/base HEAD 2>/dev/null &&
+        [ -z "$(git -C "$1" rev-list --merges refs/idows/base..HEAD)" ]
 }
-# on_idroid DIR: the branch idroid is checked out, so HEAD is the tip a new apply moves.
-on_idroid() { [ "$(git -C "$1" symbolic-ref -q --short HEAD)" = idroid ]; }
+# on_idows DIR: the branch idows is checked out, so HEAD is the tip a new apply moves.
+on_idows() { [ "$(git -C "$1" symbolic-ref -q --short HEAD)" = idows ]; }
 # clean DIR: nothing in the working copy that no commit holds.
 clean() { [ -z "$(git -C "$1" status --porcelain)" ]; }
-# apply NAME DIR REV: the branch idroid at REV, prepared, with a commit for each patch. Where a
+# apply NAME DIR REV: the branch idows at REV, prepared, with a commit for each patch. Where a
 # patch does not apply, git am stops there with the working copy as it is, and this fails. (Its
 # callers test it, so the shell's -e does not end it at a step that fails: each step says so.)
 apply() {
@@ -253,7 +253,7 @@ apply() {
     done < "$tmp/apply-series"
     git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null ||
         git -C "$dir" fetch -q --depth 1 origin "$rev" || return 1
-    git -C "$dir" checkout -q -B idroid "$rev" || return 1
+    git -C "$dir" checkout -q -B idows "$rev" || return 1
     if [ -f "$dir/.gitmodules" ]; then
         git -C "$dir" submodule update -q --init --depth 1 || return 1
     fi
@@ -262,11 +262,11 @@ apply() {
         said=$(note "$name") || return 1
         (cd "$dir" && bash "$p/prepare.sh") > /dev/null || return 1
         git -C "$dir" add -A || return 1
-        GIT_AUTHOR_NAME=iDroid GIT_AUTHOR_EMAIL=idroid@localhost \
+        GIT_AUTHOR_NAME=iDows GIT_AUTHOR_EMAIL=idows@localhost \
             GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z \
             plain -C "$dir" commit -q --allow-empty -m "$said" || return 1
     fi
-    git -C "$dir" update-ref refs/idroid/base HEAD || return 1
+    git -C "$dir" update-ref refs/idows/base HEAD || return 1
     if [ "${#patches[@]}" -gt 0 ]; then
         # Three-way, from the blobs the patches name: a patch whose lines moved still applies,
         # and one that does not leaves its conflict in the files.
@@ -293,12 +293,12 @@ apply() {
     rm -rf "$tmp/applied"
     series "$dir" "$tmp/applied" || return 1
     if ! same "$tmp/applied" "$p"; then
-        git -C "$dir" update-ref -d refs/idroid/applied
+        git -C "$dir" update-ref -d refs/idows/applied
         echo "$name: gpu/patches/$name applied to ${rev:0:7} does not read as it is written (the commit"
         echo "  holds a patch already, or one was edited by hand): gpu-sources.sh save writes it as applied"
         return 1
     fi
-    git -C "$dir" update-ref refs/idroid/applied HEAD
+    git -C "$dir" update-ref refs/idows/applied HEAD
 }
 
 while read -r name url rev; do
@@ -314,8 +314,8 @@ while read -r name url rev; do
             echo "$name: $dir is not a working copy of ${rev:0:7} made by gpu-sources.sh: nothing saved"
             status=1
         elif ! linear "$dir"; then
-            echo "$name: $dir is not a line of commits after refs/idroid/base (a merge, or HEAD elsewhere):"
-            echo "  nothing saved. Make it one (git rebase refs/idroid/base, keeping a merge's resolution)"
+            echo "$name: $dir is not a line of commits after refs/idows/base (a merge, or HEAD elsewhere):"
+            echo "  nothing saved. Make it one (git rebase refs/idows/base, keeping a merge's resolution)"
             status=1
         elif ! clean "$dir"; then
             echo "$name: $dir has changes no commit holds: commit them (a patch is a commit), then save"
@@ -354,7 +354,7 @@ while read -r name url rev; do
                     cp "$tmp/$name/series" "$p/series"
                 fi
             fi
-            git -C "$dir" update-ref refs/idroid/applied HEAD
+            git -C "$dir" update-ref refs/idows/applied HEAD
             echo "$name: $count patches saved to gpu/patches/$name"
         fi
         continue
@@ -403,19 +403,28 @@ while read -r name url rev; do
         status=1
         continue
     fi
-    if ! git -C "$dir" rev-parse -q --verify refs/idroid/base > /dev/null; then
+    # A working copy from before the branch and the refs had this project's name
+    if git -C "$dir" rev-parse -q --verify refs/idroid/base > /dev/null; then
+        for ref in base applied; do
+            old=$(git -C "$dir" rev-parse -q --verify "refs/idroid/$ref") || continue
+            git -C "$dir" update-ref "refs/idows/$ref" "$old"
+            git -C "$dir" update-ref -d "refs/idroid/$ref"
+        done
+        if git -C "$dir" rev-parse -q --verify refs/heads/idroid > /dev/null; then git -C "$dir" branch -M idroid idows; fi
+    fi
+    if ! git -C "$dir" rev-parse -q --verify refs/idows/base > /dev/null; then
         # Not a working copy of the series yet (a clone of the pin alone, or one made when the
         # changes were one patch, kept as changes no commit held).
-        tip=$(git -C "$dir" rev-parse -q --verify refs/heads/idroid || true)
+        tip=$(git -C "$dir" rev-parse -q --verify refs/heads/idows || true)
         if ! clean "$dir"; then
             echo "$name: $dir has changes no commit holds and is no working copy of the series:"
             echo "  put them aside (git stash -u) or remove the directory, and run this again"
             status=1
         elif [ "$(git -C "$dir" rev-parse HEAD)" != "$rev" ] || { [ -n "$tip" ] && [ "$tip" != "$rev" ]; }; then
-            # Commits of somebody's own, which a new branch idroid at the pin would leave to the reflog.
-            echo "$name: $dir is no working copy of the series, and HEAD or its branch idroid is not at"
+            # Commits of somebody's own, which a new branch idows at the pin would leave to the reflog.
+            echo "$name: $dir is no working copy of the series, and HEAD or its branch idows is not at"
             echo "  ${rev:0:7}: it may hold commits of its own. Keep them elsewhere (git branch NAME), check out"
-            echo "  $rev and delete the branch idroid, or remove the directory, and run this again"
+            echo "  $rev and delete the branch idows, or remove the directory, and run this again"
             status=1
         else
             if apply "$name" "$dir" "$rev"; then
@@ -429,8 +438,8 @@ while read -r name url rev; do
     series "$dir" "$tmp/$name"
     if pinned "$name" "$dir" "$rev" && linear "$dir" && clean "$dir" && same "$tmp/$name" "$p"; then
         echo "$name: matches gpu/patches/$name"
-    elif clean "$dir" && on_idroid "$dir" && { [ "$(git -C "$dir" rev-parse HEAD)" = "$(git -C "$dir" rev-parse -q --verify refs/idroid/applied)" ] ||
-        [ "$(git -C "$dir" rev-parse HEAD)" = "$(git -C "$dir" rev-parse refs/idroid/base)" ]; }; then
+    elif clean "$dir" && on_idows "$dir" && { [ "$(git -C "$dir" rev-parse HEAD)" = "$(git -C "$dir" rev-parse -q --verify refs/idows/applied)" ] ||
+        [ "$(git -C "$dir" rev-parse HEAD)" = "$(git -C "$dir" rev-parse refs/idows/base)" ]; }; then
         # As the patches left it, and they or the pin are others now, or with no commit past its
         # base (a git am given up): nothing of its own to lose.
         if apply "$name" "$dir" "$rev"; then
@@ -442,8 +451,8 @@ while read -r name url rev; do
         echo "$name: $dir differs from gpu/patches/$name (gpu-sources.sh save writes its commits there):"
         pinned "$name" "$dir" "$rev" || echo "  its series does not start at ${rev:0:7} as prepared"
         clean "$dir" || echo "  it has changes no commit holds"
-        linear "$dir" || echo "  it is not a line of commits after refs/idroid/base (a merge, or HEAD elsewhere)"
-        on_idroid "$dir" || echo "  the branch idroid is not the one checked out"
+        linear "$dir" || echo "  it is not a line of commits after refs/idows/base (a merge, or HEAD elsewhere)"
+        on_idows "$dir" || echo "  the branch idows is not the one checked out"
         if validate_series "$p" "$name" "$tmp/$name.have"; then
             : > "$tmp/$name.want"
             if [ -f "$tmp/$name/series" ]; then

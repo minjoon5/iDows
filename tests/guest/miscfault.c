@@ -45,7 +45,7 @@ static long bsd4(int number, long a, long b, long c, long d) { return syscall(nu
 #pragma clang diagnostic pop
 
 static void check_io_bounds(void* bad, void* ro) {
-  char path[] = "/tmp/idroid-miscfault-io-XXXXXX";
+  char path[] = "/tmp/idows-miscfault-io-XXXXXX";
   int fd = mkstemp(path);
   assert(fd >= 0);
   unlink(path);
