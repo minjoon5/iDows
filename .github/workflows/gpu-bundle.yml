@@ -47,13 +47,11 @@ jobs:
           MAC_MIN="${MAC%%.*}.0" scripts/build-dns.sh
           mkdir -p build/gpu/bundle/guest
           cp build/guest-dns/idroid-dns build/guest-dns/idroid-dns-mac build/gpu/bundle/guest/
-          # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile. An experiment: iOS's
-          # goes out without it
+          # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile, whose target
+          # "package" makes the bundle's directory and signs it. An experiment: iOS's goes out without it
           mkdir -p build/gpu/bundle/mac
-          if (cd work/src/reims-vgpu/guest/bundle && make -j "$(sysctl -n hw.ncpu)" bundle ARCH=arm64e) >mac.log 2>&1; then
-            B=$(find work/src/reims-vgpu/guest/bundle -type d -name reims-graphics.bundle | head -1)
-            codesign --force --sign - "$B"
-            cp -R "$B" build/gpu/bundle/mac/
+          if make -C work/src/reims-vgpu/guest/bundle -j "$(sysctl -n hw.ncpu)" package PACKAGE_ARCHS="arm64e arm64" >mac.log 2>&1; then
+            cp -R work/src/reims-vgpu/guest/bundle/build/package/reims-graphics.bundle build/gpu/bundle/mac/
             find build/gpu/bundle/mac -type f
           else
             grep -B2 -A8 -E 'error:|Error ' mac.log | head -80
