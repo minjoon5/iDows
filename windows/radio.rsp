@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What windows/radio.cs is built with
 /nologo /optimize /nowarn:1701,1702
-/r:System.dll /r:System.Core.dll /r:System.Runtime.dll /r:System.Threading.Tasks.dll
-/r:System.Runtime.InteropServices.WindowsRuntime.dll /r:System.Runtime.WindowsRuntime.dll
+/r:System.dll /r:System.Core.dll /r:System.Runtime.dll
 /r:C:\Windows\System32\WinMetadata\Windows.Foundation.winmd
 /r:C:\Windows\System32\WinMetadata\Windows.Devices.winmd
 /r:C:\Windows\System32\WinMetadata\Windows.Networking.winmd

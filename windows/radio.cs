@@ -22,7 +22,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,7 +30,9 @@ using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
 using Windows.Devices.Radios;
+using Windows.Foundation;
 using Windows.Networking.Connectivity;
+using Windows.Storage.Streams;
 
 static class Out {
     static readonly StreamWriter pipe = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
@@ -242,6 +243,31 @@ static class Wifi {
     }
 }
 
+// .NET's own bridges to WinRT (GetAwaiter, AsBuffer) want metadata that only the SDK has.
+static class Bridge {
+    public static Task<T> Done<T>(this IAsyncOperation<T> operation) {
+        var end = new TaskCompletionSource<T>();
+        operation.Completed = (o, status) => {
+            try {
+                if (status == AsyncStatus.Completed) end.TrySetResult(o.GetResults());
+                else if (status == AsyncStatus.Canceled) end.TrySetCanceled();
+                else end.TrySetException(o.ErrorCode ?? new Exception());
+            } catch (Exception e) { end.TrySetException(e); }
+        };
+        return end.Task;
+    }
+    public static byte[] Bytes(this IBuffer buffer) {
+        var b = new byte[buffer == null ? 0 : (int)buffer.Length];
+        if (b.Length > 0) DataReader.FromBuffer(buffer).ReadBytes(b);
+        return b;
+    }
+    public static IBuffer Buffer(byte[] data) {
+        var w = new DataWriter();
+        w.WriteBytes(data);
+        return w.DetachBuffer();
+    }
+}
+
 // ---- Bluetooth -----------------------------------------------------------------------------------
 
 static class Blue {
@@ -254,9 +280,9 @@ static class Blue {
         for (;;) {
             bool on = false;
             try {
-                var adapter = await BluetoothAdapter.GetDefaultAsync();
+                var adapter = await BluetoothAdapter.GetDefaultAsync().Done();
                 if (adapter != null) {
-                    var radio = await adapter.GetRadioAsync();
+                    var radio = await adapter.GetRadioAsync().Done();
                     on = radio != null && radio.State == RadioState.On;
                 }
             } catch (Exception e) { if (said == null) Out.Problem("Bluetooth", e); }
@@ -276,7 +302,7 @@ static class Blue {
             // (31 bytes are all that a report of the older kind holds)
             var data = new List<byte>();
             foreach (var s in a.Advertisement.DataSections) {
-                byte[] b = s.Data.ToArray();
+                byte[] b = s.Data.Bytes();
                 if (data.Count + 2 + b.Length > 31) continue;
                 data.Add((byte)(b.Length + 1));
                 data.Add(s.DataType);
@@ -304,7 +330,7 @@ static class Blue {
     }
 
     static void Tell(string id) {
-        BluetoothDevice.FromIdAsync(id).AsTask().ContinueWith(t => {
+        BluetoothDevice.FromIdAsync(id).Done().ContinueWith(t => {
             if (t.Status != TaskStatus.RanToCompletion || t.Result == null) return;
             using (var d = t.Result)
                 Out.Line("classic", d.BluetoothAddress.ToString("X12"), d.ClassOfDevice.RawValue.ToString("X6"), -60, Out.Hex(Out.Name(d.Name, 248)));
@@ -335,8 +361,8 @@ static class Blue {
         public void Say(params object[] words) { if (!closed) Out.Line(new object[] { "gatt", name }.Concat(words).ToArray()); }
 
         public async Task Open(ulong address, bool random) {
-            device = await BluetoothLEDevice.FromBluetoothAddressAsync(address, random ? BluetoothAddressType.Random : BluetoothAddressType.Public);
-            var found = device == null ? null : await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+            device = await BluetoothLEDevice.FromBluetoothAddressAsync(address, random ? BluetoothAddressType.Random : BluetoothAddressType.Public).Done();
+            var found = device == null ? null : await device.GetGattServicesAsync(BluetoothCacheMode.Uncached).Done();
             if (found == null || found.Status != GattCommunicationStatus.Success) { Close(true); return; }
             device.ConnectionStatusChanged += (d, x) => { if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected) Close(true); };
             foreach (var s in found.Services) {
@@ -344,15 +370,15 @@ static class Blue {
                 Say("service", all.Count, s.Uuid.ToString("N"));
                 all.Add(s);
                 // (Windows keeps some to itself, such as keyboards': they are listed without anything in them)
-                var inside = await s.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+                var inside = await s.GetCharacteristicsAsync(BluetoothCacheMode.Uncached).Done();
                 if (inside.Status != GattCommunicationStatus.Success) continue;
                 foreach (var c in inside.Characteristics) {
                     int n = all.Count;
                     characteristics.Add(c);
                     all.Add(c);
                     Say("characteristic", n, (int)c.CharacteristicProperties & 0xff, c.Uuid.ToString("N"));
-                    c.ValueChanged += (x, v) => Say("notify", n, Out.Hex(v.CharacteristicValue.ToArray()));
-                    var more = await c.GetDescriptorsAsync(BluetoothCacheMode.Uncached);
+                    c.ValueChanged += (x, v) => Say("notify", n, Out.Hex(v.CharacteristicValue.Bytes()));
+                    var more = await c.GetDescriptorsAsync(BluetoothCacheMode.Uncached).Done();
                     if (more.Status != GattCommunicationStatus.Success) continue;
                     foreach (var d in more.Descriptors) {
                         Say("descriptor", all.Count, d.Uuid.ToString("N"));
@@ -373,19 +399,19 @@ static class Blue {
             try {
                 var c = all[n] as GattCharacteristic;
                 var d = all[n] as GattDescriptor;
-                if (c != null) r = await c.ReadValueAsync(BluetoothCacheMode.Uncached);
-                else if (d != null) r = await d.ReadValueAsync(BluetoothCacheMode.Uncached);
+                if (c != null) r = await c.ReadValueAsync(BluetoothCacheMode.Uncached).Done();
+                else if (d != null) r = await d.ReadValueAsync(BluetoothCacheMode.Uncached).Done();
             } catch (Exception e) { Out.Problem("reading", e); }
             int error = r == null ? 14 : Error(r.Status, r.ProtocolError);
-            Say("value", n, error, error == 0 ? Out.Hex(r.Value.ToArray()) : "-");
+            Say("value", n, error, error == 0 ? Out.Hex(r.Value.Bytes()) : "-");
         }
         public async Task Write(int n, bool response, byte[] data) {
             GattWriteResult r = null;
             try {
                 var c = all[n] as GattCharacteristic;
                 var d = all[n] as GattDescriptor;
-                if (c != null) r = await c.WriteValueWithResultAsync(data.AsBuffer(), response ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse);
-                else if (d != null) r = await d.WriteValueWithResultAsync(data.AsBuffer());
+                if (c != null) r = await c.WriteValueWithResultAsync(Bridge.Buffer(data), response ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse).Done();
+                else if (d != null) r = await d.WriteValueWithResultAsync(Bridge.Buffer(data)).Done();
             } catch (Exception e) { Out.Problem("writing", e); }
             if (response) Say("wrote", n, r == null ? 14 : Error(r.Status, r.ProtocolError));
         }
@@ -393,7 +419,7 @@ static class Blue {
             GattWriteResult r = null;
             try {
                 r = await ((GattCharacteristic)all[n]).WriteClientCharacteristicConfigurationDescriptorWithResultAsync(
-                    (GattClientCharacteristicConfigurationDescriptorValue)how);
+                    (GattClientCharacteristicConfigurationDescriptorValue)how).Done();
             } catch (Exception e) { Out.Problem("subscribing", e); }
             Say("wrote", n, r == null ? 14 : Error(r.Status, r.ProtocolError));
         }
