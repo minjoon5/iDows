@@ -85,5 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # (one made by hand, with the archive of an earlier run, stays as it is)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
           gh release create "$TAG" windows/iDows-Setup.cmd reims-graphics.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "iDows $TAG" --notes "Download iDows-Setup.cmd and double-click it; README.md has the rest. reims-graphics.tar.gz is the Metal driver, which scripts/setup-gpu.sh downloads; its source is reims-vgpu at the commit in gpu/sources.lock with gpu/patches/reims-vgpu and gpu/bundle of this tag."
