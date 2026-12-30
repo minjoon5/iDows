@@ -2008,10 +2008,10 @@ index 716555da..d1ecc577 100644
  }  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/code_space.cpp b/src/dynarmic/backend/x64/code_space.cpp
 new file mode 100644
-index 00000000..7c02ff1d
+index 00000000..6a8a67a7
 --- /dev/null
 +++ b/src/dynarmic/backend/x64/code_space.cpp
-@@ -0,0 +1,447 @@
+@@ -0,0 +1,464 @@
 +/* This file is part of the dynarmic project.
 + * SPDX-License-Identifier: 0BSD
 + */
@@ -2037,6 +2037,7 @@ index 00000000..7c02ff1d
 +constexpr u64 header_size = 1 << 20;
 +constexpr u64 shared_table_entries = 1 << 23;
 +constexpr u64 private_table_entries = 1 << 20;
++constexpr u32 requests_when_full = 1 << 14;  // that go by before a full half is searched again
 +
 +template<typename T>
 +T* Pointer(u64 offset) {
@@ -2233,6 +2234,10 @@ index 00000000..7c02ff1d
 +    if (half == Half::Shared && Saving()) {
 +        return false;
 +    }
++    if (part.full != 0) {
++        part.full--;
++        return false;
++    }
 +    // A table that is all but full is slow to search
 +    if (part.header->blocks.load(std::memory_order_relaxed) > part.entries / 4 * 3) {
 +        return false;
@@ -2252,6 +2257,10 @@ index 00000000..7c02ff1d
 +            return made ? made : left();
 +        }();
 +        if (!next) {
++            // The search costs milliseconds, and the caller holds the lock: not for each block
++            if (half == Half::Shared) {
++                part.full = requests_when_full;
++            }
 +            return false;
 +        }
 +        if (chunk) {
@@ -2317,6 +2326,7 @@ index 00000000..7c02ff1d
 +void CodeSpace::AfterForkInChild() {
 +    parts[static_cast<size_t>(Half::Shared)].current = nullptr;
 +    parts[static_cast<size_t>(Half::Shared)].looked = false;
++    // (`full` stays: what is full for the parent is for the child)
 +}
 +
 +bool CodeSpace::Restore(const char* path, u64 key) {
@@ -2408,6 +2418,13 @@ index 00000000..7c02ff1d
 +    copy(prelude_size, table);
 +    copy(after_table, file.end);
 +    part.header->saving.store(0);
++    // To the disk a piece at a time, and it rests in between: a file system may have every other
++    // program's fsync wait for all that is on its way, and iOS's databases call that all the time.
++    constexpr off_t flush_size = 4 << 20;
++    for (off_t at = 0, end = offset_in_file(file.end); good && at < end; at += flush_size) {
++        sync_file_range(fd, at, flush_size, SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
++        usleep(5000);
++    }
 +    // The header's copy may have room that was given out since
 +    const u32 next = static_cast<u32>(file.end);
 +    good = good && pwrite(fd, &next, sizeof(next), offset_in_file(Offset(&part.header->next))) == sizeof(next);
@@ -2461,10 +2478,10 @@ index 00000000..7c02ff1d
 +}  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/code_space.h b/src/dynarmic/backend/x64/code_space.h
 new file mode 100644
-index 00000000..74c22bb5
+index 00000000..d28022d8
 --- /dev/null
 +++ b/src/dynarmic/backend/x64/code_space.h
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,118 @@
 +/* This file is part of the dynarmic project.
 + * SPDX-License-Identifier: 0BSD
 + */
@@ -2571,6 +2588,7 @@ index 00000000..74c22bb5
 +        u32 begin, end;
 +        Chunk* current;
 +        bool looked;  // for a chunk that a process left (Begin)
++        u32 full = 0;  // there was no room: requests to refuse before looking again
 +    };
 +
 +    static FaultRecord* Record(const Chunk* chunk, u32 index);

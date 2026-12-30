@@ -492,7 +492,7 @@ uint64_t program_and_processor(uint64_t h) {
 
 // Writes a file of a gigabyte, so not for every few blocks: soon where much is new, else seldom.
 [[noreturn]] void write_translations(uint64_t key, uint64_t kept, pid_t parent) {
-  constexpr int kLook = 30, kSeldom = 300;
+  constexpr int kLook = 30, kSeldom = 600;
   for (int since = 0;; since += kLook) {
     for (int i = 0; i < kLook; ++i) {
       sleep(1);
@@ -500,7 +500,7 @@ uint64_t program_and_processor(uint64_t h) {
     }
     const uint64_t now = A64::Jit::Stats().shared_blocks;
     const uint64_t added = now - kept;
-    if (added < 10000 || (added < now / 20 && since < kSeldom)) continue;
+    if (added < 10000 || (added < now / 5 && since < kSeldom)) continue;
     if (!A64::Jit::SaveShared(g_translations, key)) {
       logf("ikernel: translations not written to %s: errno %d", g_translations, errno);
       _exit(1);
