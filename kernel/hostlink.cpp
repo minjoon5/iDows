@@ -523,12 +523,14 @@ int send_in_place(PanelClient& client, uint32_t sequence) {
   pthread_mutex_unlock(&g_lock);
   const bool sent = write_all(client.fd, &frame, sizeof frame);
   if (sent) {
+    // (not by the time of day: WSL sets that back at times, and no frame would go out until it is
+    // there again)
     timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
+    clock_gettime(CLOCK_MONOTONIC, &until);
     until.tv_sec++;
     pthread_mutex_lock(&g_lock);
     while (!client.gone && client.done != sequence)
-      if (pthread_cond_timedwait(&g_cond, &g_lock, &until) == ETIMEDOUT) break;
+      if (pthread_cond_clockwait(&g_cond, &g_lock, CLOCK_MONOTONIC, &until) == ETIMEDOUT) break;
     pthread_mutex_unlock(&g_lock);
   }
   unlock();
@@ -684,11 +686,11 @@ void* serve_client(void* arg) {
       const uint64_t rem_us = pacer.wait_us(now, cap_fps);
       if (rem_us > 0) {
         struct timespec until;
-        clock_gettime(CLOCK_REALTIME, &until);
+        clock_gettime(CLOCK_MONOTONIC, &until);
         const uint64_t rem_ns = rem_us * 1000ULL;
         until.tv_sec += static_cast<time_t>((until.tv_nsec + rem_ns) / 1000000000ULL);
         until.tv_nsec = static_cast<long>((until.tv_nsec + rem_ns) % 1000000000ULL);
-        pthread_cond_timedwait(&g_cond, &g_lock, &until);
+        pthread_cond_clockwait(&g_cond, &g_lock, CLOCK_MONOTONIC, &until);
         continue;
       }
       scan_cap_fps = cap_fps;
