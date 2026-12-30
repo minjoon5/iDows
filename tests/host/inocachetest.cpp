@@ -636,7 +636,7 @@ int main() {
   // A large Resources directory must not hide the next bundle's executable.
   path::set_root(root3);
   constexpr int32_t kSystem = 0x1000001, kData = 0x1000002, kPreboot = 0x1000003;
-  const char* download = "/Users/darwin/Downloads/Books/note.txt";
+  const char* download = "/Users/kimmi/Downloads/Books/note.txt";
   const char* editor = "/System/Applications/Utilities/Editor.app";
   const char* browser = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Browser.app";
   const char* preboot = "/System/Volumes/Preboot";
@@ -645,14 +645,14 @@ int main() {
   const std::string deep = std::string(preboot) +
       "/Cryptexes/OS/System/Library/Frameworks/Media.framework/Versions/A/Resources/en.lproj/Info.strings";
   const char* extra = "/System/Applications/Extra.app/Contents/Resources/strings.txt";
-  bool mac_ok = mkdir_p(root3_s + "/Users/darwin/Downloads/Books") && touch(root3_s + download) &&
+  bool mac_ok = mkdir_p(root3_s + "/Users/kimmi/Downloads/Books") && touch(root3_s + download) &&
                 mkdir_p(root3_s + editor + "/Contents/MacOS") &&
                 touch(root3_s + editor + "/Contents/MacOS/Editor") &&
                 mkdir_p(root3_s + browser + "/Contents/MacOS") &&
                 touch(root3_s + browser + "/Contents/MacOS/Browser") &&
                 mkdir_p(root3_s + service.substr(0, service.rfind('/'))) && touch(root3_s + service) &&
                 mkdir_p(root3_s + deep.substr(0, deep.rfind('/'))) && touch(root3_s + deep) &&
-                !symlink((root3_s + "/Users/darwin/Downloads").c_str(), (root3_s + preboot + "/link").c_str()) &&
+                !symlink((root3_s + "/Users/kimmi/Downloads").c_str(), (root3_s + preboot + "/link").c_str()) &&
                 mkdir_p(root3_s + "/System/Applications/Extra.app/Contents/Resources") &&
                 touch(root3_s + extra);
   check(mac_ok, "created Mac downloads, app and cryptex fixtures");
@@ -664,7 +664,7 @@ int main() {
     };
     check(!recover(kSystem, download), "Mac home is not an iOS search root");
     darwin::g_macos_ssv = true;
-    save_checks(root3_s + "/Users/darwin/Downloads");
+    save_checks(root3_s + "/Users/kimmi/Downloads");
     check(recover(kSystem, download), "cold Mac Downloads bookmark on the device of /");
     // Its physical identity, the Data volume's own fsid (statfs, ATTR_CMNEXT_REALFSID), names
     // it too, cold and from the cache; a System volume file is not reached that way.
@@ -685,11 +685,11 @@ int main() {
       // A stale shared hint under the device of "/" (another process cached and dropped a
       // second name) leaves this process's own entry reachable by the Data volume's fsid.
       constexpr uint64_t kLibIno = 860001;
-      const char* lib = "/Users/darwin/Library/Containers/a/b/deep-note.txt";
+      const char* lib = "/Users/kimmi/Library/Containers/a/b/deep-note.txt";
       trap::record_inode_path(kSystem, kLibIno, lib);
       pid_t hint = fork();
       if (hint == 0) {
-        trap::note_inode_path(kSystem, kLibIno, "/Users/darwin/Library/gone-second-link");
+        trap::note_inode_path(kSystem, kLibIno, "/Users/kimmi/Library/gone-second-link");
         _exit(0);
       }
       int hint_status = 0;
@@ -705,8 +705,8 @@ int main() {
       // Another process moves the file within ~/Library and records the new name: a lookup by
       // Data's fsid takes that shared entry over this process's own older one.
       constexpr uint64_t kMovedIno = 860101;
-      const char* before = "/Users/darwin/Library/Containers/a/before.txt";
-      const char* after = "/Users/darwin/Library/Containers/b/after.txt";
+      const char* before = "/Users/kimmi/Library/Containers/a/before.txt";
+      const char* after = "/Users/kimmi/Library/Containers/b/after.txt";
       trap::record_inode_path(kSystem, kMovedIno, before);
       pid_t mover = fork();
       if (mover == 0) {
@@ -725,7 +725,7 @@ int main() {
     // Finder walks up to it from the home folder; on Data's own device, object 2 would be
     // /System/Volumes/Data, which has no darwin in it. statfs still names Data (mount_of).
     check(trap::volume_dev((root3_s + "/private/var/folders").c_str()) == kSystem &&
-              trap::volume_dev((root3_s + "/Users/darwin").c_str()) == kSystem &&
+              trap::volume_dev((root3_s + "/Users/kimmi").c_str()) == kSystem &&
               trap::volume_dev((root3_s + "/Users").c_str()) == trap::volume_dev(root3_s.c_str()),
           "the Mac home folder shares the device of /");
     check(trap::volume_dev((root3_s + "/System/Volumes/Data").c_str()) == kData &&
@@ -774,7 +774,7 @@ int main() {
               !trap::find_inode_path(kPreboot, prior.st_ino, out, sizeof out),
           "the Preboot index never returns a replacement under a stale name");
     // Use a fresh empty directory on hosts that support per-directory casefold.
-    const std::string parent = "/Users/darwin/Documents", mount = parent + "/Games";
+    const std::string parent = "/Users/kimmi/Documents", mount = parent + "/Games";
     const std::string folder = root3_s + mount, doc = mount + "/tracked";
     check(mkdir_p(folder), "create casefold fixture");
     int dir = open(folder.c_str(), O_RDONLY | O_DIRECTORY);

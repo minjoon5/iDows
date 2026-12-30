@@ -43,7 +43,7 @@ func readMacPlist(t *testing.T, path string) map[string]any {
 }
 
 func TestEnsureMacAdminGroup(t *testing.T) {
-	t.Run("adds darwin and keeps existing admin members", func(t *testing.T) {
+	t.Run("adds the user and keeps existing admin members", func(t *testing.T) {
 		root := t.TempDir()
 		path := filepath.Join(root, macAdminGroupRel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -61,11 +61,11 @@ func TestEnsureMacAdminGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := readMacPlist(t, path)
-		if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"root", "darwin"}) {
-			t.Fatalf("users = %#v, want [root darwin]", members)
+		if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"root", macDefaultUser}) {
+			t.Fatalf("users = %#v, want root and the user", members)
 		}
 		if guids := macPlistStrings(got["groupmembers"]); !reflect.DeepEqual(guids, []string{"ROOT-GUID", "DAC00501-0000-4000-8000-000000000501"}) {
-			t.Fatalf("groupmembers = %#v, want root GUID and darwin GUID", guids)
+			t.Fatalf("groupmembers = %#v, want root GUID and its GUID", guids)
 		}
 		if _, ok := got["GroupMembership"]; ok {
 			t.Fatalf("unexpected Directory Services attribute GroupMembership in %#v", got)
@@ -80,7 +80,7 @@ func TestEnsureMacAdminGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = readMacPlist(t, path)
-		if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"root", "darwin"}) {
+		if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"root", macDefaultUser}) {
 			t.Fatalf("second call changed users = %#v", members)
 		}
 		if guids := macPlistStrings(got["groupmembers"]); len(guids) != 2 {
@@ -124,11 +124,11 @@ func TestEnsureMacAdminGroup(t *testing.T) {
 			!reflect.DeepEqual(macPlistStrings(got["gid"]), []string{"80"}) {
 			t.Fatalf("created admin group = %#v", got)
 		}
-		if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"darwin"}) {
-			t.Fatalf("users = %#v, want [darwin]", members)
+		if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{macDefaultUser}) {
+			t.Fatalf("users = %#v, want the user", members)
 		}
 		if guids := macPlistStrings(got["groupmembers"]); !reflect.DeepEqual(guids, []string{"DAC00501-0000-4000-8000-000000000501"}) {
-			t.Fatalf("groupmembers = %#v, want darwin GUID", guids)
+			t.Fatalf("groupmembers = %#v, want its GUID", guids)
 		}
 	})
 
@@ -209,11 +209,11 @@ func TestJobCmdAddsAdminGroupToPreparedRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := readMacPlist(t, adminPath)
-	if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"root", "darwin"}) {
-		t.Fatalf("users = %#v, want [root darwin]", members)
+	if members := macPlistStrings(got["users"]); !reflect.DeepEqual(members, []string{"root", macDefaultUser}) {
+		t.Fatalf("users = %#v, want root and the user", members)
 	}
 	if guids := macPlistStrings(got["groupmembers"]); !reflect.DeepEqual(guids, []string{"ROOT-GUID", "DAC00501-0000-4000-8000-000000000501"}) {
-		t.Fatalf("groupmembers = %#v, want root GUID and darwin GUID", guids)
+		t.Fatalf("groupmembers = %#v, want root GUID and its GUID", guids)
 	}
 	if b, err := os.ReadFile(stampPath); err != nil || string(b) != macCachePatchVersion {
 		t.Fatalf("cache-patches.version = %q (%v), want %q", b, err, macCachePatchVersion)

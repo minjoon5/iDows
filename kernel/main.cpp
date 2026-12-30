@@ -298,7 +298,7 @@ int main(int argc, char** argv) {
   // it across all guest fork/exec calls (never derived from guest Mach-O metadata).
   darwin::g_macos_ssv = identity::mac();
   if (fold_volume && !trap::set_casefold_volume(fold_volume)) {
-    logf("ikernel: --casefold-volume requires a casefold directory under /Users/darwin/");
+    logf("ikernel: --casefold-volume requires a casefold directory under /Users/kimmi/");
     return 2;
   }
   // Load or persist the per-installation AppleKeyStore master key outside the canonical guest

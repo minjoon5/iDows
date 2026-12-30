@@ -95,7 +95,7 @@ wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/mac.sh setup
 wsl -d iDows -u idows --cd /home/idows/iDows -e scripts/mac.sh
 ```
 
-The login window says the password: `darwin`. Apple's license allows macOS on computers of Apple's
+The user is `kimmi` and the password `12345`. Apple's license allows macOS on computers of Apple's
 make: whether you may use it here is yours to find out.
 
 If something goes wrong, open an [issue](https://github.com/minjoon5/iDows/issues) with what

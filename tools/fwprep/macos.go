@@ -627,7 +627,7 @@ func copyTreeIfMissing(src, dst string) error {
 // WindowManager writes its plist itself, so the key goes into the one there, at every boot
 // (cfprefsd reads it at login).
 func refreshMacClickToShowDesktop(root string) error {
-	path := filepath.Join(root, "Users/darwin/Library/Preferences/com.apple.WindowManager.plist")
+	path := filepath.Join(root, macHome+"/Library/Preferences/com.apple.WindowManager.plist")
 	const key = "EnableStandardClickToShowDesktop"
 	if raw, err := os.ReadFile(path); err == nil {
 		prefs := map[string]any{}
@@ -1664,9 +1664,10 @@ func removeLegacyMacDesktopBackdrop(root string) error {
 }
 
 const (
-	macDefaultUser       = "darwin"
-	macDefaultPassword   = "darwin"
-	macPasswordHint      = "Password: darwin"
+	macDefaultUser       = "kimmi"
+	macHome              = "Users/" + macDefaultUser
+	macDefaultPassword   = "12345"
+	macPasswordHint      = "Password: " + macDefaultPassword
 	macDarwinGUID        = "DAC00501-0000-4000-8000-000000000501"
 	macAdminGroupGUID    = "DAC00080-0000-4000-8000-000000000080"
 	macLoginHintStamp    = "System/Library/Caches/idows/login-hint.version"
@@ -1731,7 +1732,7 @@ func plistStringSlice(v any) []string {
 // admin, GID 80), preserving existing members, once per root. Local group plists
 // store member names under users and UUIDs under groupmembers; OpenDirectory
 // exposes those as GroupMembership and GroupMembers. The stock %admin sudoers rule
-// then gives darwin sudo with its login password.
+// then gives the user sudo with its login password.
 func ensureMacAdminGroup(root string) error {
 	stampPath := filepath.Join(root, macAdminGroupStamp)
 	if b, err := os.ReadFile(stampPath); err == nil && string(b) == macAdminGroupVersion {
@@ -1868,8 +1869,8 @@ func macUserMatchesPassword(userRec map[string]any, password string) bool {
 }
 
 // applyMacLoginHint sets a visible LoginWindow banner (LoginwindowText) and an
-// OpenDirectory password hint for the seeded "darwin" account once per root. It verifies
-// that darwin's password is still "darwin" before touching either file and stamps
+// OpenDirectory password hint for the seeded account once per root. It verifies
+// that its password is still the default before touching either file and stamps
 // login-hint.version so changing or clearing the banner later is respected.
 func applyMacLoginHint(root string) error {
 	stampPath := filepath.Join(root, macLoginHintStamp)
@@ -1880,17 +1881,17 @@ func applyMacLoginHint(root string) error {
 	oldMask := syscall.Umask(0)
 	defer syscall.Umask(oldMask)
 
-	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist")
+	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist")
 	rawUser, err := os.ReadFile(darwinPlist)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return fmt.Errorf("read darwin.plist: %w", err)
+		return fmt.Errorf("read the user record: %w", err)
 	}
 	var userRec map[string]any
 	if _, err := plist.Unmarshal(rawUser, &userRec); err != nil || userRec == nil {
-		return fmt.Errorf("decode darwin.plist: %w", err)
+		return fmt.Errorf("decode the user record: %w", err)
 	}
 
 	if macUserMatchesPassword(userRec, macDefaultPassword) {
@@ -1953,7 +1954,7 @@ func refreshMacLoginHint(root string) error {
 const (
 	macDefaultWallpaperRelPath = "System/Library/Desktop Pictures/.wallpapers/Sonoma Horizon/Sonoma Horizon.heic"
 	macDefaultWallpaperURL     = "file:///System/Library/Desktop%20Pictures/.wallpapers/Sonoma%20Horizon/Sonoma%20Horizon.heic"
-	macWallpaperStoreRelPath   = "Users/darwin/Library/Application Support/com.apple.wallpaper/Store/Index.plist"
+	macWallpaperStoreRelPath   = macHome + "/Library/Application Support/com.apple.wallpaper/Store/Index.plist"
 	macWallpaperDefaultStamp   = "System/Library/Caches/idows/wallpaper-default.version"
 	macWallpaperDefaultVersion = "1\n"
 )
@@ -2055,7 +2056,7 @@ func marshalMacStaticWallpaperIndex() ([]byte, error) {
 	}, plist.BinaryFormat)
 }
 
-// applyMacDefaultWallpaper seeds darwin's WallpaperAgent store with the built-in static
+// applyMacDefaultWallpaper seeds the user's WallpaperAgent store with the built-in static
 // Sonoma Horizon HEIC image once per root so login avoids software-decoding the default
 // 4K 10-bit HEVC Aerial video (which stalls wallpaper rendering and burns CPU). Any
 // wallpaper already chosen by the user is preserved, and the version stamp guarantees
@@ -2542,10 +2543,10 @@ func ensureMacHomeDirectories(root string) error {
 }
 
 // prepareMacOSData initializes a macOS root extracted from an IPSW so it boots directly to the
-// macOS LoginWindow and Aqua desktop for user "darwin" (password "darwin").
+// macOS LoginWindow and Aqua desktop for user macDefaultUser (password macDefaultPassword).
 func prepareMacOSData(root string) error {
 	// Android app processes inherit umask 0077 from Zygote; clear it while creating guest
-	// directories and files so non-root macOS daemons and user "darwin" can traverse them.
+	// directories and files so non-root macOS daemons and the user can traverse them.
 	oldMask := syscall.Umask(0)
 	defer syscall.Umask(oldMask)
 
@@ -2580,11 +2581,11 @@ func prepareMacOSData(root string) error {
 		"private/var/root/Library/Preferences",
 		"private/var/root/Library/Caches",
 		"private/var/empty/Library/Preferences",
-		"Users/darwin/Desktop",
-		"Users/darwin/Documents",
-		"Users/darwin/Downloads",
-		"Users/darwin/Library/Preferences",
-		"Users/darwin/Library/Caches",
+		macHome + "/Desktop",
+		macHome + "/Documents",
+		macHome + "/Downloads",
+		macHome + "/Library/Preferences",
+		macHome + "/Library/Caches",
 		"Users/Shared",
 		"Library/Keychains",
 		"Library/LaunchAgents",
@@ -2644,14 +2645,14 @@ func prepareMacOSData(root string) error {
 		}
 	}
 
-	// 3. Provision local user "darwin" (UID 501, GID 20, password "darwin").
+	// 3. Provision local user macDefaultUser (UID 501, GID 20, password macDefaultPassword).
 	passwdPath := filepath.Join(root, "private/etc/passwd")
 	passwdBytes, _ := os.ReadFile(passwdPath)
-	if !strings.Contains(string(passwdBytes), "\ndarwin:") && !strings.HasPrefix(string(passwdBytes), "darwin:") {
+	if !strings.Contains(string(passwdBytes), "\n"+macDefaultUser+":") && !strings.HasPrefix(string(passwdBytes), macDefaultUser+":") {
 		if len(passwdBytes) > 0 && passwdBytes[len(passwdBytes)-1] != '\n' {
 			passwdBytes = append(passwdBytes, '\n')
 		}
-		passwdBytes = append(passwdBytes, []byte("darwin:*:501:20:Darwin:/Users/darwin:/bin/zsh\n")...)
+		passwdBytes = append(passwdBytes, []byte(macDefaultUser+":*:501:20:"+macDefaultUser+":/"+macHome+":/bin/zsh\n")...)
 		if err := os.WriteFile(passwdPath, passwdBytes, 0o644); err != nil {
 			return err
 		}
@@ -2666,9 +2667,9 @@ func prepareMacOSData(root string) error {
 		}
 	}
 
-	salt := sha256.Sum256([]byte("idows-macos-darwin-501"))
+	salt := sha256.Sum256([]byte("idows-macos-" + macDefaultUser + "-501"))
 	const iterations = 40000
-	entropy := pbkdf2SHA512([]byte("darwin"), salt[:], iterations, 128)
+	entropy := pbkdf2SHA512([]byte(macDefaultPassword), salt[:], iterations, 128)
 	shadowBytes, err := plist.Marshal(map[string]any{
 		"SALTED-SHA512-PBKDF2": map[string]any{
 			"entropy":    entropy,
@@ -2687,10 +2688,10 @@ func prepareMacOSData(root string) error {
 		"</dict>\n</plist>\n")
 	userRec := map[string]any{
 		"name":                  []string{macDefaultUser},
-		"realname":              []string{"Darwin"},
+		"realname":              []string{macDefaultUser},
 		"uid":                   []string{"501"},
 		"gid":                   []string{"20"},
-		"home":                  []string{"/Users/darwin"},
+		"home":                  []string{"/" + macHome},
 		"shell":                 []string{"/bin/zsh"},
 		"passwd":                []string{"********"},
 		"hint":                  []string{macPasswordHint},
@@ -2702,7 +2703,7 @@ func prepareMacOSData(root string) error {
 		"ShadowHashData":    [][]byte{shadowBytes},
 		"accountPolicyData": [][]byte{accountPolicy},
 	}
-	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist")
+	darwinPlist := filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist")
 	if err := writePlistIfMissing(darwinPlist, userRec); err != nil {
 		return err
 	}
@@ -2716,7 +2717,7 @@ func prepareMacOSData(root string) error {
 
 	// 4. First-login preferences (seeded only when absent so re-running fwprep data preserves
 	// user password, login settings, and Dock customizations), plus repeatable system flags.
-	prefsDir := filepath.Join(root, "Users/darwin/Library/Preferences")
+	prefsDir := filepath.Join(root, macHome+"/Library/Preferences")
 	lw := map[string]any{
 		"SystemVersionStampAsNumber": 453116160,
 		"BuildVersionStampAsNumber":  54595680,
@@ -2804,7 +2805,7 @@ func prepareMacOSData(root string) error {
 		"com.apple.finder.plist": {
 			"NewWindowTarget":       "PfHm",
 			"NewWindowTargetIsHome": true,
-			"NewWindowTargetPath":   "file:///Users/darwin/",
+			"NewWindowTargetPath":   "file:///" + macHome + "/",
 		},
 	} {
 		p := filepath.Join(prefsDir, name)
@@ -2903,9 +2904,9 @@ func repairMacOSData(root string) error {
 		"Library", "Library/Keychains", "Library/LaunchAgents", "Library/LaunchDaemons",
 		"Library/Preferences", "Library/Preferences/FeatureFlags", "Library/Preferences/FeatureFlags/Domain",
 		"Library/Application Support",
-		"Users", "Users/Shared", "Users/darwin", "Users/darwin/Desktop", "Users/darwin/Documents",
-		"Users/darwin/Downloads", "Users/darwin/Library", "Users/darwin/Library/Preferences",
-		"Users/darwin/Library/Caches",
+		"Users", "Users/Shared", macHome, macHome + "/Desktop", macHome + "/Documents",
+		macHome + "/Downloads", macHome + "/Library", macHome + "/Library/Preferences",
+		macHome + "/Library/Caches",
 	} {
 		p := filepath.Join(root, d)
 		if err := os.MkdirAll(p, 0o755); err == nil {
@@ -2943,17 +2944,17 @@ func repairMacOSData(root string) error {
 		"Library/Preferences/FeatureFlags/Domain/MenuBar.plist",
 		"Library/Preferences/FeatureFlags/Domain/IconServices.plist",
 		"Library/Preferences/FeatureFlags/Domain/NeptuneWallpaper.plist",
-		"Users/darwin/Library/Preferences/loginwindow.plist",
-		"Users/darwin/Library/Preferences/com.apple.loginwindow.plist",
-		"Users/darwin/Library/Preferences/com.apple.SetupAssistant.plist",
+		macHome + "/Library/Preferences/loginwindow.plist",
+		macHome + "/Library/Preferences/com.apple.loginwindow.plist",
+		macHome + "/Library/Preferences/com.apple.SetupAssistant.plist",
 	} {
 		_ = os.Chmod(filepath.Join(root, p), 0o644)
 	}
-	_ = os.Chmod(filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/darwin.plist"), 0o600)
+	_ = os.Chmod(filepath.Join(root, "private/var/db/dslocal/nodes/Default/users/"+macDefaultUser+".plist"), 0o600)
 	if err := ensureMacAdminGroup(root); err != nil {
 		return err
 	}
-	_ = os.Chmod(filepath.Join(root, "Users/darwin/Library/Preferences/com.apple.dock.plist"), 0o600)
+	_ = os.Chmod(filepath.Join(root, macHome+"/Library/Preferences/com.apple.dock.plist"), 0o600)
 
 	_ = os.Remove(filepath.Join(root, "Library/LaunchDaemons/com.apple.postfixsetup.plist"))
 

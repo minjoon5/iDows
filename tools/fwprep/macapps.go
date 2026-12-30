@@ -83,7 +83,7 @@ func unpackMacApps(home, name string) error {
 	if err != nil {
 		return err
 	}
-	for _, part := range []string{"Users", "darwin", "Downloads"} {
+	for _, part := range []string{"Users", macDefaultUser, "Downloads"} {
 		next, err := unix.Openat(dir, part, dirFlags, 0)
 		unix.Close(dir)
 		if err != nil {

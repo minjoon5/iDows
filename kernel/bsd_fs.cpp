@@ -1762,7 +1762,7 @@ Sys quarantine_file(uint32_t call, uint64_t arg) {
 bool set_casefold_volume(const char* guest) {
   // Require a canonical directory on the Mac user's writable tree. Don't
   // change host flags, follow links or create directories on a failed boot.
-  constexpr char home[] = "/Users/darwin/";
+  constexpr char home[] = "/Users/kimmi/";
   if (!d::g_macos_ssv || g_fold_len || strncmp(guest, home, sizeof home - 1) ||
       !guest[sizeof home - 1] || strlen(guest) >= sizeof g_fold_mount) return false;
   char hp[path::kMax], canonical[path::kMax];
@@ -2492,7 +2492,7 @@ bool find_inode_path(int32_t fsid, uint64_t ino, char* out, size_t cap, const ch
     }
     // fwprep provisions this home on the Mac. Do not walk ~/Library or
     // /System recursively just to recover a bookmark after a restart.
-    for (const char* r : {"/Users/darwin/Downloads", "/Users/darwin/Documents", "/Users/darwin/Desktop"}) {
+    for (const char* r : {"/Users/kimmi/Downloads", "/Users/kimmi/Documents", "/Users/kimmi/Desktop"}) {
       if (identity_mount(r).fsid != firmlink_alias(fsid)) continue;
       int budget = 1024;
       if (try_root(r, 3, &budget, nullptr, 0)) return true;

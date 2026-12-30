@@ -256,8 +256,8 @@ int main() {
   // chowns is recorded all the same, so it keeps its owner when it moves out of the home.
   char users[512], home[512], doc_in_home[512], shared[512];
   snprintf(users, sizeof users, "%s/Users", dir);
-  snprintf(home, sizeof home, "%s/Users/darwin", dir);
-  snprintf(doc_in_home, sizeof doc_in_home, "%s/Users/darwin/notes.txt", dir);
+  snprintf(home, sizeof home, "%s/Users/kimmi", dir);
+  snprintf(doc_in_home, sizeof doc_in_home, "%s/Users/kimmi/notes.txt", dir);
   snprintf(shared, sizeof shared, "%s/Users/Shared", dir);
   mkdir(users, 0755);
   mkdir(home, 0750);

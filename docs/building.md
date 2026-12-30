@@ -82,7 +82,7 @@ build/host/fwprep ota OTA.aea DEST [DEVICETREE]   # the System volume of a full 
 
 For a Mac download, **Settings → Apps and files → Extract apps from a DMG**
 uses a separate command. Its first argument is the Mac instance directory,
-the parent of `root`. The second is a filename in `root/Users/darwin/Downloads`.
+the parent of `root`. The second is a filename in `root/Users/kimmi/Downloads`.
 
 ```sh
 build/host/fwprep mac-apps MAC_HOME Example.dmg

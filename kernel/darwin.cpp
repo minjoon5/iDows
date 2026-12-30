@@ -623,7 +623,7 @@ uint32_t get_guest_flags(const char* host_path, int fd, bool follow, uint32_t* d
 
 // Without a recorded owner: the user's home is the user's, the rest root:wheel. On iOS that is
 // mobile:mobile (501:501). On a Mac a user's primary group is staff (20): fwprep provisions
-// darwin as 501:20 (its passwd line and dslocal record), and XNU reports /Users/darwin so.
+// kimmi as 501:20 (its passwd line and dslocal record), and XNU reports /Users/kimmi so.
 Owner default_owner(const char* host_path, int fd) {
   constexpr uint32_t kUser = 501, kStaff = 20;
   const Owner user{kUser, g_macos_ssv ? kStaff : kUser};
@@ -727,7 +727,7 @@ int set_owner(const char* host_path, int fd, uint32_t uid, uint32_t gid, bool fo
   if (host_path ? is_read_only_host_path(host_path) : is_read_only_fd(fd)) return EROFS_;
   uint32_t v[2] = {uid, gid};
   // Only a pair apply_guest_mode reports where nothing is recorded may go unrecorded, and on a
-  // Mac only root's. XNU keeps a file's owner across a rename, and darwin's files move out of
+  // Mac only root's. XNU keeps a file's owner across a rename, and the user's files move out of
   // the home (Finder, mv) to where the default is root's: they are recorded, as they were while
   // the home defaulted to 501:501. On iOS mobile's are not: its apps' files stay in its home,
   // and they are most of what is written.

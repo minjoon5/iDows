@@ -106,7 +106,7 @@ func appFixture(t *testing.T, app, link string, damage func([]byte)) []byte {
 func appDownloads(t *testing.T) (string, string) {
 	t.Helper()
 	home := t.TempDir()
-	dir := filepath.Join(home, "root/Users/darwin/Downloads")
+	dir := filepath.Join(home, "root/"+macHome+"/Downloads")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
