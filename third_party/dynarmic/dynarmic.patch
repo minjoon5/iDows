@@ -2047,10 +2047,10 @@ index 716555da..d1ecc577 100644
  }  // namespace Dynarmic::Backend::X64
 diff --git a/src/dynarmic/backend/x64/code_space.cpp b/src/dynarmic/backend/x64/code_space.cpp
 new file mode 100644
-index 00000000..bab89878
+index 00000000..7b2bedf1
 --- /dev/null
 +++ b/src/dynarmic/backend/x64/code_space.cpp
-@@ -0,0 +1,502 @@
+@@ -0,0 +1,505 @@
 +/* This file is part of the dynarmic project.
 + * SPDX-License-Identifier: 0BSD
 + */
@@ -2435,6 +2435,8 @@ index 00000000..bab89878
 +            part.header->further = further_begin;
 +        }
 +    }
++    // (the memory has it now: gigabytes that the system would keep a second time)
++    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
 +    close(fd);
 +    if (!good) {
 +        return false;
@@ -2516,6 +2518,7 @@ index 00000000..bab89878
 +        close(again);
 +    }
 +    good = good && pwrite(fd, &file, sizeof(file), 0) == sizeof(file) && fsync(fd) == 0;
++    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
 +    good = close(fd) == 0 && good;
 +    if (!good) {
 +        unlink(temporary.data());
