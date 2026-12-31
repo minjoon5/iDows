@@ -87,11 +87,16 @@ if ($Mode -eq '/uninstall') {
     }
     if (-not $Test -and -not (Ask '계속할까요?' 'Go on?')) { exit 0 }
     if ($Distro) {
-        $As = if ($Distro -eq $Name) { @('-u', $User) } else { @() }
-        Read-Wsl (@('-d', $Distro) + $As + @('-e', 'sh', '-c',
-            'cd ~/iDows && { scripts/boot.sh stop; [ ! -d work/mac ] || scripts/mac.sh stop; }')) | Out-Null
-        if ($Distro -eq $Name) { Invoke-Wsl @('--unregister', $Name) }
-        else { Invoke-Wsl @('-d', $Distro, '-e', 'sh', '-c', 'rm -rf ~/iDows') }
+        Say '제거하는 중입니다. 몇 분 걸릴 수 있습니다. 5분 넘게 그대로면 이 창을 닫고, PowerShell에서 wsl --shutdown 을 실행한 뒤 다시 제거해 주세요.' `
+            'Removing it. This can take some minutes. After more than five, close this window, run wsl --shutdown in PowerShell, and remove it again.'
+        if ($Distro -eq $Name) {
+            # (nothing in it is kept, so nothing in it has to end in order)
+            Invoke-Wsl @('--terminate', $Name)
+            Invoke-Wsl @('--unregister', $Name)
+        } else {
+            Invoke-Wsl @('-d', $Distro, '-e', 'sh', '-c',
+                'cd ~/iDows && { timeout -k 5 90 scripts/boot.sh stop; [ ! -d work/mac ] || timeout -k 5 90 scripts/mac.sh stop; }; cd && rm -rf ~/iDows')
+        }
         if ($script:Code -ne 0) { Stop-Setup '제거하지 못했습니다. 위의 내용을 확인하고 다시 실행해 주세요.' 'It was not removed (above). Run this again.' }
     }
     Remove-Item -Force -ErrorAction SilentlyContinue $OnDesktop
