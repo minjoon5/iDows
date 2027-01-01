@@ -48,7 +48,7 @@ constexpr UINT_PTR kStatusTimer = 1, kWheelTimer = 2, kSwipeTimer = 3;
 const uint8_t* g_ram;
 uint64_t g_ram_length;
 int g_port;
-HWND g_window, g_view, g_status;
+HWND g_window, g_view;
 std::atomic<uint32_t> g_view_size{0};           // width | height << 16
 std::atomic<uint32_t> g_picture_size{1170 | 2532u << 16};
 std::atomic<uint32_t> g_shown{0}, g_drawn{0};   // frames the window showed, and iOS drew
@@ -630,6 +630,27 @@ bool own_key(WPARAM key, bool down, bool again) {
   return false;
 }
 
+// The title bar, the space beside the picture and the line under it have one backdrop, Mica, as
+// Explorer and Settings have it: the desktop's picture, blurred, while the window is the active one, and one
+// colour while it is not. It shows wherever the window's own pixels are black with no alpha, which is what
+// GDI's black is.
+bool g_backdrop = false;
+constexpr COLORREF kPlain = RGB(17, 17, 17);  // where Windows has none
+void backdrop() {
+  const int mica = 2 /* DWMSBT_MAINWINDOW */;
+  const BOOL on = TRUE;
+  const MARGINS all = {-1, -1, -1, -1};
+  // (before Windows 11 22H2 there is no such setting, but its forerunner, or neither)
+  g_backdrop = (SUCCEEDED(DwmSetWindowAttribute(g_window, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &mica, sizeof mica)) ||
+                SUCCEEDED(DwmSetWindowAttribute(g_window, 1029 /* Windows 11 21H2's */, &on, sizeof on))) &&
+               SUCCEEDED(DwmExtendFrameIntoClientArea(g_window, &all));
+}
+void clear(HDC dc, const RECT& r) {
+  SetDCBrushColor(dc, g_backdrop ? RGB(0, 0, 0) : kPlain);
+  FillRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+}
+
+wchar_t g_status[200] = L"";  // the line of text under the picture
 int status_height() { return MulDiv(26, static_cast<int>(GetDpiForWindow(g_window)), 96); }
 
 // A window of the picture's shape, as high as nine tenths of the desktop where it has the width
@@ -663,20 +684,73 @@ void lay_out() {
     g_view_size = static_cast<uint32_t>(vw) | static_cast<uint32_t>(vh) << 16;
     MoveWindow(g_view, (w - vw) / 2, (h - vh) / 2, vw, vh, TRUE);
   }
-  MoveWindow(g_status, 0, h, w, line, TRUE);
+  InvalidateRect(g_window, nullptr, FALSE);
+}
+
+// What is not the picture's.
+void paint() {
+  PAINTSTRUCT ps;
+  HDC dc = BeginPaint(g_window, &ps);
+  RECT r;
+  GetClientRect(g_window, &r);
+  const int w = r.right, line = status_height(), top = std::max(0L, r.bottom - line);
+  clear(dc, {0, 0, w, top});
+  // GDI's text has no alpha, without which the backdrop would shine through it: drawn white on black, a
+  // pixel's brightness is how much of it is the text's.
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof info.bmiHeader;
+  info.bmiHeader.biWidth = w;
+  info.bmiHeader.biHeight = -line;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  void* bits = nullptr;
+  HDC mem = CreateCompatibleDC(dc);
+  HBITMAP bitmap = w > 0 ? CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+  if (mem && bitmap) {
+    const int dpi = static_cast<int>(GetDpiForWindow(g_window)), margin = line / 3, room = std::max(1, w - 2 * margin);
+    const auto font_of = [&](int height) {
+      return CreateFontW(-height, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Malgun Gothic");
+    };
+    int height = MulDiv(12, dpi, 96);
+    HFONT font = font_of(height);
+    HGDIOBJ old_bitmap = SelectObject(mem, bitmap), old_font = SelectObject(mem, font);
+    // (smaller where the line is wider than the window, as far as it can be read)
+    const int length = static_cast<int>(wcslen(g_status)), least = MulDiv(9, dpi, 96);
+    for (SIZE size; height > least && GetTextExtentPoint32W(mem, g_status, length, &size) && size.cx > room;) {
+      HFONT smaller = font_of(--height);
+      SelectObject(mem, smaller);
+      DeleteObject(font);
+      font = smaller;
+    }
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, RGB(255, 255, 255));
+    RECT at = {margin, 0, w - margin, line};
+    DrawTextW(mem, g_status, -1, &at, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    GdiFlush();
+    uint32_t* pixel = static_cast<uint32_t*>(bits);
+    for (uint32_t* end = pixel + static_cast<size_t>(w) * line; pixel != end; pixel++) {
+      const uint32_t a = *pixel >> 8 & 0xff, back = g_backdrop ? 0 : GetRValue(kPlain);
+      const uint32_t v = (a * 220 + (255 - a) * back) / 255;
+      *pixel = (g_backdrop ? a : 255) << 24 | v << 16 | v << 8 | v;
+    }
+    BitBlt(dc, 0, top, w, line, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old_font);
+    DeleteObject(font);
+    SelectObject(mem, old_bitmap);
+  }
+  if (bitmap) DeleteObject(bitmap);
+  if (mem) DeleteDC(mem);
+  EndPaint(g_window, &ps);
 }
 
 void say_status() {
   static uint64_t before = GetTickCount64();
   static uint32_t shown = 0, drawn = 0;
-  static float best[10] = {};
-  static int turn = 0;
   const uint64_t now = GetTickCount64();
   const float seconds = std::max(0.001f, static_cast<float>(now - before) / 1000.f);
   const uint32_t s = g_shown, d = g_drawn;
   const float here = static_cast<float>(s - shown) / seconds, ios = static_cast<float>(d - drawn) / seconds;
   before = now, shown = s, drawn = d;
-  best[turn++ % 10] = here;
   // A touch that nothing on the screen follows: often one of nothing, else iOS is stuck. The line is
   // what scripts/stalls.py waits for, which then notes what iOS's processes wait for.
   static uint64_t told = 0;
@@ -687,18 +761,22 @@ void say_status() {
     told = asked;
   }
   wchar_t text[200];
-  const wchar_t* off = g_on ? L"" : say(L"  |  화면 꺼짐", L"  |  screen off");
-  const float top = *std::max_element(best, best + 10);
+  const wchar_t* off = g_on ? L"" : say(L" | 화면 꺼짐", L" | Screen off");
   if (!g_linked || !g_pictured)
     wcscpy(text, g_linked ? say(L"첫 화면을 기다리는 중", L"Waiting for the first picture") : say(L"시작하는 중", L"Starting"));
   else if (mac())
-    swprintf(text, 200, say(L"%.0f fps  |  macOS %.0f fps  |  10초 최고 %.0f%ls  |  F11 전체 화면",
-                            L"%.0f fps  |  macOS %.0f fps  |  best of 10 s %.0f%ls  |  F11 Full screen"), here, ios, top, off);
+    swprintf(text, 200, say(L"iDows: %.0fFPS | macOS: %.0fFPS%ls | F11: 전체 화면",
+                            L"iDows: %.0fFPS | macOS: %.0fFPS%ls | F11: Full Screen"), here, ios, off);
   else
-    swprintf(text, 200, say(L"%.0f fps  |  iOS %.0f fps  |  10초 최고 %.0f%ls  |  F1 홈  F2 제어 센터  F3 잠금  F11 전체 화면",
-                            L"%.0f fps  |  iOS %.0f fps  |  best of 10 s %.0f%ls  |  F1 Home  F2 Control Center  F3 Lock  F11 Full screen"),
-             here, ios, top, off);
-  SetWindowTextW(g_status, text);
+    swprintf(text, 200, say(L"iDows: %.0fFPS | iOS: %.0fFPS%ls | F1: 홈 | F2: 제어 센터 | F3: 화면 잠금 | F11: 전체 화면",
+                            L"iDows: %.0fFPS | iOS: %.0fFPS%ls | F1: Home | F2: Control Center | F3: Lock Screen | F11: Full Screen"),
+             here, ios, off);
+  if (!wcscmp(text, g_status)) return;
+  wcscpy(g_status, text);
+  RECT r;
+  GetClientRect(g_window, &r);
+  r.top = std::max(0L, r.bottom - status_height());
+  InvalidateRect(g_window, &r, FALSE);
 }
 
 // A finger as iOS has it, of the mouse's or a touch.
@@ -795,7 +873,13 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   }
   switch (m) {
     case WM_ERASEBKGND: return 1;
-    case WM_PAINT: ValidateRect(w, nullptr); return 0;
+    case WM_PAINT: {
+      PAINTSTRUCT ps;
+      HDC dc = BeginPaint(w, &ps);
+      if (!g_pictured) clear(dc, ps.rcPaint);
+      EndPaint(w, &ps);
+      return 0;
+    }
     case WM_LBUTTONDOWN:
       SetFocus(g_window);
       SetCapture(w);
@@ -899,10 +983,8 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_POINTERCAPTURECHANGED:
       if (mac()) break;
       return SendMessageW(g_view, m, a, b);
-    case WM_CTLCOLORSTATIC:
-      SetTextColor(reinterpret_cast<HDC>(a), RGB(200, 200, 200));
-      SetBkColor(reinterpret_cast<HDC>(a), RGB(17, 17, 17));
-      return static_cast<LRESULT>(GetClassLongPtrW(w, GCLP_HBRBACKGROUND));
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: paint(); return 0;
     case WM_INPUT:
       pad_report(reinterpret_cast<HRAWINPUT>(b));
       if (g_wheel.down && g_wheel.pad && g_pad.down.size() < 2) {
@@ -979,11 +1061,9 @@ void window_main() {
   c.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
   c.hIcon = LoadIconW(self, MAKEINTRESOURCEW(1));  // (windows/iDows.rc)
   c.lpfnWndProc = window_proc;
-  c.hbrBackground = CreateSolidBrush(RGB(17, 17, 17));
   c.lpszClassName = L"iDows";
   RegisterClassExW(&c);
   c.lpfnWndProc = view_proc;
-  c.hbrBackground = nullptr;
   c.lpszClassName = L"iDowsScreen";
   RegisterClassExW(&c);
 
@@ -994,13 +1074,7 @@ void window_main() {
   if (!g_window) return;
   const BOOL dark = TRUE;
   DwmSetWindowAttribute(g_window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
-  // The title bar as Windows blurs it: what is behind shows through while the window is the active one,
-  // one colour while it is not. Before Windows 11 22H2 there is no such setting, but its forerunner, or neither.
-  const int acrylic = 3 /* DWMSBT_TRANSIENTWINDOW */;
-  if (FAILED(DwmSetWindowAttribute(g_window, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &acrylic, sizeof acrylic))) {
-    const BOOL mica = TRUE;
-    DwmSetWindowAttribute(g_window, 1029 /* Windows 11 21H2's */, &mica, sizeof mica);
-  }
+  backdrop();
   // A swipe over the edge of a full screen is iOS's, not Windows' (its notifications, its widgets)
   IPropertyStore* store = nullptr;
   if (SUCCEEDED(SHGetPropertyStoreForWindow(g_window, IID_PPV_ARGS(&store)))) {
@@ -1017,12 +1091,7 @@ void window_main() {
   AppendMenuW(menu, MF_STRING, kKorean, L"한국어");
   AppendMenuW(menu, MF_STRING, kEnglish, L"English");
   g_view = CreateWindowExW(0, L"iDowsScreen", L"", WS_CHILD | WS_VISIBLE, 0, 0, 100, 100, g_window, nullptr, self, nullptr);
-  g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, 0, 10,
-                             10, g_window, nullptr, self, nullptr);
   const UINT dpi = GetDpiForWindow(g_window);
-  HFONT font = CreateFontW(-MulDiv(12, static_cast<int>(dpi), 96), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
-                           CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
-  SendMessageW(g_status, WM_SETFONT, reinterpret_cast<WPARAM>(font), 0);
 
   // No rings or squares of Windows' where a finger or a pen is, and no wait to see whether it stays.
   const BOOL off = FALSE;
