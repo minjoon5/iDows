@@ -88,7 +88,7 @@ jobs:
           int main(int, char** v) { return !strcmp(v[1], "--choose") ? choose_system(!strcmp(v[2], "mac"), v[3]) : run_in_terminal(v[2], v[3], v[4], v[5]); }
           '@ | Set-Content "$w\main.cpp"
           windres -I windows windows/iDows.rc "$w\icon.o"
-          g++ -std=c++20 -O1 -static -I gpu/host "$w\main.cpp" gpu/host/window.cpp "$w\icon.o" -o "$w\q.exe" -lws2_32 -lole32 -loleaut32 -lgdi32 -luser32 -ladvapi32 -lshell32 -luuid -ld3d11 -ldxgi -ld3dcompiler_47 -ldwmapi -lhid -lpropsys
+          g++ -std=c++20 -O1 -static -I gpu/host "$w\main.cpp" gpu/host/window.cpp "$w\icon.o" -o "$w\q.exe" -lws2_32 -lole32 -loleaut32 -lgdi32 -luser32 -ladvapi32 -lshell32 -luuid -ld3d11 -ldxgi -ld3dcompiler_47 -ldwmapi -lhid -lpropsys -limm32
           if ($LASTEXITCODE) { exit 1 }
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, IntPtr b);'
           foreach ($want in 10, 11, 13, 0) {
