@@ -13,6 +13,7 @@
 #include <d3dcompiler.h>
 #include <dwmapi.h>
 #include <dxgi1_4.h>
+#include <imm.h>
 #include <propsys.h>
 #include <shellapi.h>
 extern "C" {  // (MinGW-w64's does not say so itself)
@@ -43,7 +44,7 @@ enum Phase : uint32_t { kDown, kMove, kUp, kCancel };
 constexpr uint32_t kMouseFinger = 1, kWheelFinger[2] = {0, 2}, kFirstTouch = 3;
 constexpr uint32_t kFingers = 5;  // that iOS's screen has (kernel/iokit.cpp)
 bool g_fingers[kFingers];         // which of them are down
-constexpr UINT_PTR kStatusTimer = 1, kWheelTimer = 2, kSwipeTimer = 3;
+constexpr UINT_PTR kStatusTimer = 1, kWheelTimer = 2, kSwipeTimer = 3, kHoldTimer = 4;
 
 const uint8_t* g_ram;
 uint64_t g_ram_length;
@@ -374,6 +375,7 @@ void link_main() {
     }
     if (g_ram) put(tag("IDFS"), 1);
     g_linked = true;
+    PostMessageW(g_window, WM_APP + 2, 0, 0);
     Link link{screen, {}};
     if (link.serve(s)) {
       if (link.last) failures = 0;
@@ -576,7 +578,9 @@ uint32_t usage_of(uint32_t scan) {
   return scan < sizeof plain ? plain[scan] : 0;
 }
 
-bool g_keyboard = false;  // iOS has it. (It puts its own away then: so only once a key is typed.)
+// iOS has it, and its own on the screen is away: from the start, as iOS takes a while to get ready for one
+// that comes, until a finger on the screen asks for its own. The next key then brings it back.
+bool g_keyboard = false;
 std::set<uint32_t> g_keys;
 void key_up(uint32_t usage) { put(tag("IDKK"), 0, 7, usage, 0); }
 void keys_up() {
@@ -596,7 +600,6 @@ void keyboard(bool there) {
     strcpy(r.name, "iDows Keyboard");
   }
   put(&r, sizeof r);
-  if (there) Sleep(150);  // (a key before iOS knows of the keyboard is lost)
 }
 
 void full_screen() {
@@ -852,9 +855,44 @@ class Finger {
   uint64_t since_ = 0;
 };
 
+// The right button, or two fingers' tap on a touchpad: a finger that stays where it is for as long as iOS's
+// menus take to open, however short the click. Held for longer, it then drags.
+struct Hold {
+  static constexpr UINT kTime = 800;
+  Finger finger;
+  bool on = false, pressed = false, ripe = false;
+  void down(At at) {
+    up(kCancel);
+    if (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) return;
+    on = pressed = true;
+    ripe = false;
+    finger.down(kMouseFinger, at);
+    SetTimer(g_view, kHoldTimer, kTime, nullptr);
+  }
+  void move(At at) {
+    if (on && pressed && ripe) finger.move(at);
+  }
+  void release() {
+    pressed = false;
+    if (on && ripe) up(kUp);
+  }
+  void time() {
+    KillTimer(g_view, kHoldTimer);
+    ripe = true;
+    if (on && !pressed) up(kUp);
+  }
+  void up(uint32_t phase) {
+    if (!on) return;
+    KillTimer(g_view, kHoldTimer);
+    on = pressed = false;
+    finger.up(phase);
+  }
+};
+
 LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   static bool down = false;
   static Finger mouse;
+  static Hold hold;
   static std::map<uint32_t, std::pair<uint32_t, Finger>> fingers;  // by a pointer's id, with the number it began as
   POINT p = {GET_X_LPARAM(b), GET_Y_LPARAM(b)};
   if (mac() && (m == WM_CAPTURECHANGED || (m >= WM_MOUSEFIRST && m <= WM_MBUTTONDBLCLK))) {
@@ -882,12 +920,25 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     }
     case WM_LBUTTONDOWN:
       SetFocus(g_window);
+      hold.up(kUp);
       SetCapture(w);
       down = true;
       mouse.down(kMouseFinger, in_view(p));
       return 0;
     case WM_MOUSEMOVE:
       if (down) mouse.move(in_view(p));
+      hold.move(in_view(p));
+      return 0;
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONDBLCLK:
+      SetFocus(g_window);
+      if (down || g_swipe.steps) return 0;
+      SetCapture(w);
+      hold.down(in_view(p));
+      return 0;
+    case WM_RBUTTONUP:
+      hold.release();
+      if (!down && GetCapture() == w) ReleaseCapture();
       return 0;
     case WM_LBUTTONUP:
       if (down) {
@@ -899,6 +950,7 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_CAPTURECHANGED:
       if (down) mouse.up(kCancel);
       down = false;
+      if (hold.pressed) hold.up(kCancel);
       return 0;
     case WM_POINTERDOWN:
     case WM_POINTERUPDATE:
@@ -937,6 +989,7 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_TIMER:
       if (a == kWheelTimer) wheel_on();
       if (a == kSwipeTimer) swipe_on();
+      if (a == kHoldTimer) hold.time();
       return 0;
   }
   return DefWindowProcW(w, m, a, b);
@@ -956,6 +1009,11 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       return 0;
     }
     case WM_APP + 1: DestroyWindow(w); return 0;
+    case WM_APP + 2:  // a new link, which knows of no keyboard
+      g_keys.clear();
+      g_keyboard = false;
+      keyboard(true);
+      return 0;
     case WM_DPICHANGED: {
       const RECT& r = *reinterpret_cast<RECT*>(b);
       SetWindowPos(w, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -1021,7 +1079,10 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       const uint32_t usage = usage_of(static_cast<uint32_t>(b >> 16) & 0x1ff);
       if (!usage || again) return 0;
       if (down) {
-        keyboard(true);
+        if (!g_keyboard) {
+          keyboard(true);
+          if (!mac()) Sleep(150);  // (a key before iOS knows of the keyboard is lost)
+        }
         g_keys.insert(usage);
         put(tag("IDKK"), 0, 7, usage, 1);
       } else if (g_keys.erase(usage)) {
@@ -1091,6 +1152,8 @@ void window_main() {
   AppendMenuW(menu, MF_STRING, kKorean, L"한국어");
   AppendMenuW(menu, MF_STRING, kEnglish, L"English");
   g_view = CreateWindowExW(0, L"iDowsScreen", L"", WS_CHILD | WS_VISIBLE, 0, 0, 100, 100, g_window, nullptr, self, nullptr);
+  // iOS makes Hangul and the like of the keys itself: no input method of Windows' gets ready for them first
+  ImmAssociateContext(g_window, nullptr);
   const UINT dpi = GetDpiForWindow(g_window);
 
   // No rings or squares of Windows' where a finger or a pen is, and no wait to see whether it stays.

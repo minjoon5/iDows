@@ -69,6 +69,7 @@ scripts/boot.sh         # starts iOS, in a window
 | | |
 | --- | --- |
 | Touch | mouse, touch screen or pen, also over the edge of the picture; scroll with the wheel or two fingers on the touchpad |
+| Press and hold | hold, or click with the right button (two fingers on the touchpad) |
 | Home | <kbd>F1</kbd>, or swipe up from the bottom edge |
 | Control Center | <kbd>F2</kbd>, or swipe down from the top right |
 | Side button | <kbd>F3</kbd> |
