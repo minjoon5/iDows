@@ -3,7 +3,7 @@
 // gpu-device.exe: reims-vgpu's graphics device on Windows' Vulkan driver, for a gpu-host in WSL
 // (bridge.h), which starts it.
 //
-//   gpu-device.exe CONTROL REGION RAM PORT [PANEL]
+//   gpu-device.exe CONTROL REGION RAM PORT [PANEL DISTRO USER DIR]
 //
 // The first three are names of files in WSL's shared memory, which are sections under
 // \Sessions\N\BaseNamedObjects\WSL\<the VM>\wslg here (RAM may be "-"); PORT is "hv:N", the VM's
@@ -151,6 +151,7 @@ uint32_t answer(RvgGraphicsDevice* device, const Entry& e) {
 }  // namespace
 
 void end_device() {
+  remove_icon();
   rvg_quiesce_for_exit(2000);
   TerminateProcess(GetCurrentProcess(), 0);
   for (;;) Sleep(INFINITE);
@@ -162,8 +163,8 @@ int main(int argc, char** argv) {
   if (argc == 4 && !strcmp(argv[1], "--choose")) return choose_system(!strcmp(argv[2], "mac"), argv[3]);
   if (argc == 6 && !strcmp(argv[1], "--terminal")) return run_in_terminal(argv[2], argv[3], argv[4], argv[5]);
   setvbuf(stderr, nullptr, _IONBF, 0);
-  if (argc != 5 && argc != 6) {
-    fprintf(stderr, "usage: gpu-device CONTROL REGION RAM PORT [PANEL] (gpu-host starts it)\n");
+  if (argc != 5 && argc != 9) {
+    fprintf(stderr, "usage: gpu-device CONTROL REGION RAM PORT [PANEL DISTRO USER DIR] (gpu-host starts it)\n");
     return 2;
   }
   std::wstring vm;
@@ -214,7 +215,7 @@ int main(int argc, char** argv) {
   g->region_length = size;
   g->state.store(device ? 1 : 2, std::memory_order_release);
   if (!device) return 1;
-  if (argc == 6) show_window(ram, g->ram_length, atoi(argv[5]));
+  if (argc == 9) show_window(ram, g->ram_length, atoi(argv[5]), {argv[6], argv[7], argv[8]});
 
   uint32_t at = 0;
   auto ready = [&] { return g->posted.load(std::memory_order_acquire) != at; };

@@ -180,8 +180,8 @@ if ($Mode -eq '/shortcuts') {
     }
     if (-not $Test -and $has -notmatch 'mac') {
         if ($free -ge $needed) {
-            Say 'macOS도 설치할 수 있습니다(실험 기능). 14 GB를 더 내려받고 디스크를 30 GB 더 씁니다. Apple의 사용권은 macOS를 Apple 컴퓨터에서만 쓰도록 하므로, 써도 되는지는 직접 판단하셔야 합니다.' `
-                'macOS can be installed too, as an experiment: 14 GB more to download, and 30 GB more of disk. Apple''s license allows macOS on computers of Apple''s make: whether you may use it here is yours to find out.'
+            Say 'macOS도 설치할 수 있습니다. 14 GB를 더 내려받고 디스크를 30 GB 더 씁니다. Apple의 사용권은 macOS를 Apple 컴퓨터에서만 쓰도록 하므로, 써도 되는지는 직접 판단하셔야 합니다.' `
+                'macOS can be installed too: 14 GB more to download, and 30 GB more of disk. Apple''s license allows macOS on computers of Apple''s make: whether you may use it here is yours to find out.'
             $Mac = Ask 'macOS도 설치할까요?' 'Install macOS too?'
             if ($Mac) { $Steps = 5 }
         } else {

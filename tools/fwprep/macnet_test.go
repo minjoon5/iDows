@@ -70,7 +70,7 @@ var testV4 = []byte{
 
 func TestSyncMacEthernet(t *testing.T) {
 	root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, testV4)
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	s := readServices(t, path)
@@ -95,7 +95,7 @@ func TestSyncMacEthernet(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(root), "network-v4"), next, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := readServices(t, path)["S1"].(map[string]any)["IPv4"].(map[string]any)["Addresses"]; !reflect.DeepEqual(got, []any{"192.168.1.42"}) {
@@ -106,7 +106,7 @@ func TestSyncMacEthernet(t *testing.T) {
 func TestSyncMacEthernetKeepsUserManual(t *testing.T) {
 	mine := map[string]any{"ConfigMethod": "Manual", "Addresses": []any{"10.1.2.3"}}
 	root, path := macNetFixture(t, mine, testV4)
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := readServices(t, path)["S1"].(map[string]any)["IPv4"]; !reflect.DeepEqual(got, mine) {
@@ -118,7 +118,7 @@ func TestSyncMacEthernetRejectsPartialRecord(t *testing.T) {
 	v4 := append(append([]byte{}, testV4...), 1)
 	root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, v4)
 	before, _ := os.ReadFile(path)
-	if err := syncMacEthernet(root); err == nil {
+	if err := syncMacEthernet(root, ""); err == nil {
 		t.Fatal("partial network-v4 record accepted")
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
@@ -129,7 +129,7 @@ func TestSyncMacEthernetRejectsPartialRecord(t *testing.T) {
 func TestSyncMacEthernetOffline(t *testing.T) {
 	root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, nil)
 	before, _ := os.ReadFile(path)
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
@@ -161,7 +161,7 @@ func TestSyncMacEthernetPrivateDNSClearsAutoDNS(t *testing.T) {
 	}
 
 	// Boot 1: ordinary DNS servers are installed and tracked.
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	dns := readServices(t, path)["S1"].(map[string]any)["DNS"].(map[string]any)
@@ -176,7 +176,7 @@ func TestSyncMacEthernetPrivateDNSClearsAutoDNS(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(root), "network-dns"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	dns = readServices(t, path)["S1"].(map[string]any)["DNS"].(map[string]any)
@@ -214,7 +214,7 @@ func TestSyncMacEthernetPreservesCustomDNSOnDHCP(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	en0 := readServices(t, path)["S1"].(map[string]any)
@@ -233,7 +233,7 @@ func TestSyncMacEthernetPreservesCustomDNSOnDHCP(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(root), "network-dns"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := readServices(t, path)["S1"].(map[string]any)["DNS"].(map[string]any)["ServerAddresses"]; !reflect.DeepEqual(got, custom) {
@@ -243,7 +243,7 @@ func TestSyncMacEthernetPreservesCustomDNSOnDHCP(t *testing.T) {
 
 func TestSyncMacEthernetPreservesUserEditedDNS(t *testing.T) {
 	root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, testV4)
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -271,7 +271,7 @@ func TestSyncMacEthernetPreservesUserEditedDNS(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(root), "network-dns"), []byte("10.0.0.1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	dns := readServices(t, path)["S1"].(map[string]any)["DNS"].(map[string]any)
@@ -286,7 +286,7 @@ func TestSyncMacEthernetPreservesUserEditedDNS(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(root), "network-dns"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := readServices(t, path)["S1"].(map[string]any)["DNS"].(map[string]any)["ServerAddresses"]; !reflect.DeepEqual(got, edited) {
@@ -331,7 +331,7 @@ func TestSyncMacEthernetSkipsUnconfiguredIPv4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syncMacEthernet(root); err != nil {
+	if err := syncMacEthernet(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.ReadFile(path)
@@ -350,7 +350,7 @@ func TestSyncMacEthernetSelectsActiveSource(t *testing.T) {
 		192, 168, 1, 105, 255, 255, 255, 0, 192, 168, 1, 1, 0, 0, 0, 1,
 	}
 	root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, multiV4)
-	if err := syncMacEthernetWithSource(root, func() net.IP { return net.IPv4(192, 168, 1, 105) }); err != nil {
+	if err := syncMacEthernetWithSource(root, "", func() net.IP { return net.IPv4(192, 168, 1, 105) }); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{
@@ -365,7 +365,7 @@ func TestSyncMacEthernetSelectsActiveSource(t *testing.T) {
 	}
 
 	// If the outbound probe does not match any record, fall back to the first default-marked record.
-	if err := syncMacEthernetWithSource(root, func() net.IP { return nil }); err != nil {
+	if err := syncMacEthernetWithSource(root, "", func() net.IP { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	wantFallback := map[string]any{
@@ -406,7 +406,7 @@ func TestReadMacIPv4PublishedFlags(t *testing.T) {
 			if (got != nil) != tc.wantDefault {
 				t.Fatalf("route flags %#x: accepted=%t, want=%t", tc.flags, got != nil, tc.wantDefault)
 			}
-			if err := syncMacEthernetWithSource(root, nil); err != nil {
+			if err := syncMacEthernetWithSource(root, "", nil); err != nil {
 				t.Fatal(err)
 			}
 			if !tc.wantDefault {
@@ -431,5 +431,78 @@ func TestReadMacIPv4SkipsMetadataOnlyBeforeDefault(t *testing.T) {
 	}
 	if got == nil || !got.addr.Equal(net.IPv4(192, 168, 1, 105)) {
 		t.Fatalf("metadata-only candidate displaced the published default: %#v", got)
+	}
+}
+
+// en0's service follows the kind of interface ikernel shows, also without a network, and a name
+// the user gave it stays.
+func TestSyncMacInterfaceKind(t *testing.T) {
+	root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, nil)
+	en0 := func() (svc, iface map[string]any) {
+		svc = readServices(t, path)["S1"].(map[string]any)
+		return svc, svc["Interface"].(map[string]any)
+	}
+	rename := func(name string) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := map[string]any{}
+		if _, err := plist.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["NetworkServices"].(map[string]any)["S1"].(map[string]any)["UserDefinedName"] = name
+		if raw, err = plist.Marshal(doc, plist.XMLFormat); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ name, wifi, hardware, want string }{
+		{"Ethernet", "yes", "AirPort", "Wi-Fi"},
+		{"Wi-Fi", "", "AirPort", "Wi-Fi"},
+		{"Wi-Fi", "no", "Ethernet", "Ethernet"},
+		{"Home", "yes", "AirPort", "Home"},
+	} {
+		rename(c.name)
+		if err := syncMacEthernet(root, c.wifi); err != nil {
+			t.Fatal(err)
+		}
+		svc, iface := en0()
+		if iface["Hardware"] != c.hardware || svc["UserDefinedName"] != c.want {
+			t.Errorf("%+v: hardware %v, name %v", c, iface["Hardware"], svc["UserDefinedName"])
+		}
+		if svc["IPv4"].(map[string]any)["ConfigMethod"] != "DHCP" {
+			t.Errorf("%+v: the address changed without a network: %v", c, svc["IPv4"])
+		}
+	}
+	if s2 := readServices(t, path)["S2"].(map[string]any)["Interface"].(map[string]any); s2["Hardware"] != nil {
+		t.Errorf("en1 changed: %v", s2)
+	}
+}
+
+// Without a list of the host's, the name server in the root is the one asked, where there is one.
+func TestSyncMacDNSWithoutHostList(t *testing.T) {
+	for _, server := range []bool{true, false} {
+		root, path := macNetFixture(t, map[string]any{"ConfigMethod": "DHCP"}, testV4)
+		if err := os.Remove(filepath.Join(filepath.Dir(root), "network-dns")); err != nil {
+			t.Fatal(err)
+		}
+		if server {
+			if err := os.MkdirAll(filepath.Join(root, "usr/libexec"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "usr/libexec/idows-dns"), nil, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := syncMacEthernet(root, ""); err != nil {
+			t.Fatal(err)
+		}
+		dns, _ := readServices(t, path)["S1"].(map[string]any)["DNS"].(map[string]any)
+		if got := reflect.DeepEqual(dns["ServerAddresses"], []any{"127.0.0.1"}); got != server {
+			t.Errorf("server in the root %v: DNS %v", server, dns)
+		}
 	}
 }

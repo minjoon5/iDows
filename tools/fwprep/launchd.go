@@ -1114,8 +1114,12 @@ func jobCmd(args []string) (result error) {
 	packages := fl.Bool("packages", false, "register the launch daemons of the rootless bootstrap's packages")
 	islandFill := fl.String("island-fill", "", "yes or no: draw the idle Dynamic Island pill in SpringBoard; empty: leave it")
 	lockscreen := fl.String("lockscreen", "", "yes or no: keep the phone's lock screen; empty: leave it")
+	wifi := fl.String("mac-wifi", "", "yes or no: macOS's en0 is Wi-Fi, or a cable; empty: leave it")
 	fl.Parse(args)
 	if *root == "" || fl.NArg() != 0 {
+		usage()
+	}
+	if *wifi != "" && *wifi != "yes" && *wifi != "no" {
 		usage()
 	}
 	if *islandFill != "" && *islandFill != "yes" && *islandFill != "no" {
@@ -1180,8 +1184,8 @@ func jobCmd(args []string) (result error) {
 			fmt.Fprintf(os.Stderr, "fwprep: cannot enable macOS Apps: %v\n", err)
 		}
 		// Like Wi-Fi on iOS: a damaged preferences file must not stop the boot.
-		if err := syncMacEthernet(*root); err != nil {
-			fmt.Fprintf(os.Stderr, "fwprep: cannot set macOS's Ethernet address: %v\n", err)
+		if err := syncMacEthernet(*root, *wifi); err != nil {
+			fmt.Fprintf(os.Stderr, "fwprep: cannot set macOS's network: %v\n", err)
 		}
 		if err := refreshMacClickToShowDesktop(*root); err != nil {
 			fmt.Fprintf(os.Stderr, "fwprep: cannot turn off click to show the desktop: %v\n", err)

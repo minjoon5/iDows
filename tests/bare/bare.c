@@ -419,6 +419,88 @@ static void instructions(void) {
   check(t0 <= c0 && c0 <= t1 && t1 - t0 < 24000000, "the counter is mach_absolute_time");
 }
 
+// ---- the cache's memmove, memset and bzero (platform.S), which ikernel does itself ----
+
+enum { kMove, kSet, kZero, kPattern };
+static u64 g_ran;  // 0x77: platform.S's own code ran
+static u64 platform(int which, u64 a, u64 b, u64 n) {
+  register u64 x0 asm("x0") = a, x1 asm("x1") = b, x2 asm("x2") = n, x9 asm("x9") = 0;
+  register u64 x10 asm("x10") = 0x180004000 + (u64)which * 256;
+  asm volatile("blr x10" : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x9), "+r"(x10) :: "x3", "x4", "x7", "x30", "memory", "cc");
+  g_ran = x9;
+  return x0;
+}
+
+static void platform_functions(void) {
+  static const u64 sizes[] = {0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 47, 63, 64, 65, 100, 127, 128, 129,
+                              200, 255, 256, 257, 258, 300, 383, 384, 385, 511, 1000, 4095, 4096, 4097, 9000};
+  static const long apart[] = {0, 1, -1, 7, -7, 16, -16, 31, -33, 64, -64, 100, -129, 300, -300, 4000, -4096, 12288};
+  enum { kRoom = 0xc000, kAt = 0x5000 };
+  char *is = map(kRoom, 3), *want = map(kRoom, 3);
+  int bad = 0, ours = 0;
+  for (unsigned s = 0; s < sizeof sizes / sizeof *sizes; ++s) {
+    const u64 n = sizes[s];
+    for (unsigned d = 0; d < sizeof apart / sizeof *apart; ++d)
+      for (u64 off = 0; off < 64; off += 21) {
+        const u64 src = kAt + off, dst = src + (u64)apart[d];
+        for (u64 i = src - 64; i < src + n + 64; ++i) is[i] = want[i] = (char)(i * 7 + (i >> 8) + d);
+        for (u64 i = dst - 64; i < dst + n + 64; ++i) want[i] = is[i] = (char)(i * 7 + (i >> 8) + d);
+        for (u64 i = 0; i < n; ++i) want[dst + i] = is[src + i];
+        const u64 to = (u64)is + dst + (d & 1 ? 0xab00000000000000 : 0);
+        bad += platform(kMove, to, (u64)is + src, n) != to;
+        ours += g_ran != 0;
+        for (u64 i = dst - 64; i < dst + n + 64; ++i) bad += is[i] != want[i];
+      }
+    for (int which = kSet; which <= kZero; ++which)
+      for (u64 off = 0; off < 64; off += 7) {
+        const u64 at = (u64)is + 0x1000 + off;
+        for (u64 i = 0; i < n + 128; ++i) is[0x1000 + off - 64 + i] = 0x11;
+        const u64 x0 = platform(which, at, which == kSet ? 0xffffff9c : n, n);
+        bad += which == kSet && x0 != at;
+        ours += g_ran != 0;
+        for (u64 i = 0; i < n + 128; ++i)
+          bad += is[0x1000 + off - 64 + i] != (i < 64 || i >= n + 64 ? 0x11 : which == kSet ? (char)0x9c : 0);
+      }
+  }
+  same((u64)bad, 0, "memmove, memset and bzero of every size, overlap and alignment");
+  same((u64)ours, 0, "  done by ikernel");
+  platform(kPattern, 0, 0, 0);
+  same(g_ran, 0x77, "  and not a function whose name begins as theirs");
+
+  // The last byte is on a page that cannot be written, or read: the guest's own code meets it.
+  on(10, fault, 0);
+  on(11, fault, 0);
+  for (int overlap = 0; overlap < 2; ++overlap) {
+    for (u64 i = 0; i < 0x8000; ++i) is[i] = want[i] = (char)(i * 5 + (i >> 7));
+    C3(kMprotect, is + 0x4000, 0x4000, 1);
+    const u64 n = 5000, dst = 0x4001 - n, src = overlap ? dst - 300 : 0x4100;
+    for (u64 i = 0; i < n - 1; ++i) want[dst + i] = is[src + i];
+    if (src >= 0x4000) C3(kMprotect, is + 0x8000, 0x4000, 1);
+    atomic_store(&g_signals, 0);
+    g_info.signo = 0;
+    platform(kMove, (u64)is + dst, (u64)is + src, n);
+    check(g_ran == 0x77 && g_info.signo && g_info.addr == (u64)is + 0x4000 && g_pc > 0x180004000 && g_pc < 0x180004100,
+          overlap ? "memmove of overlapping bytes to a page that cannot be written" : "memmove to a page that cannot be written");
+    bad = 0;
+    for (u64 i = 0; i < 0x8000; ++i) bad += is[i] != want[i];
+    same((u64)bad, 0, "  leaves what the guest's own code does");
+    C3(kMprotect, is + 0x4000, 0x8000, 3);
+  }
+  g_info.signo = 0;
+  C3(kMprotect, is + 0x4000, 0x4000, 0);
+  platform(kSet, (u64)is + 0x4001 - 200, 3, 200);
+  check(g_ran == 0x77 && g_info.signo && g_info.addr == (u64)is + 0x4000 && is[0x3fff] == 3, "memset to a page that is not there to write");
+  C3(kMprotect, is + 0x4000, 0x4000, 3);
+
+  // (kept for a person to read: nanoseconds a call)
+  static const u64 timed[] = {16, 64, 256, 1024, 16384};
+  for (unsigned s = 0; s < sizeof timed / sizeof *timed; ++s) {
+    const u64 t0 = now();
+    for (int i = 0; i < 100000; ++i) platform(kMove, (u64)want, (u64)is, timed[s]);
+    say("      memmove of 0x"); number(timed[s]); say(" bytes, 100000 times, ticks 0x"); number(now() - t0); say("\n");
+  }
+}
+
 int main(u64* sp) {
   int argc = (int)sp[1];
   char** argv = (char**)&sp[2];
@@ -434,6 +516,7 @@ int main(u64* sp) {
   signals();
   threads();
   code();
+  platform_functions();
   if (C0(kFork).v1) {
     char* args[] = {"/bin/bare", "again", 0};
     char* env[] = {0};

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# macOS 27.2.1 in place of iOS, as an experiment: beside iOS, in work/mac, and one of the two at a time.
+# macOS 27.2.1 in place of iOS: beside iOS, in work/mac, and one of the two at a time.
 #   scripts/mac.sh setup            downloads and unpacks it (14 GB to download, 48 GB of disk while it does)
 #   scripts/mac.sh [options]        boots it (scripts/boot.sh's, of ikernel)
 #   scripts/mac.sh stop | status | watch

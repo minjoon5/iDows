@@ -13,6 +13,7 @@
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -208,7 +209,13 @@ inline RvgStatus start(const RvgGraphicsDeviceConfig* config, RvgGraphicsDevice*
     return RVG_ERR_HOST_RESOURCES;
   }
   std::vector<std::string> args = {program, f.control.name, f.region.name, f.ram.fd >= 0 ? f.ram.name : "-", port};
-  if (const char* panel = getenv("IDOWS_WINDOW")) args.push_back(panel);  // the panel link's port
+  if (const char* panel = getenv("IDOWS_WINDOW")) {  // the panel link's port, and where iDows is (Home in window.h)
+    const char* distro = getenv("WSL_DISTRO_NAME");
+    const passwd* user = getpwuid(getuid());
+    char dir[4096];
+    const bool known = distro && user && getcwd(dir, sizeof dir);
+    args.insert(args.end(), {panel, known ? distro : "", known ? user->pw_name : "", known ? dir : ""});
+  }
   std::vector<char*> argv;  // (nothing is allocated between the fork and the exec)
   for (auto& a : args) argv.push_back(a.data());
   argv.push_back(nullptr);

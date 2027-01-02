@@ -281,6 +281,11 @@ extern "C" int idows_guest_cas128(void* addr, void* expected, const void* desire
 // Return 0 on success, -1 on SIGSEGV/SIGBUS.
 extern "C" int idows_guest_load_acq(const void* addr, uint64_t* out, unsigned size);
 extern "C" int idows_guest_store_rel(void* addr, uint64_t val, unsigned size);
+// memmove and memset of guest memory, of at least a byte (0, or -1 on a fault, with some of it done),
+// and whether a byte can be written. kernel/routines.cpp uses them.
+extern "C" int idows_guest_move(void* dst, const void* src, size_t n);
+extern "C" int idows_guest_fill(void* dst, int byte, size_t n);
+extern "C" int idows_guest_writable(void* p);
 extern "C" char idows_guest_word_fault_lo[];
 extern "C" char idows_guest_word_fault_hi[];
 extern "C" char idows_guest_word_recover[];

@@ -40,7 +40,7 @@ index b234cd26..a01dc3a2 100644
      target_sources(dynarmic PRIVATE backend/exception_handler_generic.cpp)
  endif()
 diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
-index cec78138..6c55aa79 100644
+index cec78138..7bf37d04 100644
 --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
 +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
 @@ -5,6 +5,10 @@
@@ -248,7 +248,7 @@ index cec78138..6c55aa79 100644
      }
  }
  
-@@ -476,6 +550,29 @@ void A64EmitX64::EmitA64SetPC(A64EmitContext& ctx, IR::Inst* inst) {
+@@ -476,6 +550,48 @@ void A64EmitX64::EmitA64SetPC(A64EmitContext& ctx, IR::Inst* inst) {
      }
  }
  
@@ -275,10 +275,29 @@ index cec78138..6c55aa79 100644
 +    code.SwitchMxcsrOnEntry();
 +}
 +
++// The first of its block, so that no register of the guest's is anywhere but in the state
++void A64EmitX64::EmitA64Routine(A64EmitContext& ctx, IR::Inst* inst) {
++    ctx.reg_alloc.HostCall(nullptr);
++    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
++    Xbyak::Label guests_own;
++    code.lea(code.ABI_PARAM1, ptr[r15 + offsetof(A64JitState, reg)]);
++    code.CallFunction(reinterpret_cast<A64::Routine>(args[0].GetImmediateU64()));
++    code.test(code.al, code.al);
++    code.jz(guests_own, code.T_NEAR);
++    code.mov(rax, qword[r15 + offsetof(A64JitState, reg) + 30 * sizeof(u64)]);
++    code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
++    if (conf.HasOptimization(OptimizationFlag::ReturnStackBuffer)) {
++        code.jmp(terminal_handler_pop_rsb_hint);
++    } else {
++        code.ReturnFromRunCode();
++    }
++    code.L(guests_own);
++}
++
  void A64EmitX64::EmitA64CallSupervisor(A64EmitContext& ctx, IR::Inst* inst) {
      ctx.reg_alloc.HostCall(nullptr);
      auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-@@ -558,23 +655,15 @@ void A64EmitX64::EmitA64GetDCZID(A64EmitContext& ctx, IR::Inst* inst) {
+@@ -558,23 +674,15 @@ void A64EmitX64::EmitA64GetDCZID(A64EmitContext& ctx, IR::Inst* inst) {
  
  void A64EmitX64::EmitA64GetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
      const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr();
@@ -306,7 +325,7 @@ index cec78138..6c55aa79 100644
      ctx.reg_alloc.DefineValue(inst, result);
  }
  
-@@ -582,10 +671,8 @@ void A64EmitX64::EmitA64SetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
+@@ -582,10 +690,8 @@ void A64EmitX64::EmitA64SetTPIDR(A64EmitContext& ctx, IR::Inst* inst) {
      auto args = ctx.reg_alloc.GetArgumentInfo(inst);
      const Xbyak::Reg64 value = ctx.reg_alloc.UseGpr(args[0]);
      const Xbyak::Reg64 addr = ctx.reg_alloc.ScratchGpr();
@@ -319,7 +338,7 @@ index cec78138..6c55aa79 100644
  }
  
  std::string A64EmitX64::LocationDescriptorToFriendlyName(const IR::LocationDescriptor& ir_descriptor) const {
-@@ -617,25 +704,9 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlock terminal, IR::LocationDesc
+@@ -617,25 +723,9 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlock terminal, IR::LocationDesc
          return;
      }
  
@@ -348,7 +367,7 @@ index cec78138..6c55aa79 100644
  
      code.mov(rax, A64::LocationDescriptor{terminal.next}.PC());
      code.mov(qword[r15 + offsetof(A64JitState, pc)], rax);
-@@ -650,12 +721,7 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlockFast terminal, IR::Location
+@@ -650,12 +740,7 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::LinkBlockFast terminal, IR::Location
          return;
      }
  
@@ -362,7 +381,7 @@ index cec78138..6c55aa79 100644
  }
  
  void A64EmitX64::EmitTerminalImpl(IR::Term::PopRSBHint, IR::LocationDescriptor, bool is_single_step) {
-@@ -706,58 +772,8 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDesc
+@@ -706,58 +791,8 @@ void A64EmitX64::EmitTerminalImpl(IR::Term::CheckHalt terminal, IR::LocationDesc
      EmitTerminal(terminal.else_, initial_location, is_single_step);
  }
  
@@ -3359,7 +3378,7 @@ index c99980d6..3021c64f 100644
      case 8:
          code.mov(code.byte[addr], Xbyak::Reg64{value_idx}.cvt8());
 diff --git a/src/dynarmic/frontend/A64/a64_ir_emitter.cpp b/src/dynarmic/frontend/A64/a64_ir_emitter.cpp
-index 3f5a70bd..0aecfda7 100644
+index 3f5a70bd..cc563bf5 100644
 --- a/src/dynarmic/frontend/A64/a64_ir_emitter.cpp
 +++ b/src/dynarmic/frontend/A64/a64_ir_emitter.cpp
 @@ -3,6 +3,8 @@
@@ -3381,10 +3400,14 @@ index 3f5a70bd..0aecfda7 100644
  }
  
  void IREmitter::SetNZCV(const IR::NZCV& nzcv) {
-@@ -122,6 +125,21 @@ IR::U128 IREmitter::ReadMemory128(const IR::U64& vaddr, IR::AccType acc_type) {
+@@ -122,6 +125,25 @@ IR::U128 IREmitter::ReadMemory128(const IR::U64& vaddr, IR::AccType acc_type) {
      return Inst<IR::U128>(Opcode::A64ReadMemory128, ImmCurrentLocationDescriptor(), vaddr, IR::Value{acc_type});
  }
  
++void IREmitter::Routine(u64 function) {
++    Inst(Opcode::A64Routine, Imm64(function));
++}
++
 +void IREmitter::Emulate(u64 function, u64 context, u32 instruction) {
 +    Inst(Opcode::A64Emulate, Imm64(function), Imm64(context), Imm32(instruction));
 +}
@@ -3404,7 +3427,7 @@ index 3f5a70bd..0aecfda7 100644
      return Inst<IR::U8>(Opcode::A64ExclusiveReadMemory8, ImmCurrentLocationDescriptor(), vaddr, IR::Value{acc_type});
  }
 diff --git a/src/dynarmic/frontend/A64/a64_ir_emitter.h b/src/dynarmic/frontend/A64/a64_ir_emitter.h
-index 7fc8bea7..268f688a 100644
+index 7fc8bea7..d3a6e589 100644
 --- a/src/dynarmic/frontend/A64/a64_ir_emitter.h
 +++ b/src/dynarmic/frontend/A64/a64_ir_emitter.h
 @@ -12,6 +12,7 @@
@@ -3415,10 +3438,11 @@ index 7fc8bea7..268f688a 100644
  #include "dynarmic/ir/ir_emitter.h"
  #include "dynarmic/ir/value.h"
  
-@@ -86,6 +87,10 @@ public:
+@@ -86,6 +87,11 @@ public:
      IR::U32 GetFPCR();
      IR::U32 GetFPSR();
      void SetW(Reg dest_reg, const IR::U32& value);
++    void Routine(u64 function);
 +    void Emulate(u64 function, u64 context, u32 instruction);
 +    IR::U64 AtomicRmw(const IR::U64& vaddr, const IR::U64& operand, IR::AtomicOp op, size_t esize);
 +    IR::U64 AtomicCas(const IR::U64& vaddr, const IR::U64& expected, const IR::U64& desired, size_t esize);
@@ -3427,10 +3451,10 @@ index 7fc8bea7..268f688a 100644
      void SetS(Vec dest_vec, const IR::U128& value);
      void SetD(Vec dest_vec, const IR::U128& value);
 diff --git a/src/dynarmic/frontend/A64/translate/a64_translate.cpp b/src/dynarmic/frontend/A64/translate/a64_translate.cpp
-index 05996aeb..4f71e54b 100644
+index 05996aeb..b16cb9bf 100644
 --- a/src/dynarmic/frontend/A64/translate/a64_translate.cpp
 +++ b/src/dynarmic/frontend/A64/translate/a64_translate.cpp
-@@ -13,6 +13,8 @@
+@@ -13,18 +13,32 @@
  
  namespace Dynarmic::A64 {
  
@@ -3439,7 +3463,17 @@ index 05996aeb..4f71e54b 100644
  IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory_read_code, TranslationOptions options) {
      const bool single_step = descriptor.SingleStepping();
  
-@@ -24,7 +26,13 @@ IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory
+     IR::Block block{descriptor};
+     TranslatorVisitor visitor{block, descriptor, std::move(options)};
+ 
++    if (visitor.options.callbacks && !single_step) {
++        if (const auto routine = visitor.options.callbacks->RoutineAt(descriptor.PC())) {
++            visitor.ir.Routine(reinterpret_cast<u64>(routine));
++        }
++    }
++
+     bool should_continue = true;
+     do {
          const u64 pc = visitor.ir.current_location->PC();
  
          if (const auto instruction = memory_read_code(pc)) {
@@ -3454,7 +3488,7 @@ index 05996aeb..4f71e54b 100644
                  should_continue = decoder->get().call(visitor, *instruction);
              } else {
                  should_continue = visitor.InterpretThisInstruction();
-@@ -35,6 +43,13 @@ IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory
+@@ -35,6 +49,13 @@ IR::Block Translate(LocationDescriptor descriptor, MemoryReadCodeFuncType memory
  
          visitor.ir.current_location = visitor.ir.current_location->AdvancePC(4);
          block.CycleCount()++;
@@ -3760,10 +3794,10 @@ index a150da84..942996cc 100644
  private:
      struct Impl;
 diff --git a/src/dynarmic/interface/A64/config.h b/src/dynarmic/interface/A64/config.h
-index c8ed623e..21c4740e 100644
+index c8ed623e..cd8cbcba 100644
 --- a/src/dynarmic/interface/A64/config.h
 +++ b/src/dynarmic/interface/A64/config.h
-@@ -81,6 +81,21 @@ enum class InstructionCacheOperation {
+@@ -81,6 +81,25 @@ enum class InstructionCacheOperation {
      InvalidateAllToPoUInnerSharable
  };
  
@@ -3782,10 +3816,14 @@ index c8ed623e..21c4740e 100644
 +    const void* context = nullptr;
 +};
 +
++/// A whole function of the guest's done by the host's code. `x` is X0 to X30. True: it is done, and
++/// the guest goes on at X30. False: nothing is, and the guest's own code runs from its start.
++using Routine = bool (*)(std::uint64_t* x);
++
  struct UserCallbacks {
      virtual ~UserCallbacks() = default;
  
-@@ -109,6 +124,10 @@ struct UserCallbacks {
+@@ -109,6 +128,10 @@ struct UserCallbacks {
      virtual bool MemoryWriteExclusive64(VAddr /*vaddr*/, std::uint64_t /*value*/, std::uint64_t /*expected*/) { return false; }
      virtual bool MemoryWriteExclusive128(VAddr /*vaddr*/, Vector /*value*/, Vector /*expected*/) { return false; }
  
@@ -3796,7 +3834,7 @@ index c8ed623e..21c4740e 100644
      // If this callback returns true, the JIT will assume MemoryRead* callbacks will always
      // return the same value at any point in time for this vaddr. The JIT may use this information
      // in optimizations.
-@@ -118,6 +137,11 @@ struct UserCallbacks {
+@@ -118,6 +141,15 @@ struct UserCallbacks {
      /// The interpreter must execute exactly num_instructions starting from PC.
      virtual void InterpreterFallback(VAddr pc, size_t num_instructions) = 0;
  
@@ -3804,6 +3842,10 @@ index c8ed623e..21c4740e 100644
 +    /// function for the translator's own way. `run` is to touch nothing but the state, and has the
 +    /// host's MXCSR, not the guest's. It does not end the block, as InterpreterFallback does.
 +    virtual Emulator Emulation(std::uint32_t /*instruction*/) { return {}; }
++
++    /// Asked, when code is translated, of the address where a block begins: what does the function
++    /// that begins there, or null. It is to touch no vector, and may be run by any thread.
++    virtual Routine RoutineAt(VAddr /*pc*/) { return nullptr; }
 +
      // This callback is called whenever a SVC instruction is executed.
      virtual void CallSVC(std::uint32_t swi) = 0;
@@ -3837,15 +3879,16 @@ index 00000000..4050207d
 +
 +}  // namespace Dynarmic::IR
 diff --git a/src/dynarmic/ir/microinstruction.cpp b/src/dynarmic/ir/microinstruction.cpp
-index 50af036d..f1a7ed3e 100644
+index 50af036d..c8e715c4 100644
 --- a/src/dynarmic/ir/microinstruction.cpp
 +++ b/src/dynarmic/ir/microinstruction.cpp
-@@ -544,6 +544,12 @@ bool Inst::IsSetCheckBitOperation() const {
+@@ -544,6 +544,13 @@ bool Inst::IsSetCheckBitOperation() const {
  bool Inst::MayHaveSideEffects() const {
      return op == Opcode::PushRSB
          || op == Opcode::CallHostFunction
 +        || op == Opcode::A64AtomicRmw
 +        || op == Opcode::A64Emulate
++        || op == Opcode::A64Routine
 +        || op == Opcode::A64AtomicCas8
 +        || op == Opcode::A64AtomicCas16
 +        || op == Opcode::A64AtomicCas32
@@ -3853,7 +3896,7 @@ index 50af036d..f1a7ed3e 100644
          || op == Opcode::A64DataCacheOperationRaised
          || op == Opcode::A64InstructionCacheOperationRaised
          || IsSetCheckBitOperation()
-@@ -555,7 +561,7 @@ bool Inst::MayHaveSideEffects() const {
+@@ -555,7 +562,7 @@ bool Inst::MayHaveSideEffects() const {
          || WritesToFPCR()
          || WritesToFPSR()
          || AltersExclusiveState()
@@ -3863,13 +3906,14 @@ index 50af036d..f1a7ed3e 100644
  }
  
 diff --git a/src/dynarmic/ir/opcodes.inc b/src/dynarmic/ir/opcodes.inc
-index dd060e0a..a097b0f8 100644
+index dd060e0a..077292d8 100644
 --- a/src/dynarmic/ir/opcodes.inc
 +++ b/src/dynarmic/ir/opcodes.inc
-@@ -757,6 +757,12 @@ A64OPC(ExclusiveWriteMemory16,                              U32,            U64,
+@@ -757,6 +757,13 @@ A64OPC(ExclusiveWriteMemory16,                              U32,            U64,
  A64OPC(ExclusiveWriteMemory32,                              U32,            U64,            U64,            U32,            AccType         )
  A64OPC(ExclusiveWriteMemory64,                              U32,            U64,            U64,            U64,            AccType         )
  A64OPC(ExclusiveWriteMemory128,                             U32,            U64,            U64,            U128,           AccType         )
++A64OPC(Routine,                                             Void,           U64                                                                             )
 +A64OPC(Emulate,                                             Void,           U64,            U64,            U32                                             )
 +A64OPC(AtomicRmw,                                           U64,            U64,            U64,            U64,            U8              )
 +A64OPC(AtomicCas8,                                                 U64,            U64,            U64,            U64,            U64             )
@@ -3880,7 +3924,7 @@ index dd060e0a..a097b0f8 100644
  // Coprocessor
  A32OPC(CoprocInternalOperation,                             Void,           CoprocInfo                                                      )
 diff --git a/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp b/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp
-index f4920156..0764e5e8 100644
+index f4920156..8a963c51 100644
 --- a/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp
 +++ b/src/dynarmic/ir/opt/a64_get_set_elimination_pass.cpp
 @@ -3,7 +3,9 @@
@@ -3893,10 +3937,11 @@ index f4920156..0764e5e8 100644
  
  #include <mcl/stdint.hpp>
  
-@@ -143,6 +145,13 @@ void A64GetSetElimination(IR::Block& block) {
+@@ -143,6 +145,14 @@ void A64GetSetElimination(IR::Block& block) {
              do_set(nzcv_info, inst->GetArg(0), inst, TrackingType::NZCVRaw);
              break;
          }
++        case IR::Opcode::A64Routine:
 +        case IR::Opcode::A64Emulate: {
 +            nzcv_info = {};
 +            reg_info = {};
@@ -3907,7 +3952,7 @@ index f4920156..0764e5e8 100644
          default: {
              if (inst->ReadsFromCPSR() || inst->WritesToCPSR()) {
                  nzcv_info = {};
-@@ -158,4 +167,175 @@ void A64GetSetElimination(IR::Block& block) {
+@@ -158,4 +168,175 @@ void A64GetSetElimination(IR::Block& block) {
      }
  }
  

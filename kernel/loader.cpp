@@ -34,6 +34,7 @@
 #include "path.h"
 #include "readahead.h"
 #include "shm.h"
+#include "routines.h"
 #include "signals.h"
 #include "trap.h"
 #include "vm.h"
@@ -570,6 +571,7 @@ void share_cache_code(const char* host_dir) {
       const int count = read_cache_words(host_dir, file, words);
       for (int i = 0; i < count; i++) varying.push_back(words[i].addr);
     }
+    routines::find(g_cache.base);
     cpu::keep_translations(cache_identity(host_dir));
   }
   cpu::share(g_exec_maps, g_nexec_maps, varying.data(), static_cast<int>(varying.size()));
