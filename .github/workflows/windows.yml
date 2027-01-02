@@ -82,12 +82,22 @@ jobs:
           $w = "$env:RUNNER_TEMP\q"; mkdir $w | Out-Null
           @'
           #include <windows.h>
+          #include <shellapi.h>
           #include <cstring>
           #include "window.h"
           void end_device() { remove_icon(); ExitProcess(0); }
           int main(int, char** v) {
             static char ram[4096];
-            if (!strcmp(v[1], "--window")) { show_window(ram, sizeof ram, 1, {v[2], v[3], v[4]}); Sleep(INFINITE); }
+            if (!strcmp(v[1], "--window")) { 
+              show_window(ram, sizeof ram, 1, {v[2], v[3], v[4]});
+              // (ends with 3 where the taskbar has no icon of the window's to change)
+              NOTIFYICONDATAW n = {};
+              n.cbSize = sizeof n;
+              n.uID = 1;
+              for (int i = 0; i < 100; i++, Sleep(100))
+                if ((n.hWnd = FindWindowW(L"iDows", nullptr)) && Shell_NotifyIconW(NIM_MODIFY, &n)) Sleep(INFINITE);
+              return 3;
+            }
             return !strcmp(v[1], "--choose") ? choose_system(!strcmp(v[2], "mac"), v[3]) : run_in_terminal(v[2], v[3], v[4], v[5]);
           }
           '@ | Set-Content "$w\main.cpp"
@@ -118,8 +128,6 @@ jobs:
           # Its menu, and the update that is chosen in it (another in its place, which only says so)
           wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'printf "#!/bin/sh\npwd >/tmp/updated\n" >scripts/update.sh'
           Add-Type -Namespace W -Name T -MemberDefinition @'
-            [StructLayout(LayoutKind.Sequential)] public struct Id { public uint size; public IntPtr window; public uint id; public Guid guid; }
-            [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref Id i, out long a, out long b);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
             [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
           '@
@@ -127,8 +135,9 @@ jobs:
           function window($class, $title) { $w = [W.T]::FindWindow($class, $title); if ($w -ne [IntPtr]::Zero) { $w } }
           $p = Start-Process "$env:RUNNER_TEMP\q\q.exe" -ArgumentList '--window', 'iDows', 'idows', '/home/idows/iDows' -PassThru
           $w = wait-for 'the window' { window 'iDows' ([NullString]::Value) }
-          $id = New-Object W.T+Id; $id.size = [Runtime.InteropServices.Marshal]::SizeOf($id); $id.window = $w; $id.id = 1
-          $null = wait-for 'the icon' { $a = 0L; $b = 0L; [W.T]::Shell_NotifyIconGetRect([ref]$id, [ref]$a, [ref]$b) -eq 0 }
+          "a taskbar: $([W.T]::FindWindow('Shell_TrayWnd', [NullString]::Value))"
+          if ($p.WaitForExit(12000)) { "the icon: no ($($p.ExitCode))"; exit 1 }
+          'the icon: yes'
           # (WM_APP + 3 at 300, 300: WM_CONTEXTMENU, as the taskbar sends it)
           $null = [W.T]::PostMessage($w, 0x8003, [IntPtr]((300 -shl 16) -bor 300), [IntPtr]0x1007b)
           $null = wait-for 'its menu' { window '#32768' ([NullString]::Value) }
