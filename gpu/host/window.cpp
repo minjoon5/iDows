@@ -1222,9 +1222,9 @@ int choose_system(bool mac_installed, const char* update) {
       std::wstring(update, update + strlen(update)) +  // (a tag of this project's: ASCII)
       say(L" 버전이 나왔습니다. 설치된 앱과 데이터는 그대로 남습니다.", L" is out. Apps and data stay as they are.");
   std::vector<TASKDIALOG_BUTTON> buttons = {{kIos, L"iOS"}};
-  if (mac_installed) buttons.push_back({kMac, say(L"macOS\n실험 기능입니다.", L"macOS\nAn experiment.")});
-  else buttons.push_back({kInstallMac, say(L"macOS 설치\n실험 기능입니다. 14 GB를 내려받고, 디스크 여유 공간이 48 GB 필요합니다.",
-                                           L"Install macOS\nAn experiment. Downloads 14 GB, and needs 48 GB of free disk.")});
+  if (mac_installed) buttons.push_back({kMac, L"macOS"});
+  else buttons.push_back({kInstallMac, say(L"macOS 설치\n14 GB를 내려받고, 디스크 여유 공간이 48 GB 필요합니다.",
+                                           L"Install macOS\nDownloads 14 GB, and needs 48 GB of free disk.")});
   if (*update) buttons.push_back({kUpdate, update_words.c_str()});
 
   DWORD last = kIos, size = sizeof last;

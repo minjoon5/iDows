@@ -18,7 +18,7 @@
 # (scripts/build-gpu.sh windows), whose memory root mounts once each time WSL starts (scripts/root.sh), else
 # on this system's with build/gpu/host. HOST_FLAGS are its options.
 #
-# iOS is on the PC's network, and finds the Wi-Fi and Bluetooth devices that Windows does, through
+# iOS is on the PC's network, and finds the Wi-Fi and Bluetooth devices that Windows does (macOS the Wi-Fi), through
 # scripts/radio.py, whose log is radio.log beside root/. IDOWS_RADIO=0 goes without. When a touch in the
 # window is followed by nothing, scripts/stalls.py notes why in stalls.log there.
 set -e
@@ -81,8 +81,10 @@ stop
 dput build/x86_64/ikernel "$IK"
 # macOS (scripts/mac.sh) has another driver, needs it, and is prepared otherwise
 MAC=
+SYSTEM=iOS
 if grep -q '<string>macOS</string>' "$D/root/System/Library/CoreServices/SystemVersion.plist" 2>/dev/null; then
   MAC=1
+  SYSTEM=macOS
   BUNDLE=build/gpu/bundle/mac/reims-graphics.bundle
   if [ ! -x $GPU/gpu-host ] || [ ! -d $BUNDLE ] || [ "$1" = --sw ]; then
     echo "macOS draws nothing without the GPU: scripts/setup-gpu.sh, with an archive that has mac/reims-graphics.bundle" >&2
@@ -99,7 +101,12 @@ if [ -f $DNS ] && ! cmp -s $DNS "$D/root/usr/libexec/idows-dns"; then
   mv "$D/root/usr/libexec/idows-dns.new" "$D/root/usr/libexec/idows-dns"
 fi
 # (what a root made by an older version lacks: its settings, daemons of hardware that is not there)
+# macOS gets its address from fwprep, once scripts/radio.py has written that of now: WSL has another
+# each time Windows starts. (With no network the file is there too, empty.)
+[ -z "$MAC" ] || rm -f "$D/network-v4"
 {
+  i=0
+  while [ -n "$MAC" ] && [ ! -e "$D/network-v4" ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i + 1)); done
   scripts/prepare-data.sh >/dev/null || echo "the Data volume was not brought up to date (above): starting with it as it is" >&2
   [ -n "$MAC" ] || build/host/fwprep wifi -root "$D/root" >/dev/null || echo "iOS's network settings were not brought up to date (above)" >&2
 } &
@@ -190,15 +197,16 @@ find "$D/root/private/var/mobile" -path '*/SplashBoard/Snapshots/*' -name '*.ktx
   done
 wait $PREPARING
 set -- --battery-socket "$D/battery.sock" "$@"
-# (a Mac's network is a cable to it, with no radios: tools/fwprep/macnet.go)
-if [ "${IDOWS_RADIO:-1}" != 0 ] && [ -z "$MAC" ]; then
-  set -- --wifi-socket "$D/wifi.sock" --bluetooth-socket "$D/bluetooth.sock" "$@"
+if [ "${IDOWS_RADIO:-1}" != 0 ]; then
+  set -- --wifi-socket "$D/wifi.sock" "$@"
+  # (the Bluetooth link is to an iPhone's bluetoothd: kernel/bluetooth.cpp. fwprep leaves a Mac's off)
+  [ -n "$MAC" ] || set -- --bluetooth-socket "$D/bluetooth.sock" "$@"
 fi
 setsid "$IK" --root "$D/root" --panel-port "$PANEL" --translations "$D/translations" "$@" /sbin/launchd >"$LOG" 2>&1 </dev/null &
 if [ -n "$WINDOW" ]; then
   setsid scripts/boot.sh watch >/dev/null 2>&1 </dev/null &
   setsid scripts/stalls.py "$D" "$(cat "$HOST")" >/dev/null 2>&1 </dev/null &
-  echo "iOS is starting, in the window named iDows (the first boot takes some minutes)"
+  echo "$SYSTEM is starting, in the window named iDows (the first boot takes some minutes)"
   echo "log: $LOG; to end it: scripts/boot.sh stop; in a browser instead: scripts/boot.sh --web"
   exit
 fi
@@ -207,5 +215,5 @@ setsid python3 docker/web-panel.py --panel-port "$PANEL" --listen-host 127.0.0.1
 echo $! >"$VIEWER"
 sleep 3
 if ! kill -0 "$(cat "$VIEWER")" 2>/dev/null; then tail -n 5 "$D/viewer.log" >&2; exit 1; fi
-echo "iOS is starting: http://localhost:$WEB (the first boot takes some minutes)"
+echo "$SYSTEM is starting: http://localhost:$WEB (the first boot takes some minutes)"
 echo "log: $LOG; to end it: scripts/boot.sh stop"

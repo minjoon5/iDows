@@ -22,6 +22,8 @@ if [ ! -x build/host/fwprep ] || [ -n "$(find tools/fwprep scripts/build-fwprep.
 fi
 # (macOS has its own of this: its jobs and settings, and the patches to its shared cache)
 if grep -q '<string>macOS</string>' "$D/root/System/Library/CoreServices/SystemVersion.plist" 2>/dev/null; then
-  exec build/host/fwprep job -root "$D/root"
+  wifi=yes
+  [ "${IDOWS_RADIO:-1}" != 0 ] || wifi=no
+  exec build/host/fwprep job -root "$D/root" -mac-wifi $wifi
 fi
 exec build/host/fwprep data -root "$D/root" -ikernel "$IK" ${IDOWS_LOCKSCREEN:+-lockscreen} $island_arg

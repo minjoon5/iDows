@@ -1,6 +1,6 @@
 # iDows
 
-iDows runs the user space of an unmodified iOS firmware on **Windows** PCs with an x86-64
+iDows runs the user space of an unmodified iOS firmware, or macOS's, on **Windows** PCs with an x86-64
 processor, inside WSL2. A just-in-time translator turns iOS's arm64 code into x86-64 code,
 `ikernel`, a program standing in for Apple's XNU kernel, answers its system calls, and what iOS
 draws with Metal, Liquid Glass included, is drawn by the PC's graphics processor through Vulkan,
@@ -21,9 +21,10 @@ software.
 | Mouse, touchpad and keyboard, in a window | work |
 | Touch screen and pen | supported, little tried |
 | Sound | not yet |
-| Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi |
+| macOS 27.2.1 (`26B131`, as a MacBook Air) to the desktop, with Finder, Calculator, System Settings and the keyboard | works |
+| Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi. macOS has the same, new and not yet tried on a PC |
 | Battery | the PC's |
-| Bluetooth | new, little tried: apps find Bluetooth LE devices and exchange data with them (GATT). No pairing in Settings, no headphones, keyboards or mice: Windows does not let programs have those |
+| Bluetooth | iOS alone. New, little tried: apps find Bluetooth LE devices and exchange data with them (GATT). No pairing in Settings, no headphones, keyboards or mice: Windows does not let programs have those |
 | Camera, phone calls and mobile data | not supported |
 | Apps from the App Store, an Apple Account | not supported |
 
@@ -81,13 +82,12 @@ scripts/boot.sh         # starts iOS, in a window
 
 iOS gets the names of the Wi-Fi networks from Windows only while *Settings > Privacy & security >
 Location* is on there, also for desktop apps. `IDOWS_RADIO=0` before `scripts/boot.sh` starts iOS
-without the PC's Wi-Fi and Bluetooth.
+without the PC's Wi-Fi and Bluetooth, and with it before `scripts/mac.sh` macOS has a cable's network.
 
-### macOS, as an experiment
+### macOS
 
-macOS 27.2.1 can take iOS's place, one of the two at a time. It gets to the desktop, and Finder,
-Calculator and System Settings open, with the mouse and the keyboard; more has not been tried, and not
-yet on a graphics processor. Where the installation left it out, iDows offers to install it each time it
+macOS 27.2.1 can take iOS's place, one of the two at a time. It has the PC's network, Wi-Fi and
+battery as iOS does, and is used with the mouse and the keyboard. Where the installation left it out, iDows offers to install it each time it
 starts: that downloads 14 GB, and needs 48 GB of free disk while it goes on (`scripts/mac.sh setup`).
 
 The user is `kimmi` and the password `12345`. Apple's license allows macOS on computers of Apple's

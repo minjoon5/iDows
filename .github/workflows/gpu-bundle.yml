@@ -48,7 +48,7 @@ jobs:
           mkdir -p build/gpu/bundle/guest
           cp build/guest-dns/idows-dns build/guest-dns/idows-dns-mac build/gpu/bundle/guest/
           # The same driver for macOS (scripts/mac.sh), by reims-vgpu's own Makefile, whose target
-          # "package" makes the bundle's directory and signs it. An experiment: iOS's goes out without it
+          # "package" makes the bundle's directory and signs it. A release has both or is none
           mkdir -p build/gpu/bundle/mac
           if make -C work/src/reims-vgpu/guest/bundle -j "$(sysctl -n hw.ncpu)" package PACKAGE_ARCHS="arm64e arm64" >mac.log 2>&1; then
             cp -R work/src/reims-vgpu/guest/bundle/build/package/reims-graphics.bundle build/gpu/bundle/mac/
@@ -56,6 +56,7 @@ jobs:
           else
             grep -B2 -A8 -E 'error:|Error ' mac.log | head -80
             echo "::warning::the driver for macOS was not built"
+            [ "$GITHUB_REF_TYPE" != tag ] || exit 1
           fi
           # (one archive: an artifact's files lose their modes)
           tar -czf reims-graphics.tar.gz -C build/gpu/bundle reims-graphics.bundle guest mac

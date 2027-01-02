@@ -120,11 +120,14 @@ func readMacIPv4(home string, ipv4Source func() net.IP) (*macIPv4, error) {
 // DNS servers are preserved while auto-installed servers follow network-dns (and are cleared
 // when Android Private DNS publishes an empty list). With no network at boot the file stays
 // as it is.
-func syncMacEthernet(root string) error {
-	return syncMacEthernetWithSource(root, defaultMacIPv4Source)
+//
+// wifi says whether ikernel shows en0 as Wi-Fi ("yes", --wifi-socket) or as a cable ("no");
+// empty leaves the service as the kind it is.
+func syncMacEthernet(root, wifi string) error {
+	return syncMacEthernetWithSource(root, wifi, defaultMacIPv4Source)
 }
 
-func syncMacEthernetWithSource(root string, ipv4Source func() net.IP) error {
+func syncMacEthernetWithSource(root, wifi string, ipv4Source func() net.IP) error {
 	path := filepath.Join(root, macSCPrefsRelPath)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -134,8 +137,21 @@ func syncMacEthernetWithSource(root string, ipv4Source func() net.IP) error {
 		return err
 	}
 	v, err := readMacIPv4(filepath.Dir(root), ipv4Source)
-	if err != nil || v == nil {
+	if err != nil {
 		return err
+	}
+	if v == nil && wifi == "" {
+		return nil
+	}
+	if v != nil {
+		// Where the host publishes no servers, those of the name server in the root, which asks
+		// the host (guest/dns): a service by hand without any is the primary one all the same, and
+		// then no name is found.
+		_, listErr := os.Stat(filepath.Join(filepath.Dir(root), "network-dns"))
+		_, serverErr := os.Stat(filepath.Join(root, "usr/libexec/idows-dns"))
+		if os.IsNotExist(listErr) && serverErr == nil {
+			v.dns = []string{"127.0.0.1"}
+		}
 	}
 	doc := map[string]any{}
 	format, err := plist.Unmarshal(raw, &doc)
@@ -148,6 +164,12 @@ func syncMacEthernetWithSource(root string, ipv4Source func() net.IP) error {
 		svc, _ := s.(map[string]any)
 		iface, _ := svc["Interface"].(map[string]any)
 		if svc == nil || iface["DeviceName"] != "en0" {
+			continue
+		}
+		if wifi != "" && syncMacInterfaceKind(svc, iface, wifi == "yes") {
+			changed = true
+		}
+		if v == nil {
 			continue
 		}
 		ipv4, _ := svc["IPv4"].(map[string]any)
@@ -185,6 +207,28 @@ func syncMacEthernetWithSource(root string, ipv4Source func() net.IP) error {
 		return err
 	}
 	return writeFileAtomicMode(path, out, st.Mode().Perm())
+}
+
+// syncMacInterfaceKind makes en0's service one of Wi-Fi or of a cable, as the interface in the
+// registry is (kernel/iokit.cpp, add_network_stack): macOS keeps the kind it was made with. A name
+// the user gave it stays.
+func syncMacInterfaceKind(svc, iface map[string]any, wifi bool) bool {
+	hardware, name, was := "Ethernet", "Ethernet", "Wi-Fi"
+	if wifi {
+		hardware, name, was = "AirPort", "Wi-Fi", "Ethernet"
+	}
+	changed := false
+	if iface["Hardware"] != hardware {
+		iface["Hardware"] = hardware
+		changed = true
+	}
+	for _, entry := range []map[string]any{svc, iface} {
+		if entry["UserDefinedName"] == was {
+			entry["UserDefinedName"] = name
+			changed = true
+		}
+	}
+	return changed
 }
 
 // syncMacDNS updates svc's DNS ServerAddresses only when the list is unconfigured or still
