@@ -25,6 +25,7 @@
 #include "lock.h"
 #include "log.h"
 #include "proc.h"
+#include "routines.h"
 #include "signals.h"
 #include "simd.h"
 #include "vm.h"
@@ -241,6 +242,9 @@ struct Cpu final : A64::UserCallbacks {
     if (const auto what = simd::find(insn)) return {vectors, reinterpret_cast<const void*>(what)};
     return {};
   }
+
+  // (Not where the process has its own copy of some of the cache's code: it may have changed them.)
+  A64::Routine RoutineAt(uint64_t pc) override { return g_shared ? routines::at(pc) : nullptr; }
 
   void ExceptionRaised(uint64_t pc, A64::Exception e) override {
     switch (e) {

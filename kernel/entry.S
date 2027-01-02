@@ -156,11 +156,223 @@ idows_guest_cas128_site:
 9:  mov eax, -1
     ret
 
+// int idows_guest_move(void* dst, const void* src, size_t n), n > 0
+// As memmove. Up to 256 bytes, and the ends of more, are all loaded before any is stored, so that it
+// does not matter how the two lie. An aligned 2, 4 or 8 bytes is one load and one store.
+    function idows_guest_move
+    cmp rdx, 16
+    ja 3f
+    cmp edx, 8
+    jb 1f
+    mov rax, qword ptr [rsi]
+    mov rcx, qword ptr [rsi + rdx - 8]
+    mov qword ptr [rdi], rax
+    mov qword ptr [rdi + rdx - 8], rcx
+    xor eax, eax
+    ret
+1:  cmp edx, 4
+    jb 1f
+    mov eax, dword ptr [rsi]
+    mov ecx, dword ptr [rsi + rdx - 4]
+    mov dword ptr [rdi], eax
+    mov dword ptr [rdi + rdx - 4], ecx
+    xor eax, eax
+    ret
+1:  cmp edx, 2
+    jb 1f
+    movzx eax, word ptr [rsi]
+    movzx ecx, byte ptr [rsi + rdx - 1]
+    mov word ptr [rdi], ax
+    je 2f
+    mov byte ptr [rdi + 2], cl
+2:  xor eax, eax
+    ret
+1:  movzx eax, byte ptr [rsi]
+    mov byte ptr [rdi], al
+    xor eax, eax
+    ret
+3:  cmp rdx, 32
+    ja 4f
+    vmovdqu xmm0, xmmword ptr [rsi]
+    vmovdqu xmm1, xmmword ptr [rsi + rdx - 16]
+    vmovdqu xmmword ptr [rdi], xmm0
+    vmovdqu xmmword ptr [rdi + rdx - 16], xmm1
+    xor eax, eax
+    ret
+4:  cmp rdx, 64
+    ja 5f
+    vmovdqu ymm0, ymmword ptr [rsi]
+    vmovdqu ymm1, ymmword ptr [rsi + rdx - 32]
+    vmovdqu ymmword ptr [rdi], ymm0
+    vmovdqu ymmword ptr [rdi + rdx - 32], ymm1
+    jmp 9f
+5:  vmovdqu ymm0, ymmword ptr [rsi]
+    vmovdqu ymm1, ymmword ptr [rsi + 32]
+    vmovdqu ymm4, ymmword ptr [rsi + rdx - 32]
+    vmovdqu ymm5, ymmword ptr [rsi + rdx - 64]
+    cmp rdx, 128
+    ja 6f
+    vmovdqu ymmword ptr [rdi], ymm0
+    vmovdqu ymmword ptr [rdi + 32], ymm1
+    vmovdqu ymmword ptr [rdi + rdx - 64], ymm5
+    vmovdqu ymmword ptr [rdi + rdx - 32], ymm4
+    jmp 9f
+6:  vmovdqu ymm2, ymmword ptr [rsi + 64]
+    vmovdqu ymm3, ymmword ptr [rsi + 96]
+    vmovdqu ymm6, ymmword ptr [rsi + rdx - 96]
+    vmovdqu ymm7, ymmword ptr [rsi + rdx - 128]
+    lea r8, [rdi + rdx]  // dst's end
+    cmp rdx, 256
+    ja 7f
+    vmovdqu ymmword ptr [rdi], ymm0
+    vmovdqu ymmword ptr [rdi + 32], ymm1
+    vmovdqu ymmword ptr [rdi + 64], ymm2
+    vmovdqu ymmword ptr [rdi + 96], ymm3
+    jmp 8f
+// More: the middle, in aligned stores, and then the ends.
+7:  mov r9, rdi
+    mov rax, rdi
+    sub rax, rsi
+    cmp rax, rdx
+    jb 7f  // dst is within src's bytes: from the last to the first
+    mov rcx, rdi
+    or rdi, 63
+    inc rdi
+    sub rcx, rdi
+    sub rsi, rcx
+    cmp rdx, 4096
+    jb 1f
+    neg rax
+    cmp rax, rdx
+    jb 1f
+    mov rcx, r8
+    sub rcx, rdi
+    rep movsb
+    vmovdqu ymmword ptr [r9], ymm0
+    vmovdqu ymmword ptr [r9 + 32], ymm1
+    jmp 9f
+1:  lea r10, [r8 - 128]
+2:  vmovdqu ymm8, ymmword ptr [rsi]
+    vmovdqu ymm9, ymmword ptr [rsi + 32]
+    vmovdqu ymm10, ymmword ptr [rsi + 64]
+    vmovdqu ymm11, ymmword ptr [rsi + 96]
+    vmovdqa ymmword ptr [rdi], ymm8
+    vmovdqa ymmword ptr [rdi + 32], ymm9
+    vmovdqa ymmword ptr [rdi + 64], ymm10
+    vmovdqa ymmword ptr [rdi + 96], ymm11
+    sub rsi, -128
+    sub rdi, -128
+    cmp rdi, r10
+    jb 2b
+    vmovdqu ymmword ptr [r9], ymm0
+    vmovdqu ymmword ptr [r9 + 32], ymm1
+8:  vmovdqu ymmword ptr [r8 - 128], ymm7
+    vmovdqu ymmword ptr [r8 - 96], ymm6
+    vmovdqu ymmword ptr [r8 - 64], ymm5
+    vmovdqu ymmword ptr [r8 - 32], ymm4
+    jmp 9f
+7:  add rsi, rdx
+    lea rcx, [r8 - 1]
+    and rcx, -32
+    mov rdi, rcx
+    sub rcx, r8
+    add rsi, rcx
+    lea r10, [r9 + 128]
+2:  vmovdqu ymm8, ymmword ptr [rsi - 32]
+    vmovdqu ymm9, ymmword ptr [rsi - 64]
+    vmovdqu ymm10, ymmword ptr [rsi - 96]
+    vmovdqu ymm11, ymmword ptr [rsi - 128]
+    vmovdqa ymmword ptr [rdi - 32], ymm8
+    vmovdqa ymmword ptr [rdi - 64], ymm9
+    vmovdqa ymmword ptr [rdi - 96], ymm10
+    vmovdqa ymmword ptr [rdi - 128], ymm11
+    add rsi, -128
+    add rdi, -128
+    cmp rdi, r10
+    ja 2b
+    vmovdqu ymmword ptr [r8 - 32], ymm4
+    vmovdqu ymmword ptr [r9], ymm0
+    vmovdqu ymmword ptr [r9 + 32], ymm1
+    vmovdqu ymmword ptr [r9 + 64], ymm2
+    vmovdqu ymmword ptr [r9 + 96], ymm3
+9:  vzeroupper
+    xor eax, eax
+    ret
+
+// int idows_guest_fill(void* dst, int byte, size_t n), n > 0: as memset
+    function idows_guest_fill
+    movzx esi, sil
+    mov rax, 0x0101010101010101
+    imul rax, rsi
+    cmp rdx, 16
+    ja 3f
+    cmp edx, 8
+    jb 1f
+    mov qword ptr [rdi], rax
+    mov qword ptr [rdi + rdx - 8], rax
+    xor eax, eax
+    ret
+1:  cmp edx, 4
+    jb 1f
+    mov dword ptr [rdi], eax
+    mov dword ptr [rdi + rdx - 4], eax
+    xor eax, eax
+    ret
+1:  mov byte ptr [rdi + rdx - 1], al
+    cmp edx, 2
+    jb 1f
+    mov word ptr [rdi], ax
+1:  mov byte ptr [rdi], al
+    xor eax, eax
+    ret
+3:  vmovq xmm0, rax
+    vpbroadcastq ymm0, xmm0
+    cmp rdx, 32
+    ja 4f
+    vmovdqu xmmword ptr [rdi], xmm0
+    vmovdqu xmmword ptr [rdi + rdx - 16], xmm0
+    jmp 9f
+4:  vmovdqu ymmword ptr [rdi], ymm0
+    vmovdqu ymmword ptr [rdi + rdx - 32], ymm0
+    cmp rdx, 64
+    jbe 9f
+    vmovdqu ymmword ptr [rdi + 32], ymm0
+    vmovdqu ymmword ptr [rdi + rdx - 64], ymm0
+    cmp rdx, 128
+    jbe 9f
+    lea r8, [rdi + rdx]
+    or rdi, 63
+    inc rdi
+    cmp rdx, 4096
+    jb 1f
+    mov rcx, r8
+    sub rcx, rdi
+    rep stosb
+    jmp 9f
+1:  lea r10, [r8 - 64]
+    cmp rdi, r10
+    jae 9f
+2:  vmovdqa ymmword ptr [rdi], ymm0
+    vmovdqa ymmword ptr [rdi + 32], ymm0
+    add rdi, 64
+    cmp rdi, r10
+    jb 2b
+9:  vzeroupper
+    xor eax, eax
+    ret
+
+// int idows_guest_writable(void* p): whether the byte there can be written, which leaves it as it is
+    function idows_guest_writable
+    lock add byte ptr [rdi], 0
+    xor eax, eax
+    ret
+
 idows_guest_word_fault_hi:
     .globl idows_guest_cas128_recover
 idows_guest_cas128_recover:
     mov rbx, r8
 idows_guest_word_recover:
+    vzeroupper
     mov eax, -1
     ret
 

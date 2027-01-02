@@ -79,7 +79,9 @@ themselves.
 
 - **bfloat16** instructions, listed as `TODO` by `run.sh check`. The others that were missing are in
   `kernel/simd.cpp`, which `jitrun` uses too.
-- **`memcpy`** and other hot library routines, better replaced by the host's than translated.
+- **`memcpy`** and other hot library routines, better replaced by the host's than translated: `kernel/routines.cpp`
+  does so for `memmove`, `memset` and `bzero`. Beside a translated NEON copy it takes as long for 16 to 64 bytes, and
+  a third for 1 KiB, a tenth for 16 KiB. What else is called often enough is not known.
 - **Signals into guest code**, code that changes while it runs (JavaScript), and x18.
 
 ## Consequences for the plan

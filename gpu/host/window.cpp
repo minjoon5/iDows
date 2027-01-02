@@ -997,7 +997,78 @@ LRESULT CALLBACK view_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
 
 constexpr UINT kKorean = 0x1000, kEnglish = 0x1010;  // in the window's menu
 
+// ---- the icon in the taskbar's notification area, and its menu ------------------------------
+
+struct { std::string distro, user, dir; } g_home;  // (window.h)
+constexpr UINT kIcon = WM_APP + 3;                 // what it sends
+std::atomic<bool> g_icon{false};
+
+NOTIFYICONDATAW icon() {
+  NOTIFYICONDATAW n = {};
+  n.cbSize = sizeof n;
+  n.hWnd = g_window;
+  n.uID = 1;
+  return n;
+}
+void add_icon() {
+  NOTIFYICONDATAW n = icon();
+  n.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+  n.uCallbackMessage = kIcon;
+  n.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                          GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+  wcscpy(n.szTip, L"iDows");
+  // (no taskbar yet: it says when it is there, TaskbarCreated)
+  if (!Shell_NotifyIconW(NIM_ADD, &n)) return;
+  g_icon = true;
+  n.uVersion = NOTIFYICON_VERSION_4;
+  Shell_NotifyIconW(NIM_SETVERSION, &n);
+}
+
+void to_front() {
+  if (IsIconic(g_window)) ShowWindow(g_window, SW_RESTORE);
+  SetForegroundWindow(g_window);
+}
+
+// scripts/update.sh in a console window, which ends iOS itself, and only if there is something newer
+void update() {
+  keys_up();
+  const wchar_t* ask = mac()
+      ? say(L"iDows를 업데이트할까요?\n\n새 버전이 있으면 macOS를 끄고 설치합니다. 저장하지 않은 작업은 먼저 저장해 주세요. 앱과 데이터는 그대로 남습니다.",
+            L"Update iDows?\n\nIf there is a newer version, macOS is ended and it is installed. Save your work first. Apps and data stay as they are.")
+      : say(L"iDows를 업데이트할까요?\n\n새 버전이 있으면 iOS를 끄고 설치합니다. 앱과 데이터는 그대로 남습니다.",
+            L"Update iDows?\n\nIf there is a newer version, iOS is ended and it is installed. Apps and data stay as they are.");
+  if (MessageBoxW(g_window, ask, L"iDows", MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) != IDOK) return;
+  if (run_in_terminal(g_home.distro.c_str(), g_home.user.c_str(), g_home.dir.c_str(), "scripts/update.sh") != 0)
+    MessageBoxW(g_window, say(L"업데이트를 시작하지 못했습니다.", L"The update could not be started."), L"iDows", MB_OK | MB_ICONERROR);
+}
+
+void icon_menu(POINT at) {
+  enum : UINT { kOpen = 1, kUpdate, kEnd };
+  static bool open = false;  // (the menu, or what was chosen in it and has a question on the screen)
+  if (open) return;
+  open = true;
+  HMENU menu = CreatePopupMenu();
+  AppendMenuW(menu, MF_STRING, kOpen, say(L"iDows 열기", L"Open iDows"));
+  if (!g_home.distro.empty()) AppendMenuW(menu, MF_STRING, kUpdate, say(L"iDows 업데이트", L"Update iDows"));
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kEnd, mac() ? say(L"macOS 끄기", L"End macOS") : say(L"iOS 끄기", L"End iOS"));
+  SetMenuDefaultItem(menu, kOpen, FALSE);
+  SetForegroundWindow(g_window);  // (else a click elsewhere would not close it)
+  const UINT side = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
+  const int chosen = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | side, at.x, at.y, g_window, nullptr);
+  DestroyMenu(menu);
+  if (chosen == kOpen) to_front();
+  if (chosen == kUpdate) update();
+  if (chosen == kEnd) SendMessageW(g_window, WM_CLOSE, 0, 0);
+  open = false;
+}
+
 LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
+  static const UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");  // (Explorer started anew)
+  if (m == taskbar_created) {
+    add_icon();
+    return 0;
+  }
   switch (m) {
     case WM_SIZE:
       if (a != SIZE_MINIMIZED && g_view) lay_out();
@@ -1013,6 +1084,10 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       g_keys.clear();
       g_keyboard = false;
       keyboard(true);
+      return 0;
+    case kIcon:
+      if (LOWORD(b) == NIN_SELECT || LOWORD(b) == NIN_KEYSELECT || LOWORD(b) == WM_CONTEXTMENU)
+        icon_menu({GET_X_LPARAM(a), GET_Y_LPARAM(a)});
       return 0;
     case WM_DPICHANGED: {
       const RECT& r = *reinterpret_cast<RECT*>(b);
@@ -1179,6 +1254,7 @@ void window_main() {
   say_status();
   ShowWindow(g_window, SW_SHOWNORMAL);
   SetForegroundWindow(g_window);
+  add_icon();
   SetTimer(g_window, kStatusTimer, 1000, nullptr);
   std::thread(link_main).detach();
   for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;) DispatchMessageW(&m);
@@ -1262,7 +1338,7 @@ int run_in_terminal(const char* distro, const char* user, const char* dir, const
   // (wsl.exe takes the quotes around a distribution's name for a part of it)
   std::wstring line = L"cmd.exe /c wsl.exe -d " + wide(distro) + L" -u " + wide(user) + L" --cd \"" + wide(dir) +
       L"\" -e bash -lc \"" + wide(command) + L"\" && (echo. & echo " +
-      say(L"끝났습니다. iDows를 다시 실행해 주세요.", L"Done. Start iDows again.") + L" & pause) || (echo. & echo " +
+      say(L"끝났습니다. iDows가 꺼져 있으면 다시 실행해 주세요.", L"Done. Start iDows again if it has ended.") + L" & pause) || (echo. & echo " +
       say(L"끝내지 못했습니다. 위의 내용을 확인해 주세요.", L"It was not finished: see above.") + L" & pause)";
   STARTUPINFOW start = {};
   start.cb = sizeof start;
@@ -1272,9 +1348,16 @@ int run_in_terminal(const char* distro, const char* user, const char* dir, const
   return CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, windows, &start, &made) ? 0 : 1;
 }
 
-void show_window(const void* ram, uint64_t ram_length, int port) {
+void remove_icon() {
+  if (!g_icon.exchange(false)) return;
+  NOTIFYICONDATAW n = icon();
+  Shell_NotifyIconW(NIM_DELETE, &n);
+}
+
+void show_window(const void* ram, uint64_t ram_length, int port, const Home& home) {
   g_ram = static_cast<const uint8_t*>(ram);
   g_ram_length = ram_length;
   g_port = port;
+  g_home = {home.distro, home.user, home.dir};
   std::thread(window_main).detach();
 }

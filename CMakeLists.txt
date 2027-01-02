@@ -28,6 +28,7 @@ add_executable(ikernel
   kernel/signals.cpp
   kernel/cpu.cpp
   kernel/simd.cpp
+  kernel/routines.cpp
   kernel/entry.S
   kernel/trap.cpp
   kernel/bsd.cpp

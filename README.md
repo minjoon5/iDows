@@ -22,7 +22,7 @@ software.
 | Touch screen and pen | supported, little tried |
 | Sound | not yet |
 | macOS 27.2.1 (`26B131`, as a MacBook Air) to the desktop, with Finder, Calculator, System Settings and the keyboard | works |
-| Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi. macOS has the same, new and not yet tried on a PC |
+| Wi-Fi | iOS is on the PC's network and shows its Wi-Fi's name, strength and the networks around; another one is chosen in Windows. With a cable it shows that network as Wi-Fi. macOS has the same |
 | Battery | the PC's |
 | Bluetooth | iOS alone. New, little tried: apps find Bluetooth LE devices and exchange data with them (GATT). No pairing in Settings, no headphones, keyboards or mice: Windows does not let programs have those |
 | Camera, phone calls and mobile data | not supported |
@@ -77,7 +77,7 @@ scripts/boot.sh         # starts iOS, in a window
 | Full screen | <kbd>F11</kbd> |
 | Language of the window | Windows', Korean or English; another in the menu of the title bar's icon |
 | End iOS | close the window, and choose *Yes*; *No* minimizes it and leaves iOS on |
-| Update | choose it where iDows says that there is a newer version, or *Update iDows* in the Start menu at any time |
+| Update | choose it where iDows says that there is a newer version, *Update iDows* in the Start menu, or, while iOS or macOS is on, in the menu of iDows' icon in the taskbar (under **^** until you drag it out) |
 | Remove | *Uninstall iDows* in the Start menu, or *iDows* in Windows' *Settings > Apps*: iOS, macOS and everything in them goes with it |
 
 iOS gets the names of the Wi-Fi networks from Windows only while *Settings > Privacy & security >

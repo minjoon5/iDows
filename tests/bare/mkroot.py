@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""A guest root with nothing of Apple's in it, for tests/bare: a shared cache of one empty page, a
-dynamic linker that only jumps to the program, and the program, each made of an ELF file.
+"""A guest root with nothing of Apple's in it, for tests/bare: a shared cache of one library
+(platform.S), a dynamic linker that only jumps to the program, and the program, each made of an ELF file.
 
-    mkroot.py ROOT DYLD.elf PROGRAM.elf
+    mkroot.py ROOT DYLD.elf PROGRAM.elf PLATFORM.elf
 """
 import os
 import struct
@@ -43,14 +43,53 @@ def macho(elf, filetype):
     return (head + cmds).ljust(PAGE, b"\0") + body
 
 
-def cache():
+def node(offset, children, size):
+    """A node of an exports trie: the function at `offset` (None: no name ends here), and (letters, node's place)."""
+    def number(v, width):  # (a place has as many bytes whatever it is, so that it can be told beforehand)
+        return bytes(v >> 7 * i & 0x7F | (0x80 if i < width - 1 else 0) for i in range(width))
+    own = b"" if offset is None else number(0, 1) + number(offset, 3)
+    out = number(len(own), 1) + own + bytes([len(children)])
+    out += b"".join(letters + b"\0" + number(place, 2) for letters, place in children)
+    return out.ljust(size, b"\0")
+
+
+def library(code, at):
+    """libsystem_platform's header at `at` of the cache, whose functions are at `code`."""
+    trie = b"".join([
+        node(None, [(b"__platform_", 64), (b"_else", 128)], 64),
+        node(None, [(b"mem", 192), (b"bzero", 256)], 64),
+        node(code + 768 - at, [], 64),
+        node(None, [(b"move", 320), (b"set", 384)], 64),
+        node(code + 512 - at, [], 64),
+        node(code - at, [], 64),
+        node(code + 256 - at, [(b"_pattern4", 448)], 64),
+        node(code + 768 - at, [], 64),
+    ])
+    place = at + 0x400
+    linkedit = struct.pack("<II16sQQQQIIII", 0x19, 72, b"__LINKEDIT", 0x180000000, PAGE, 0, PAGE, 1, 1, 0, 0)
+    exports = struct.pack("<IIII", 0x80000033, 16, place, len(trie))
+    head = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 2, 6, 2, 88, 0, 0)
+    return (head + linkedit + exports).ljust(0x400, b"\0") + trie
+
+
+def cache(platform):
     base = 0x180000000
+    off, size = struct.unpack_from("<Q16xQ", platform, struct.unpack_from("<Q", platform, 32)[0] + 8)
+    code = platform[off:off + size]
     head = bytearray(PAGE)
     head[0:16] = b"dyld_v1  arm64e\0"
     struct.pack_into("<II", head, 0x10, 0x200, 1)
-    struct.pack_into("<Q", head, 0xE8, PAGE)
-    struct.pack_into("<QQQII", head, 0x200, base, PAGE, 0, 5, 5)
-    return bytes(head)
+    struct.pack_into("<Q", head, 0xE8, 2 * PAGE)
+    struct.pack_into("<QQQII", head, 0x200, base, 2 * PAGE, 0, 5, 5)
+    path = b"/usr/lib/system/libsystem_platform.dylib\0"
+    struct.pack_into("<II", head, 0x1C0, 0x300, 2)
+    struct.pack_into("<QQQII", head, 0x300, base, 0, 0, 0x380, 0)
+    struct.pack_into("<QQQII", head, 0x320, base + 0x1000, 0, 0, 0x3A0, 0)
+    head[0x380:0x384] = b"/a\0\0"
+    head[0x3A0:0x3A0 + len(path)] = path
+    made = library(PAGE, 0x1000)
+    head[0x1000:0x1000 + len(made)] = made
+    return bytes(head) + code.ljust(PAGE, b"\0")
 
 
 def put(root, path, data):
@@ -61,8 +100,8 @@ def put(root, path, data):
     os.chmod(path, 0o755)
 
 
-def main(root, dyld, program):
-    put(root, "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", cache())
+def main(root, dyld, program, platform):
+    put(root, "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", cache(open(platform, "rb").read()))
     put(root, "/usr/lib/dyld", macho(open(dyld, "rb").read(), 7))
     put(root, "/bin/bare", macho(open(program, "rb").read(), 2))
     os.makedirs(root + "/private/tmp", exist_ok=True)

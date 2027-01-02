@@ -364,6 +364,7 @@ and malformed names. A standalone guest does not run the system daemons.
 | `kernel/threads.cpp`, `kevent.cpp` | pthreads, the workqueue, semaphores; `kqueue`, `kevent`, workloops |
 | `kernel/proc.cpp`, `shm.cpp`, `vm.cpp`, `memobj.cpp` | processes; the shared arena and its locks; the guest address space; memory entries |
 | `kernel/iokit.cpp`, `iosurface.cpp`, `hostlink.cpp` | IOKit registry and user clients (framebuffer, HID, keybag); IOSurface; the panel link and the audio link |
+| `kernel/routines.cpp` | `memmove`, `memset` and `bzero` of the cache's libsystem_platform, found by name and done by the host's code (`idows_guest_move`, `idows_guest_fill` in `entry.S`); where an address faults, the guest's own code runs instead |
 | `kernel/simd.cpp`, `codesign.cpp`, `gpu.cpp` | instructions the translator lacks; code-signing stubs; GPU IOKit transport |
 | `third_party/dynarmic/` | the change to dynarmic, kept with `scripts/build-dynarmic.sh save` |
 | `kernel/gen/` | trap and MIG routine names, generated from XNU's tables (`tools/gen_*_names.py`) |

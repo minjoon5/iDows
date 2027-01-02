@@ -84,8 +84,12 @@ jobs:
           #include <windows.h>
           #include <cstring>
           #include "window.h"
-          void end_device() { ExitProcess(0); }
-          int main(int, char** v) { return !strcmp(v[1], "--choose") ? choose_system(!strcmp(v[2], "mac"), v[3]) : run_in_terminal(v[2], v[3], v[4], v[5]); }
+          void end_device() { remove_icon(); ExitProcess(0); }
+          int main(int, char** v) {
+            static char ram[4096];
+            if (!strcmp(v[1], "--window")) { show_window(ram, sizeof ram, 1, {v[2], v[3], v[4]}); Sleep(INFINITE); }
+            return !strcmp(v[1], "--choose") ? choose_system(!strcmp(v[2], "mac"), v[3]) : run_in_terminal(v[2], v[3], v[4], v[5]);
+          }
           '@ | Set-Content "$w\main.cpp"
           windres -I windows windows/iDows.rc "$w\icon.o"
           g++ -std=c++20 -O1 -static -I gpu/host "$w\main.cpp" gpu/host/window.cpp "$w\icon.o" -o "$w\q.exe" -lws2_32 -lole32 -loleaut32 -lgdi32 -luser32 -ladvapi32 -lshell32 -luuid -ld3d11 -ldxgi -ld3dcompiler_47 -ldwmapi -lhid -lpropsys -limm32
@@ -108,6 +112,32 @@ jobs:
           $r = (wsl.exe -d iDows -u idows -e cat /tmp/term) -join ' '
           $r
           if ($r -ne '/home/idows/iDows idows') { exit 1 }
+      - name: The icon in the notification area
+        shell: pwsh
+        run: |
+          # Its menu, and the update that is chosen in it (another in its place, which only says so)
+          wsl.exe -d iDows -u idows --cd /home/idows/iDows -e sh -c 'printf "#!/bin/sh\npwd >/tmp/updated\n" >scripts/update.sh'
+          Add-Type -Namespace W -Name T -MemberDefinition @'
+            [StructLayout(LayoutKind.Sequential)] public struct Id { public uint size; public IntPtr window; public uint id; public Guid guid; }
+            [DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref Id i, out long a, out long b);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+          '@
+          function wait-for($what, $found) { for ($i = 0; $i -lt 150; $i++) { $r = & $found; if ($r) { "${what}: yes" | Out-Host; return $r }; Start-Sleep -Milliseconds 100 }; "${what}: no" | Out-Host; exit 1 }
+          function window($class, $title) { $w = [W.T]::FindWindow($class, $title); if ($w -ne [IntPtr]::Zero) { $w } }
+          $p = Start-Process "$env:RUNNER_TEMP\q\q.exe" -ArgumentList '--window', 'iDows', 'idows', '/home/idows/iDows' -PassThru
+          $w = wait-for 'the window' { window 'iDows' ([NullString]::Value) }
+          $id = New-Object W.T+Id; $id.size = [Runtime.InteropServices.Marshal]::SizeOf($id); $id.window = $w; $id.id = 1
+          $null = wait-for 'the icon' { $a = 0L; $b = 0L; [W.T]::Shell_NotifyIconGetRect([ref]$id, [ref]$a, [ref]$b) -eq 0 }
+          # (WM_APP + 3 at 300, 300: WM_CONTEXTMENU, as the taskbar sends it)
+          $null = [W.T]::PostMessage($w, 0x8003, [IntPtr]((300 -shl 16) -bor 300), [IntPtr]0x1007b)
+          $null = wait-for 'its menu' { window '#32768' ([NullString]::Value) }
+          foreach ($key in 0x28, 0x28, 0x0d) { $null = [W.T]::PostMessage($w, 0x100, [IntPtr]$key, [IntPtr]1); Start-Sleep -Milliseconds 200 }
+          $q = wait-for 'the question' { window '#32770' 'iDows' }
+          $null = [W.T]::PostMessage($q, 0x111, [IntPtr]1, [IntPtr]::Zero)
+          $null = wait-for 'the update' { (wsl.exe -d iDows -u idows -e sh -c 'cat /tmp/updated 2>/dev/null') -eq '/home/idows/iDows' }
+          Stop-Process $p
+          exit 0
       - name: Uninstall
         shell: pwsh
         run: |
